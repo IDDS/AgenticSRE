@@ -5688,7 +5688,38 @@ function initConfigCenterDirtyTracking() {
     });
 }
 
+let configCenterBusy = false;
+
+function setConfigCenterState(busy, message = '') {
+    configCenterBusy = busy;
+    const locked = busy || !state.loadedViews.configcenter;
+    document.getElementById('cfg-fields').disabled = locked;
+    document.getElementById('cfg-save').disabled = locked;
+    document.getElementById('cfg-refresh').disabled = busy;
+    const status = document.getElementById('cfg-load-message');
+    const restoreFocus = document.activeElement === status && state.currentView === 'configcenter';
+    status.textContent = message;
+    status.hidden = !message;
+    if (restoreFocus && !busy) {
+        document.getElementById(locked ? 'cfg-refresh' : 'cfg-codex-provider').focus();
+    }
+}
+
+function openCodexModelSettings() {
+    switchView('configcenter');
+    const loading = document.getElementById('cfg-fields').disabled;
+    document.getElementById(loading ? 'cfg-load-message' : 'cfg-codex-provider').focus();
+}
+
+function hasConfigCenterSettings(data) {
+    return ['llm', 'detection', 'remediation'].every(key => {
+        const value = data?.effective?.[key];
+        return value && typeof value === 'object' && !Array.isArray(value);
+    });
+}
+
 async function loadConfigCenter(options = {}) {
+    if (configCenterBusy) return;
     if (!options.force && state.loadedViews.configcenter && state.configCenterDirty) {
         const out = document.getElementById('configcenter-output');
         if (out && !out.textContent.includes('未保存修改')) {
@@ -5699,9 +5730,21 @@ async function loadConfigCenter(options = {}) {
     if (!options.force && state.loadedViews.configcenter && options.navigation) {
         return;
     }
+    setConfigCenterState(true, '正在读取平台配置…');
     const data = await api('/api/platform/config');
+    if (!hasConfigCenterSettings(data)) {
+        state.loadedViews.configcenter = false;
+        setConfigCenterState(false, '平台配置读取失败，请点击“刷新”重试。');
+        return;
+    }
+    renderConfigCenterForm(data);
+    setConfigCenterState(false);
     await loadFaultTargets();
-    const eff = data?.effective || {};
+    renderConfigCenterClusterSummary();
+}
+
+function renderConfigCenterForm(data) {
+    const eff = data.effective;
     renderConfigCenterDocs(data?.schema || {});
     const llm = eff.llm || {};
     const det = eff.detection || {};
@@ -5754,15 +5797,13 @@ function renderConfigCenterStatusStrip(data) {
     const stored = data?.stored || {};
     const llm = eff.llm || {};
     const rem = eff.remediation || {};
-    const generalClusters = (_faultTargets.k8s_clusters || []).filter(c => String(c.kind || c.type || 'general').toLowerCase() !== 'ai').length;
-    const aiClusters = (_faultTargets.k8s_clusters || []).filter(c => String(c.kind || c.type || '').toLowerCase() === 'ai').length;
     el.innerHTML = `
         <div><span>持久化</span><strong>${Object.keys(stored).length ? '已写入' : '默认配置'}</strong></div>
         <div><span>大模型</span><strong>${escapeHtml(llm.model || '-')}</strong></div>
         <div><span>API Key</span><strong>${llm.api_key_configured ? '已配置' : '未配置'}</strong></div>
         <div><span>自愈策略</span><strong>${rem.enabled ? '真实执行可用' : '仅建议/预演'}</strong></div>
-        <div><span>通算集群</span><strong>${generalClusters}</strong></div>
-        <div><span>智算集群</span><strong>${aiClusters}</strong></div>
+        <div><span>通算集群</span><strong id="cfg-general-count">—</strong></div>
+        <div><span>智算集群</span><strong id="cfg-ai-count">—</strong></div>
     `;
 }
 
@@ -5773,6 +5814,10 @@ function renderConfigCenterClusterSummary() {
     const hosts = _faultTargets.llm_hosts || [];
     const generalClusters = clusters.filter(c => String(c.kind || c.type || 'general').toLowerCase() !== 'ai');
     const aiClusters = clusters.filter(c => String(c.kind || c.type || '').toLowerCase() === 'ai');
+    const generalCount = document.getElementById('cfg-general-count');
+    const aiCount = document.getElementById('cfg-ai-count');
+    if (generalCount) generalCount.textContent = String(generalClusters);
+    if (aiCount) aiCount.textContent = String(aiClusters);
     const statEls = el.querySelectorAll('.config-cluster-stats span strong');
     if (statEls[0]) statEls[0].textContent = String(generalClusters.length);
     if (statEls[1]) statEls[1].textContent = String(aiClusters.length);
@@ -5846,6 +5891,7 @@ function formatConfigMeta(field) {
 }
 
 async function saveConfigCenter() {
+    if (configCenterBusy || !state.loadedViews.configcenter) return;
     const payload = {
         llm: {
             codex_provider: document.getElementById('cfg-codex-provider')?.value || 'deployment',
@@ -5890,6 +5936,7 @@ async function saveConfigCenter() {
     const apiKey = document.getElementById('cfg-llm-key')?.value || '';
     if (apiKey) payload.llm.api_key = apiKey;
     const out = document.getElementById('configcenter-output');
+    setConfigCenterState(true, '正在保存平台配置…');
     let res;
     try {
         res = await api('/api/platform/config', {
@@ -5897,14 +5944,19 @@ async function saveConfigCenter() {
             body: JSON.stringify(payload), throwOnError: true,
         });
     } catch (error) {
+        setConfigCenterState(false, '保存失败，修改已保留。');
         if (out) out.textContent = `保存失败：${error.message}`;
         showToast('配置保存失败', 'error');
         return;
     }
+    if (!hasConfigCenterSettings(res)) {
+        state.loadedViews.configcenter = false;
+        setConfigCenterState(false, '未能确认保存结果，请点击“刷新”核对。');
+        return;
+    }
+    renderConfigCenterForm(res);
+    setConfigCenterState(false, '配置已保存。');
     if (out) out.textContent = `保存成功，配置已持久化并重新加载生效。\n\n${configCenterStatusText(res)}`;
-    state.configCenterDirty = false;
-    state.loadedViews.configcenter = false;
-    await loadConfigCenter({ force: true });
 }
 
 async function testLLMConnection() {

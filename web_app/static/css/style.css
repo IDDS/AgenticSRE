@@ -12299,3 +12299,10 @@ body {
 .metric-samples { max-height: 260px; overflow: auto; }
 .metric-samples table { width: 100%; border-collapse: collapse; }
 .metric-samples th, .metric-samples td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--border-color, #dce3ed); }
+
+#cfg-fields {
+    min-inline-size: 0;
+    border: 0;
+    padding: 0;
+    margin-inline: 0;
+}

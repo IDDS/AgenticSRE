@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AgenticSRE Console</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=107">
+    <link rel="stylesheet" href="/static/css/style.css?v=108">
     <link rel="stylesheet" href="/static/css/ontology.css?v=5">
     <script defer src="/static/vendor/chart.umd.js"></script>
     <script defer src="/static/vendor/chartjs-adapter-date-fns.bundle.min.js"></script>
@@ -568,7 +568,7 @@
                     <div id="rca-codex-status" hidden>
                         <div class="filter-row">
                         <span role="status" aria-live="polite" id="rca-codex-status-text"></span>
-                        <button type="button" class="btn btn-sm" onclick="switchView('configcenter'); document.getElementById('cfg-codex-provider').focus()">配置模型来源</button>
+                        <button type="button" class="btn btn-sm" onclick="openCodexModelSettings()">配置模型来源</button>
                         </div>
                     </div>
                 </div>
@@ -1645,11 +1645,12 @@
                 <div class="card-header">
                     <h3>配置中心</h3>
                     <div class="toolbar-actions">
-                        <button class="btn btn-sm" onclick="loadConfigCenter({force:true})">刷新</button>
+                        <button class="btn btn-sm" id="cfg-refresh" onclick="loadConfigCenter({force:true})">刷新</button>
                         <button class="btn btn-sm" id="cfg-test-llm" onclick="testLLMConnection()">测试大模型</button>
-                        <button class="btn btn-sm btn-primary" onclick="saveConfigCenter()">保存</button>
+                        <button class="btn btn-sm btn-primary" id="cfg-save" disabled onclick="saveConfigCenter()">保存</button>
                     </div>
                 </div>
+                <p id="cfg-load-message" role="status" tabindex="-1" hidden></p>
                 <div class="config-status-strip" id="configcenter-status-strip">
                     <div><span>持久化</span><strong>待加载</strong></div>
                     <div><span>大模型</span><strong>待加载</strong></div>
@@ -1668,7 +1669,7 @@
                     </div>
                     <button class="btn btn-sm btn-primary" onclick="openFaultTargetManager()">管理集群目标</button>
                 </div>
-                <div class="grid-3col">
+                <fieldset id="cfg-fields" class="grid-3col" aria-label="平台配置" disabled>
                     <div class="config-panel">
                         <h4>大模型</h4>
                         <label class="config-field">
@@ -1786,7 +1787,7 @@
                             <small>超过该风险等级的动作需要升级审批。</small>
                         </label>
                     </div>
-                </div>
+                </fieldset>
                 <details class="config-docs">
                     <summary class="section-subtitle">参数说明</summary>
                     <div id="configcenter-docs" class="config-doc-grid"></div>
@@ -2260,6 +2261,6 @@
 
     <script src="/static/js/ontology.js?v=6"></script>
     <script src="/static/js/workswarm.js?v=3"></script>
-    <script src="/static/js/app.js?v=158"></script>
+    <script src="/static/js/app.js?v=159"></script>
 </body>
 </html>
