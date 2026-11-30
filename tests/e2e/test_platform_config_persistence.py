@@ -307,3 +307,46 @@ def test_existing_auth_config_permissions_are_hardened(monkeypatch, tmp_path) ->
     assert app_module._load_auth_config_file() == {"enabled": False}
     if os.name != "nt":
         assert stat.S_IMODE(auth_file.stat().st_mode) == 0o600
+
+
+def test_versioned_config_keeps_nested_siblings_and_rejects_stale_writer(monkeypatch, tmp_path):
+    path = tmp_path / "platform_config.json"
+    path.write_text(json.dumps({"detection": {"thresholds": {"ai": {"other": 15}}}}))
+    monkeypatch.setattr(app_module, "_PLATFORM_CONFIG_FILE", path)
+    client = TestClient(app)
+    url = "/api/platform/config"
+    base = client.get(url).json()["revision"]
+    changes = {"detection": {"thresholds": {"ai": {"waiting_requests": 4}}}}
+    first = client.put(url, json={"base_revision": base, **changes})
+    assert first.status_code == 200
+    latest = first.json()
+    assert latest["revision"] != base
+    assert latest["stored"]["detection"]["thresholds"]["ai"] == {"other": 15, "waiting_requests": 4}
+    second = {"remediation": {"require_approval": True}}
+    assert client.put(url, json={"base_revision": base, **second}).status_code == 409
+    assert client.get(url).json()["stored"] == latest["stored"]
+    assert client.put(url, json={"base_revision": latest["revision"], **second}).status_code == 200
+    path.write_text("{")
+    assert client.put(url, json=changes).status_code == 503
+    assert path.read_text() == "{"
+
+
+def test_simultaneous_saves_accept_one_writer_for_a_revision(monkeypatch, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    monkeypatch.setattr(app_module, "_PLATFORM_CONFIG_FILE", tmp_path / "platform_config.json")
+    url = "/api/platform/config"
+    base = TestClient(app).get(url).json()["revision"]
+    ready = Barrier(2)
+
+    def save(value):
+        client = TestClient(app)
+        ready.wait(timeout=10)
+        return client.put(url, json={"base_revision": base, "llm": {"model": value}})
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        responses = list(workers.map(save, ("model-a", "model-b")))
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    saved = next(response.json() for response in responses if response.status_code == 200)
+    assert TestClient(app).get(url).json()["stored"] == saved["stored"]

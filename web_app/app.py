@@ -3556,7 +3556,7 @@ def _apply_detection_overrides(det: Any, data: Dict[str, Any]) -> None:
         if name in data and hasattr(det, name):
             setattr(det, name, data[name])
     if isinstance(data.get("thresholds"), dict):
-        det.thresholds.update(copy.deepcopy(data["thresholds"]))
+        _merge_config_fields(det.thresholds, data["thresholds"])
 
 
 def _save_detection_config():
@@ -3590,15 +3590,39 @@ def _save_detection_config():
         raise
 
 
-def _load_platform_config_file() -> Dict[str, Any]:
+@contextmanager
+def _platform_config_lock():
+    _PLATFORM_CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with _PLATFORM_CONFIG_FILE.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _platform_config_revision(data: Dict[str, Any]) -> str:
+    return str(data.get("updated_at", "legacy")) if data else "default"
+
+
+def _merge_config_fields(current: dict, changes: dict) -> None:
+    for key, value in changes.items():
+        if isinstance(value, dict) and isinstance(current.get(key), dict):
+            _merge_config_fields(current[key], value)
+        else:
+            current[key] = copy.deepcopy(value)
+
+
+def _load_platform_config_file(*, strict: bool = False) -> Dict[str, Any]:
     """Load persisted platform configuration-center overrides."""
     if not _PLATFORM_CONFIG_FILE.exists():
         return {}
     try:
         _ensure_private_config_permissions(_PLATFORM_CONFIG_FILE)
         data = json.loads(_PLATFORM_CONFIG_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        if not isinstance(data, dict):
+            raise ValueError("Invalid platform config")
+        return data
     except Exception as e:
+        if strict:
+            raise HTTPException(503, "平台配置读取失败，请检查持久化文件。") from e
         logger.warning(f"Failed to load platform config: {e}")
         return {}
 
@@ -3693,6 +3717,7 @@ def _reload_runtime_config() -> None:
     else:
         _load_detection_config()
     _load_fault_targets()
+    _state["platform_config_revision"] = _platform_config_revision(_load_platform_config_file())
     _state["pipeline"] = None
     _state["daemon"] = None
 
@@ -3765,11 +3790,15 @@ def _platform_config_schema() -> Dict[str, Any]:
 
 
 def _platform_config_public() -> Dict[str, Any]:
+    raw = _load_platform_config_file(strict=True)
+    revision = _platform_config_revision(raw)
+    if revision != _state.get("platform_config_revision", "default"):
+        _reload_runtime_config()
     cfg = _get_config()
-    raw = _load_platform_config_file()
     det = cfg.detection
     rem = cfg.remediation
     return {
+        "revision": revision,
         "stored": _redact_platform_config(raw),
         "schema": _platform_config_schema(),
         "effective": {
@@ -4054,7 +4083,7 @@ def _recent_alert_events(
 
 def _merge_platform_section(section: str, values: Dict[str, Any]) -> Dict[str, Any]:
     """Merge a section into platform_config.json and return the full document."""
-    data = _load_platform_config_file()
+    data = _load_platform_config_file(strict=True)
     current = data.get(section)
     if not isinstance(current, dict):
         current = {}
@@ -10751,38 +10780,42 @@ async def update_detection_config(request: Request):
     if not isinstance(body, dict):
         raise HTTPException(400, "detection config must be an object")
     body = _validate_detection_config_values(body)
-    cfg = _get_config()
-    det = cfg.detection
-    previous_detection = copy.deepcopy(det)
-    try:
-        _apply_detection_overrides(det, body)
-        # 重建 pipeline 使配置生效
-        _state["pipeline"] = None
-        # 持久化到磁盘
-        _save_detection_config()
-        _merge_platform_section("detection", {
-            "sources_enabled": det.sources_enabled,
-            "metric_checks": det.metric_checks,
-            "critical_event_reasons": det.critical_event_reasons,
-            "critical_pod_reasons": det.critical_pod_reasons,
-            "default_detect_methods": det.default_detect_methods,
-            "default_algorithm": getattr(det, "default_algorithm", "zscore"),
-            "default_lookback_m": det.default_lookback_m,
-            "default_z_threshold": det.default_z_threshold,
-            "default_ewma_span": det.default_ewma_span,
-            "min_samples": getattr(det, "min_samples", 12),
-            "confirmation_points": getattr(det, "confirmation_points", 1),
-            "relative_change_threshold": getattr(det, "relative_change_threshold", 0.0),
-            "spectral_residual_threshold": getattr(det, "spectral_residual_threshold", 3.0),
-            "categories_enabled": det.categories_enabled,
-            "business_services": det.business_services,
-            "db_services": det.db_services,
-            "thresholds": det.thresholds,
-        })
-    except Exception:
-        cfg.detection = previous_detection
-        _state["pipeline"] = None
-        raise
+    with _platform_config_lock():
+        revision = _platform_config_revision(_load_platform_config_file(strict=True))
+        if revision != _state.get("platform_config_revision", "default"):
+            _reload_runtime_config()
+        cfg = _get_config()
+        det = cfg.detection
+        previous_detection = copy.deepcopy(det)
+        try:
+            _apply_detection_overrides(det, body)
+            # 重建 pipeline 使配置生效
+            _state["pipeline"] = None
+            # 持久化到磁盘
+            _save_detection_config()
+            _merge_platform_section("detection", {
+                "sources_enabled": det.sources_enabled,
+                "metric_checks": det.metric_checks,
+                "critical_event_reasons": det.critical_event_reasons,
+                "critical_pod_reasons": det.critical_pod_reasons,
+                "default_detect_methods": det.default_detect_methods,
+                "default_algorithm": getattr(det, "default_algorithm", "zscore"),
+                "default_lookback_m": det.default_lookback_m,
+                "default_z_threshold": det.default_z_threshold,
+                "default_ewma_span": det.default_ewma_span,
+                "min_samples": getattr(det, "min_samples", 12),
+                "confirmation_points": getattr(det, "confirmation_points", 1),
+                "relative_change_threshold": getattr(det, "relative_change_threshold", 0.0),
+                "spectral_residual_threshold": getattr(det, "spectral_residual_threshold", 3.0),
+                "categories_enabled": det.categories_enabled,
+                "business_services": det.business_services,
+                "db_services": det.db_services,
+                "thresholds": det.thresholds,
+            })
+        except Exception:
+            cfg.detection = previous_detection
+            _state["pipeline"] = None
+            raise
     return {
         "status": "ok",
         "detection": {
@@ -10812,43 +10845,53 @@ async def rca_planner_status():
 @app.get("/api/platform/config")
 async def platform_config_get():
     """Return configuration-center stored overrides and effective runtime values."""
-    return _platform_config_public()
+    with _platform_config_lock():
+        return _platform_config_public()
 
 
 @app.put("/api/platform/config")
 async def platform_config_update(request: Request):
     """Update configuration-center overrides for llm/detection/observability/remediation."""
     body = await request.json()
-    allowed = {"llm", "detection", "observability", "remediation"}
-    data = _load_platform_config_file()
-    for section in allowed:
-        if section not in body:
-            continue
-        value = body.get(section)
-        if value is None:
-            data.pop(section, None)
-        elif isinstance(value, dict):
-            value = _validate_platform_config_section(section, value)
-            current = data.get(section)
-            if not isinstance(current, dict):
-                current = {}
-            if section == "llm" and value.get("api_key") in ("", None, "********"):
-                value = {k: v for k, v in value.items() if k != "api_key"}
-            current.update(value)
-            data[section] = current
-        else:
-            raise HTTPException(400, f"{section} must be an object")
-    data["updated_at"] = time.time()
-    _save_platform_config_file(data)
-    _reload_runtime_config()
-    return {"status": "ok", **_platform_config_public()}
+    if not isinstance(body, dict):
+        raise HTTPException(400, "platform config must be an object")
+    with _platform_config_lock():
+        allowed = {"llm", "detection", "observability", "remediation"}
+        data = _load_platform_config_file(strict=True)
+        if "base_revision" in body and body["base_revision"] != _platform_config_revision(data):
+            raise HTTPException(409, "配置已更新，请核对修改后再保存。")
+        for section in allowed:
+            if section not in body:
+                continue
+            value = body.get(section)
+            if value is None:
+                data.pop(section, None)
+            elif isinstance(value, dict):
+                value = _validate_platform_config_section(section, value)
+                current = data.get(section)
+                if not isinstance(current, dict):
+                    current = {}
+                if section == "llm" and value.get("api_key") in ("", None, "********"):
+                    value = {k: v for k, v in value.items() if k != "api_key"}
+                if "base_revision" in body:
+                    _merge_config_fields(current, value)
+                else:
+                    current.update(value)
+                data[section] = current
+            else:
+                raise HTTPException(400, f"{section} must be an object")
+        data["updated_at"] = time.time()
+        _save_platform_config_file(data)
+        _reload_runtime_config()
+        return {"status": "ok", **_platform_config_public()}
 
 
 @app.post("/api/platform/config/reload")
 async def platform_config_reload():
     """Reload YAML/env config and re-apply config-center overrides."""
-    _reload_runtime_config()
-    return {"status": "ok", **_platform_config_public()}
+    with _platform_config_lock():
+        _reload_runtime_config()
+        return {"status": "ok", **_platform_config_public()}
 
 
 @app.post("/api/platform/config/test-llm")
@@ -10909,10 +10952,11 @@ async def platform_config_test_llm():
 @app.delete("/api/platform/config")
 async def platform_config_reset():
     """Clear configuration-center overrides and fall back to YAML/env config."""
-    if _PLATFORM_CONFIG_FILE.exists():
-        _PLATFORM_CONFIG_FILE.unlink()
-    _reload_runtime_config()
-    return {"status": "ok", **_platform_config_public()}
+    with _platform_config_lock():
+        if _PLATFORM_CONFIG_FILE.exists():
+            _PLATFORM_CONFIG_FILE.unlink()
+        _reload_runtime_config()
+        return {"status": "ok", **_platform_config_public()}
 
 
 @app.get("/api/alerts/list")

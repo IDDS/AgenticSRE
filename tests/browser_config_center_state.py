@@ -42,7 +42,7 @@ async def verify(browser, base_url, width, fail_first):
             await route.fulfill(status=503, json={"detail": "QA load failure"})
             return
         await release.wait()
-        await route.fulfill(json={"effective": {"llm": {"model": "qa-model", "codex_provider": "platform"},
+        await route.fulfill(json={"revision": "default", "effective": {"llm": {"model": "qa-model", "codex_provider": "platform"},
                                               "detection": {}, "remediation": {}}})
 
     await page.route("**/api/platform/config", config_response)

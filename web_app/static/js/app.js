@@ -5689,6 +5689,8 @@ function initConfigCenterDirtyTracking() {
 }
 
 let configCenterBusy = false;
+let configCenterSnapshot;
+let configCenterInitialForm;
 
 function setConfigCenterState(busy, message = '') {
     configCenterBusy = busy;
@@ -5712,7 +5714,7 @@ function openCodexModelSettings() {
 }
 
 function hasConfigCenterSettings(data) {
-    return ['llm', 'detection', 'remediation'].every(key => {
+    return typeof data?.revision === 'string' && ['llm', 'detection', 'remediation'].every(key => {
         const value = data?.effective?.[key];
         return value && typeof value === 'object' && !Array.isArray(value);
     });
@@ -5788,6 +5790,8 @@ function renderConfigCenterForm(data) {
     renderConfigCenterClusterSummary();
     state.loadedViews.configcenter = true;
     state.configCenterDirty = false;
+    configCenterSnapshot = data;
+    configCenterInitialForm = readConfigCenterForm();
 }
 
 function renderConfigCenterStatusStrip(data) {
@@ -5890,8 +5894,7 @@ function formatConfigMeta(field) {
     return parts.join('；');
 }
 
-async function saveConfigCenter() {
-    if (configCenterBusy || !state.loadedViews.configcenter) return;
+function readConfigCenterForm() {
     const payload = {
         llm: {
             codex_provider: document.getElementById('cfg-codex-provider')?.value || 'deployment',
@@ -5935,15 +5938,69 @@ async function saveConfigCenter() {
     };
     const apiKey = document.getElementById('cfg-llm-key')?.value || '';
     if (apiKey) payload.llm.api_key = apiKey;
+    return payload;
+}
+
+function configCenterChanges(current, initial) {
+    const changes = {};
+    for (const [key, value] of Object.entries(current)) {
+        if (value && typeof value === 'object') {
+            const nested = configCenterChanges(value, initial?.[key]);
+            if (Object.keys(nested).length) changes[key] = nested;
+        } else if (!Object.is(value, initial?.[key])) {
+            changes[key] = value;
+        }
+    }
+    return changes;
+}
+
+function configCenterConflicts(changes, before, latest, path = '') {
+    const conflicts = [];
+    for (const [key, value] of Object.entries(changes)) {
+        const field = path ? path + '.' + key : key;
+        if (value && typeof value === 'object') {
+            conflicts.push(...configCenterConflicts(value, before?.[key], latest?.[key], field));
+        } else if (field === 'llm.api_key' || before?.[key] !== latest?.[key]) {
+            conflicts.push(field);
+        }
+    }
+    return conflicts;
+}
+
+async function saveConfigCenter() {
+    if (configCenterBusy || !state.loadedViews.configcenter) return;
+    const changes = configCenterChanges(readConfigCenterForm(), configCenterInitialForm);
+    if (!Object.keys(changes).length) {
+        state.configCenterDirty = false;
+        setConfigCenterState(false, '没有需要保存的修改。');
+        return;
+    }
     const out = document.getElementById('configcenter-output');
     setConfigCenterState(true, '正在保存平台配置…');
+    const save = revision => api('/api/platform/config', {
+        method: 'PUT', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ ...changes, base_revision: revision }), throwOnError: true,
+    });
     let res;
     try {
-        res = await api('/api/platform/config', {
-            method: 'PUT', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(payload), throwOnError: true,
-        });
+        try {
+            res = await save(configCenterSnapshot.revision);
+        } catch (error) {
+            if (error.status !== 409) throw error;
+            const latest = await api('/api/platform/config', { throwOnError: true, cache: 'no-store' });
+            const conflicts = configCenterConflicts(changes, configCenterSnapshot.effective, latest.effective);
+            if (conflicts.length) {
+                setConfigCenterState(false, '配置冲突，修改已保留。请记录当前输入，刷新后核对冲突字段再保存。');
+                if (out) out.textContent = '其他管理员已更新配置，需核对字段：' + conflicts.join('、');
+                return;
+            }
+            res = await save(latest.revision);
+        }
     } catch (error) {
+        if (error.status === 409) {
+            setConfigCenterState(false, '配置持续变更，修改已保留。请重新保存以核对最新版本。');
+            return;
+        }
         setConfigCenterState(false, '保存失败，修改已保留。');
         if (out) out.textContent = `保存失败：${error.message}`;
         showToast('配置保存失败', 'error');
