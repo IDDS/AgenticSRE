@@ -175,7 +175,7 @@ async def test_rca_workswarm_preserves_scope_evidence_and_history(monkeypatch, t
     def shell(command, timeout, cluster):
         assert "--context=east-context" in command and "-n shop -o json" in command
         calls.append(command)
-        result = {"items": []} if "endpointslices" in command else {"metadata": {"name": "cart"}, "spec": {}}
+        result = {"items": []} if "endpointslices" in command else {"metadata": {"name": "cart", "namespace": "shop", "uid": "cart-uid"}, "spec": {}}
         return {"ok": True, "stdout": json.dumps(result)}
 
     class Client:
@@ -210,6 +210,12 @@ async def test_rca_workswarm_preserves_scope_evidence_and_history(monkeypatch, t
         record = (await client.get(f"/api/rca/{run_id}")).json()
         result = record["result"]
         assert done["type"] == "done" and result == done["result"]
+        graph = (await client.get(f"/api/rca/{run_id}/ontology-graph")).json()
+        assert graph["counts"]["objects"] == (1 if tools_used else 0)
+        assert graph["counts"]["observations"] == sum(n != "read_endpoints" for n in tools_used)
+        if tools_used:
+            assert graph["focus"]["uid"] == "cart-uid"
+            assert result["observations"][0]["source"] == "read_service · read_service"
         assert record["guarded_auto_recovery"] is False and result["automation_gate"]["allowed"] is False
         assert record["status"] == ("failed" if status == "error" else "completed")
         assert result["missing_tools"] == sorted(workswarm.CLUSTER_TOOLS - set(tools_used))
@@ -221,3 +227,23 @@ async def test_rca_workswarm_preserves_scope_evidence_and_history(monkeypatch, t
         assert (await client.post(f"/api/rca/{run_id}/remediation/rollback")).status_code == 409
         stored = dashboard._RCA_HISTORY_FILE.read_text()
         assert "private-sdk-id" not in stored and json.loads(stored)[0]["result"] == result
+
+def test_workswarm_topology_is_scoped_bounded_and_strips_pod_output():
+    evidence = workswarm.InvestigationEvidence("east", "shop")
+    pod = {"kind": "Pod", "metadata": {"namespace": "shop", "name": "cart", "uid": "one",
+                                       "annotations": {"private": "OMIT_ME"}},
+           "spec": {"containers": [{"env": [{"value": "OMIT_ME"}]}]},
+           "status": {"phase": "Running", "containerStatuses": [{"message": "OMIT_ME"}]}}
+    evidence.capture("read_pods", "call", "Pod", [pod] * 31)
+    assert evidence.incomplete and len(evidence.rows) == 30
+    assert "OMIT_ME" not in str(evidence.rows)
+    evidence.capture("read_pods", "wrong", "Pod", [{**pod, "metadata": {"namespace": "other", "name": "cart"}}])
+    evidence.remaining_bytes = 1
+    evidence.capture("read_pods", "budget", "Pod", [pod])
+    assert len(evidence.rows) == 30
+    slices = workswarm.InvestigationEvidence("east", "shop")
+    slices.capture("read_endpoints", "c", "EndpointSlice", [
+        {"kind": "EndpointSlice", "metadata": {"name": "ep", "namespace": "shop"},
+         "endpoints": [{"addresses": ["192.0.2.1"]}] * 31}])
+    assert slices.incomplete and slices.rows[0]["raw_ref"]["truncated"]
+    assert len(slices.rows[0]["raw_ref"]["endpoints"]) == 30

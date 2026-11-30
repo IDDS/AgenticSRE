@@ -34,7 +34,7 @@ def verify_evidence(evidence, namespace, service):
     print(f'service={service} endpoints={len(readiness)} pods={len(pods["items"])} verified_with_kubectl=true')
 
 
-async def run(base_url, namespace, service):
+async def run(base_url, namespace, service, cluster_id=""):
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(args=['--no-sandbox'])
         page = await browser.new_page()
@@ -44,6 +44,7 @@ async def run(base_url, namespace, service):
         await open_rca(page)
         await page.locator('#rca-runtime').select_option('workswarm')
         await page.locator('#rca-ns').fill(namespace)
+        await page.locator('#rca-ws-cluster').fill(cluster_id)
         await page.locator('#rca-query').fill('核对目标 Service、EndpointSlice 和 Pod，说明就绪情况。')
         for target in (service, 'ws-absent-' + uuid.uuid4().hex[:12]):
             await page.locator('#rca-ws-service').fill(target)
@@ -68,6 +69,21 @@ async def run(base_url, namespace, service):
             await page.locator(f'[data-rca-run-id="{run_id}"]').click(timeout=20000)
             await heading.wait_for()
             assert await page.locator('#rca-ws-service').input_value() == target
+            if target == service:
+                await page.get_by_role('button', name='打开本次调查图谱', exact=True).click()
+                await page.locator('#og-model').wait_for(state='visible')
+                assert await page.locator('#og-run').input_value() == run_id
+                graph = await (await page.request.get(f'{base_url}/api/rca/{run_id}/ontology-graph')).json()
+                assert any(o['kind'] == 'Service' and o['name'] == service for o in graph['objects'])
+                assert graph['counts']['observations'] == len(result['observations'])
+                if cluster_id:
+                    assert graph['counts']['edges'] > 0
+                    export = await (await page.request.get(
+                        f'{base_url}/api/rca/{run_id}/semantica-export', params={'revision': graph['revision']})).json()
+                    assert {'selects_pod', 'endpoint_targets_pod'} <= {edge['type'] for edge in export['edges']}
+                print('graph_objects=%d graph_edges=%d same_run=true' % (graph['counts']['objects'], graph['counts']['edges']))
+                await page.locator('#og-rca').click()
+                await heading.wait_for()
             print(f'workswarm_status={result["workswarm_status"]} history_reload=passed healing=false')
         assert not errors, errors
         print('browser_errors=0')
@@ -79,5 +95,6 @@ if __name__ == '__main__':
     parser.add_argument('dashboard')
     parser.add_argument('namespace')
     parser.add_argument('service')
+    parser.add_argument('--cluster-id', default='')
     args = parser.parse_args()
-    asyncio.run(run(args.dashboard.rstrip('/'), args.namespace, args.service))
+    asyncio.run(run(args.dashboard.rstrip('/'), args.namespace, args.service, args.cluster_id))

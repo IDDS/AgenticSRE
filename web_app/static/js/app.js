@@ -4465,6 +4465,30 @@ function renderRCAFinalResult(result) {
             ${(result.tool_evidence || []).map(row => `<details><summary>${escapeHtml(row.tool)} · ${row.status === 'ok' ? '已读取' : '读取失败'}</summary>
                 <pre>${escapeHtml(JSON.stringify(row.observation || {}, null, 2))}</pre></details>`).join('')}
             ${result.missing_tools?.length ? `<p>缺少证据 · ${escapeHtml(result.missing_tools.join('、'))}</p>` : ''}`;
+        if (result.observations?.length) {
+            const runId = state.rcaRunId;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-sm';
+            button.textContent = '打开本次调查图谱';
+            button.onclick = () => ontologyExplorer.fromRun(runId);
+            content.append(button);
+            if (!result.cluster_id || result.graph_incomplete) {
+                const note = document.createElement('p');
+                note.className = 'text-muted';
+                note.textContent = [
+                    !result.cluster_id && '本次使用默认集群，已保存资源观测。按集群身份核验关联时，请在发起诊断时指定集群配置 ID。',
+                    result.graph_incomplete && '本次仅保留部分结构化字段或对象，请结合工具计数查看覆盖范围。',
+                ].filter(Boolean).join(' ');
+                content.append(note);
+            }
+        } else {
+            const note = document.createElement('p');
+            note.className = 'text-muted';
+            note.textContent = Array.isArray(result.observations)
+                ? '本次没有可绘制的资源观测。' : '此历史记录未保存结构化资源快照，可展开工具证据查看原始结果。';
+            content.append(note);
+        }
         return;
     }
     const status = result.status || 'unknown';

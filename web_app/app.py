@@ -11546,6 +11546,11 @@ async def rca_run(request: Request):
                       "error": turn.get("error"), "diagnosis_status": "requires_review",
                       "duration_s": round(time.time() - record["started_at"], 2),
                       "automation_gate": {"allowed": False, "reason": "read_only_workswarm_diagnosis"}}
+            result["observations"] = turn.get("observations", [])
+            result["graph_incomplete"] = bool(turn.get("graph_incomplete"))
+            if status != "completed" or result["graph_incomplete"]:
+                result["collection_history"] = [{"agent": "workswarm", "status": "partial",
+                                                 "collection_errors": result["missing_tools"]}]
             record.update(result=result, status=result["status"], finished_at=time.time())
             if not _save_rca_history(required_run_id=run_id):
                 record["persistence_error"] = True

@@ -1,5 +1,7 @@
 """Read-only Service diagnosis using openJiuwen's WorkSwarm process SDK."""
 import asyncio
+import json
+from datetime import datetime, timezone
 import os
 import re
 import shutil
@@ -11,6 +13,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from integrations.hermes_skill_runtime import HermesSkillRuntimeClient
+from skill_runtime.service_topology import project_resource
 
 DNS_LABEL = r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
 TOOLS = {
@@ -91,7 +94,54 @@ def endpoint_observation(slices):
             "truncated": shown < total or len(sample) < len(slices)}
 
 
-async def read_evidence(name, namespace, service, read_json):
+class InvestigationEvidence:
+    """Host-side observations from the same GET responses used for the diagnosis."""
+
+    def __init__(self, cluster_id, namespace):
+        self.cluster_id = cluster_id
+        self.namespace = namespace
+        self.rows = []
+        self.remaining_bytes = 256 * 1024
+        self.incomplete = False
+
+    def capture(self, tool, call_id, kind, resources):
+        observed = datetime.now(timezone.utc).isoformat()
+        limit = {"Service": 1, "EndpointSlice": 20, "Pod": 30}[kind]
+        if len(resources) > limit:
+            self.incomplete = True
+        for resource in resources[:limit]:
+            if resource.get("kind", kind) != kind or resource.get("metadata", {}).get("namespace") != self.namespace:
+                self.incomplete = True
+                continue
+            # Keep typed topology only. Container status messages and last-termination
+            # records can contain application output and are unnecessary for this graph.
+            item = {**resource, "kind": kind}
+            status = item.get("status") or {}
+            item["status"] = {k: status[k] for k in ("phase", "podIP") if k in status}
+            if kind == "EndpointSlice" and len(item.get("endpoints") or []) > 30:
+                item.update(endpoints=item["endpoints"][:30], truncated=True)
+                self.incomplete = True
+            projected = project_resource(item)
+            if not projected:
+                self.incomplete = True
+                continue
+            if item.get("truncated"):
+                projected["truncated"] = True
+            if not projected["topology_fields_complete"]:
+                self.incomplete = True
+            projected.update(cluster_id=self.cluster_id, observed_at=observed)
+            row = {"signal_type": "resource_topology_observed", "source_agent": "workswarm",
+                   "source": f"{tool} · {call_id}", "timestamp": observed, "raw_ref": projected,
+                   "observation": f"{kind}/{projected['metadata']['name']} 的只读资源观测"}
+            size = len(json.dumps(row, ensure_ascii=False).encode())
+            if size > self.remaining_bytes:
+                self.incomplete = True
+                continue
+            self.remaining_bytes -= size
+            self.rows.append(row)
+
+
+async def read_evidence(name, namespace, service, read_json, *, evidence=None, call_id=""):
     async def read(command):
         result = await read_json(command, namespace)
         if not isinstance(result, dict):
@@ -109,10 +159,15 @@ async def read_evidence(name, namespace, service, read_json):
 
     if name == "read_endpoints":
         result = await read(f"get endpointslices -l kubernetes.io/service-name={service}")
-        return endpoint_observation(result["items"])
+        observation = endpoint_observation(result["items"])
+        if evidence is not None:
+            evidence.capture(name, call_id, "EndpointSlice", result["items"])
+        return observation
     resource = await read(f"get service {service}")
     spec = resource["spec"]
     selector = spec.get("selector") or {}
+    if evidence is not None:
+        evidence.capture(name, call_id, "Service", [resource])
     if name == "read_service":
         return {"name": resource["metadata"]["name"], "type": spec.get("type"), "selector": selector}
     if name != "read_pods":
@@ -125,6 +180,8 @@ async def read_evidence(name, namespace, service, read_json):
         raise ValueError("无效的 Service 选择器")
     labels = ",".join(f"{key}={value}" for key, value in sorted(selector.items()))
     pods = (await read(f"get pods -l {labels}"))["items"]
+    if evidence is not None:
+        evidence.capture(name, call_id, "Pod", pods)
     return {"selector": selector, "count": len(pods), "truncated": len(pods) > 30, "pods": [
         {"name": pod["metadata"]["name"], "phase": pod.get("status", {}).get("phase"),
          "ready": next((c.get("status") for c in pod.get("status", {}).get("conditions", [])
@@ -161,6 +218,7 @@ class WorkSwarmRuntime:
     async def run(self, session, turn, client, question, read_json, finished):
         skills = HermesSkillRuntimeClient(timeout_s=30, source="workswarm")
 
+        evidence = InvestigationEvidence(session["cluster_id"], session["namespace"]) if finished else None
         allowed = CLUSTER_TOOLS if session["cluster_id"] else TOOLS
 
         async def tool(event):
@@ -188,7 +246,8 @@ class WorkSwarmRuntime:
                         record.update(status="error", observation=observation)
                         return observation
                 else:
-                    observation = await read_evidence(name, session["namespace"], session["service"], read_json)
+                    observation = await read_evidence(name, session["namespace"], session["service"], read_json,
+                                                      evidence=evidence, call_id=record["call_id"])
             except Exception as exc:
                 message = str(exc) if isinstance(exc, EvidenceUnavailable) else "工具读取失败，证据不足"
                 record.update(status="error", observation={"error": message})
@@ -232,7 +291,8 @@ class WorkSwarmRuntime:
             session["status"] = "error" if turn.get("error") else ("partial" if turn.get("partial") else "completed")
 
             if finished is not None:
-                finished(session["status"], turn)
+                finished(session["status"], {**turn, "observations": evidence.rows,
+                                             "graph_incomplete": evidence.incomplete})
 
     async def start(self, body: Turn, finished=None):
         question = body.question.strip()
