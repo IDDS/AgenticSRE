@@ -13,6 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import pytest
 from fastapi.testclient import TestClient  # noqa: E402
 
 import web_app.app as app_module  # noqa: E402
@@ -309,7 +310,17 @@ def test_existing_auth_config_permissions_are_hardened(monkeypatch, tmp_path) ->
         assert stat.S_IMODE(auth_file.stat().st_mode) == 0o600
 
 
-def test_versioned_config_keeps_nested_siblings_and_rejects_stale_writer(monkeypatch, tmp_path):
+@pytest.fixture
+def isolated_runtime(monkeypatch):
+    from configs.config_loader import load_config
+
+    monkeypatch.setattr(app_module, "_state", {
+        **app_module._state, "config": load_config(), "platform_config_revision": "default",
+    })
+    monkeypatch.setattr(app_module, "reload_config", load_config)
+
+
+def test_versioned_config_keeps_nested_siblings_and_rejects_stale_writer(monkeypatch, tmp_path, isolated_runtime):
     path = tmp_path / "platform_config.json"
     path.write_text(json.dumps({"detection": {"thresholds": {"ai": {"other": 15}}}}))
     monkeypatch.setattr(app_module, "_PLATFORM_CONFIG_FILE", path)
@@ -331,7 +342,7 @@ def test_versioned_config_keeps_nested_siblings_and_rejects_stale_writer(monkeyp
     assert path.read_text() == "{"
 
 
-def test_simultaneous_saves_accept_one_writer_for_a_revision(monkeypatch, tmp_path):
+def test_simultaneous_saves_accept_one_writer_for_a_revision(monkeypatch, tmp_path, isolated_runtime):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
