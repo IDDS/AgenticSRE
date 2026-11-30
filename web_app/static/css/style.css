@@ -12306,3 +12306,12 @@ body {
     padding: 0;
     margin-inline: 0;
 }
+
+#cfg-save:disabled,
+#cfg-refresh:disabled {
+    color: var(--text-secondary);
+    background: var(--border-light);
+    border-color: var(--border);
+    box-shadow: none;
+    cursor: not-allowed;
+}
