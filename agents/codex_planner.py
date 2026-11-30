@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -50,6 +51,39 @@ def planner_status(llm_config):
     return status
 
 
+def _cli_failure(events: bytes) -> str:
+    """Only classify the terminal CLI error, never persist supplier or model text."""
+    for line in reversed(events[-131072:].splitlines()):
+        try:
+            event = json.loads(line)
+        except (ValueError, UnicodeDecodeError, RecursionError):
+            continue
+        if not isinstance(event, dict) or event.get("type") != "turn.failed":
+            continue
+        error = event.get("error")
+        message = error.get("message") if isinstance(error, dict) else None
+        if not isinstance(message, str):
+            break
+        # The status precedes any provider response body. Ignore numbers in that body.
+        status = re.match(
+            r"^(?:stream disconnected before completion:\s*)?"
+            r"(?:unexpected status(?: code)?|HTTP(?: status)?|exceeded retry limit, last status)"
+            r"[:\s]+([45]\d{2})\b", message.strip(), re.IGNORECASE,
+        )
+        if status:
+            code = int(status[1])
+            if 500 <= code < 600:
+                return "codex_provider_unavailable"
+            return {
+                401: "codex_authentication_failed",
+                402: "codex_payment_required",
+                403: "codex_access_denied",
+                429: "codex_rate_limited",
+            }.get(code, "codex_execution_failed")
+        break
+    return "codex_execution_failed"
+
+
 class CodexPlannerModel:
     def __init__(self, host_model):
         self.host_model = host_model
@@ -76,7 +110,7 @@ class CodexPlannerModel:
             return None
         with tempfile.TemporaryDirectory(prefix="agenticsre-codex-") as workdir:
             answer = Path(workdir) / "result.json"
-            cmd = [binary, "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
+            cmd = [binary, "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
                    "--disable", "shell_tool", "-c", 'web_search="disabled"',
                    "--output-schema", str(Path(__file__).with_name("codex_plan_schema.json").resolve()),
                    "--output-last-message", str(answer)]
@@ -92,14 +126,18 @@ class CodexPlannerModel:
             env = {"HOME": workdir, "CODEX_HOME": workdir, "CODEX_API_KEY": key,
                    "PATH": os.defpath, "LANG": "C.UTF-8"}
             try:
-                subprocess.run([*cmd, "-"], input=json.dumps(messages, ensure_ascii=False),
-                               text=True, env=env, cwd=workdir, timeout=timeout, check=True,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                result = subprocess.run(
+                    [*cmd, "-"], input=json.dumps(messages, ensure_ascii=False).encode("utf-8"),
+                    env=env, cwd=workdir, timeout=timeout, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                )
+                if result.returncode:
+                    self.failure = _cli_failure(result.stdout)
+                    return None
                 if answer.stat().st_size > 128 * 1024:
                     raise ValueError("oversize plan")
                 return json.loads(answer.read_text(encoding="utf-8"))
             except subprocess.TimeoutExpired:
                 self.failure = "codex_timeout"
-            except (OSError, ValueError, subprocess.CalledProcessError):
+            except (OSError, ValueError):
                 self.failure = "codex_execution_failed"
             return None

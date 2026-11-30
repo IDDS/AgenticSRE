@@ -116,3 +116,61 @@ def test_settings_override_and_public_status_use_same_source(monkeypatch):
     assert codex.CodexPlannerModel(old_client).provider == "dedicated"
     with pytest.raises(dashboard.HTTPException):
         dashboard._validate_platform_config_section("llm", {"codex_provider": "bad"})
+
+
+@pytest.mark.parametrize(("status", "expected"), [
+    (401, "codex_authentication_failed"), (402, "codex_payment_required"),
+    (403, "codex_access_denied"), (429, "codex_rate_limited"),
+    (503, "codex_provider_unavailable"), (418, "codex_execution_failed"),
+])
+def test_codex_uses_terminal_transport_status_only(status, expected):
+    from agents.codex_planner import _cli_failure
+
+    events = [{"type": "error", "message": "unexpected status 402"},
+              {"type": "turn.failed", "error": {"message": f"unexpected status {status}: body mentions HTTP 401"}}]
+    assert _cli_failure(b"\xff\n" + b"\n".join(json.dumps(e).encode() for e in events)) == expected
+
+
+def test_codex_ignores_model_text_retry_events_and_unstructured_failures():
+    from agents.codex_planner import _cli_failure
+
+    for event in [
+        {"type": "item.completed", "item": {"text": "unexpected status 402"}},
+        {"type": "error", "message": "unexpected status 402"},
+        {"type": "turn.failed", "error": {"message": "unrecognized output mentions HTTP 402"}},
+        {"type": "turn.failed", "error": None}, [],
+    ]:
+        assert _cli_failure(json.dumps(event).encode()) == "codex_execution_failed"
+
+
+@pytest.mark.skipif(not shutil.which("codex"), reason="Codex CLI is optional in source deployments")
+def test_real_codex_rate_limit_records_only_the_failure_code(monkeypatch):
+    class Limited(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(429)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"error":{"message":"private provider fixture details"}}')
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Limited) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            monkeypatch.setenv("CODEX_API_KEY", "offline-test-dedicated")
+            monkeypatch.setenv("AGENTICSRE_CODEX_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
+            monkeypatch.setenv("AGENTICSRE_CODEX_MODEL", "test-model")
+            host = SimpleNamespace(call_timeout_s=60, codex_provider="dedicated")
+            agent = PlanningAgent(host, SimpleNamespace(list_tools=lambda: []))
+            agent.runtime = "codex"
+            agent.bounded_plan = True
+            result = agent.generate_plan([], "Synthetic readiness check")
+        finally:
+            server.shutdown()
+            thread.join()
+    assert result["planning_status"] == "fallback"
+    assert result["planning_error"] == "codex_rate_limited"
+    assert "private provider fixture details" not in json.dumps(result)

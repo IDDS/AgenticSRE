@@ -4489,6 +4489,11 @@ function renderDiagnosisClosure(data) {
 const codexPlannerErrors = {
     codex_cli_missing: '未安装 Codex CLI', codex_credentials_missing: '未配置 Codex 凭据',
     codex_platform_config_missing: '平台模型配置不完整', codex_provider_invalid: '模型来源配置无效',
+    codex_authentication_failed: '模型服务认证失败，检查所选来源的凭据（HTTP 401）',
+    codex_payment_required: '模型服务要求付款，检查账户余额或计费状态（HTTP 402）',
+    codex_access_denied: '模型服务拒绝访问，检查模型授权（HTTP 403）',
+    codex_rate_limited: '模型请求受限，检查限流或额度（HTTP 429）',
+    codex_provider_unavailable: '模型服务暂时不可用（HTTP 5xx）',
     codex_endpoint_invalid: '模型端点地址无效', codex_timeout: 'Codex 超时', codex_execution_failed: 'Codex 调用失败',
 };
 

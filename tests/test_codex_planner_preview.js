@@ -46,3 +46,17 @@ test('deployment default displays Codex status only when it selects Codex', asyn
     assert.equal(p.panel.hidden, true);
     assert.equal(p.pending.length, 0);
 });
+
+test('planning receipts display the recorded reason for live and historical runs', () => {
+    const context = vm.createContext({});
+    vm.runInContext(source.slice(source.indexOf('const codexPlannerErrors'), source.indexOf('function renderRCAFinalResult')), context);
+    const receipt = {runtime: 'codex', provider: 'platform', iteration: 1, status: 'fallback'};
+    for (const [error, status] of Object.entries({
+        codex_authentication_failed: '401', codex_payment_required: '402', codex_access_denied: '403',
+        codex_rate_limited: '429', codex_provider_unavailable: '5xx', codex_execution_failed: 'Codex 调用失败',
+    })) {
+        const label = context.planningRunLabel({...receipt, error});
+        assert.ok(label.includes('平台模型') && label.includes('使用备用计划') && label.includes(status));
+    }
+    assert.ok(context.planningRunLabel({...receipt, error: 'unknown'}).endsWith('使用备用计划'));
+});
