@@ -23,6 +23,7 @@ class LLMConfig:
     # Explicit opt-in for gateways exposing the deepseek-flash alias and
     # supporting the DeepSeek thinking-control extension.
     enable_flash_thinking_control: bool = False
+    codex_provider: str = "deployment"
 
 
 @dataclass
@@ -385,7 +386,7 @@ def apply_connection_overrides(cfg: AppConfig, data: dict) -> None:
     """Apply the model and observability connections saved by the config center."""
     llm = data.get("llm")
     if isinstance(llm, dict):
-        for field_name in ("base_url", "model", "temperature", "max_tokens", "timeout"):
+        for field_name in ("base_url", "model", "temperature", "max_tokens", "timeout", "codex_provider"):
             if field_name in llm and hasattr(cfg.llm, field_name):
                 current = getattr(cfg.llm, field_name)
                 value = llm[field_name]

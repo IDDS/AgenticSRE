@@ -11,8 +11,10 @@ from agents.planning_agent import PlanningAgent
 
 
 @pytest.mark.skipif(not shutil.which("codex"), reason="Codex CLI is optional in source deployments")
-def test_codex_exec_generates_validated_plan_over_responses_api(monkeypatch):
+@pytest.mark.parametrize("provider", ["dedicated", "platform"])
+def test_codex_exec_generates_validated_plan_over_responses_api(monkeypatch, provider):
     requests = []
+    expected_auth = "Bearer offline-test-" + provider
     step = {"step": 1, "agent": "event_agent", "action": "Inspect pod events", "priority": "high",
             "target_hypothesis": "H1", "expected_evidence": "Ready condition",
             "supports_if": "FailedScheduling", "refutes_if": "Pod scheduled"}
@@ -26,7 +28,7 @@ def test_codex_exec_generates_validated_plan_over_responses_api(monkeypatch):
 
         def do_POST(self):
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            requests.append((self.path, request))
+            requests.append((self.path, request, self.headers.get("Authorization") == expected_auth))
             response = {"id": "resp_1", "object": "response", "model": "test-model",
                         "status": "completed", "output": [item],
                         "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}}
@@ -43,10 +45,16 @@ def test_codex_exec_generates_validated_plan_over_responses_api(monkeypatch):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            monkeypatch.setenv("CODEX_API_KEY", "offline-test-placeholder")
-            monkeypatch.setenv("AGENTICSRE_CODEX_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
-            monkeypatch.setenv("AGENTICSRE_CODEX_MODEL", "test-model")
-            agent = PlanningAgent(SimpleNamespace(call_timeout_s=25), SimpleNamespace(list_tools=lambda: []))
+            endpoint = f"http://127.0.0.1:{server.server_port}/v1"
+            unused = "http://127.0.0.1:1/v1"
+            monkeypatch.setenv("AGENTICSRE_CODEX_PROVIDER", provider)
+            monkeypatch.setenv("CODEX_API_KEY", "offline-test-dedicated")
+            monkeypatch.setenv("AGENTICSRE_CODEX_BASE_URL", endpoint if provider == "dedicated" else unused)
+            monkeypatch.setenv("AGENTICSRE_CODEX_MODEL", "dedicated-model")
+            host = SimpleNamespace(call_timeout_s=25, model="platform-model",
+                                   client=SimpleNamespace(api_key="offline-test-platform",
+                                                          base_url=endpoint if provider == "platform" else unused))
+            agent = PlanningAgent(host, SimpleNamespace(list_tools=lambda: []))
             agent.runtime = "codex"
             agent.bounded_plan = True
             plan = agent.generate_plan([], "Synthetic readiness check")
@@ -56,6 +64,55 @@ def test_codex_exec_generates_validated_plan_over_responses_api(monkeypatch):
     assert plan["planning_status"] == "complete", plan.get("planning_error")
     assert plan["planning_runtime"] == "codex" and plan["plan"] == [step]
     assert len(requests) == 1
-    path, body = requests[0]
+    assert plan["planning_provider"] == provider
+    path, body, auth_matches = requests[0]
+    assert auth_matches and body["model"] == provider + "-model"
     assert path == "/v1/responses"
     assert "Synthetic readiness check" in json.dumps(body["input"])
+
+@pytest.mark.parametrize(("provider", "key", "endpoint", "model", "error"), [
+    ("platform", "", "http://example.invalid/v1", "model", "codex_platform_config_missing"),
+    ("platform", "fixture", "", "model", "codex_platform_config_missing"),
+    ("platform", "fixture", "http://example.invalid/v1", "", "codex_platform_config_missing"),
+    ("platform", "fixture", "file:///tmp", "model", "codex_endpoint_invalid"),
+    ("platform", "fixture", "https://[::1", "model", "codex_endpoint_invalid"),
+    ("platform", "fixture", "https://example.invalid:99999", "model", "codex_endpoint_invalid"),
+    ("platform", "fixture", "https://u@example.invalid/v1", "model", "codex_endpoint_invalid"),
+    ("dedicated", "fixture", "https://example.invalid/v1?test=1", "model", "codex_endpoint_invalid"),
+    ("unrecognized", "fixture", "http://example.invalid/v1", "model", "codex_provider_invalid"),
+])
+def test_incomplete_or_invalid_config_never_starts_cli(monkeypatch, provider, key, endpoint, model, error):
+    import agents.codex_planner as codex
+
+    monkeypatch.setenv("AGENTICSRE_CODEX_PROVIDER", provider)
+    monkeypatch.setenv("CODEX_API_KEY", "offline-test-dedicated")
+    monkeypatch.setenv("AGENTICSRE_CODEX_BASE_URL", endpoint if provider == "dedicated" else "http://127.0.0.1/v1")
+    monkeypatch.setattr(codex.shutil, "which", lambda _: "/fixture/codex")
+    monkeypatch.setattr(codex.subprocess, "run", lambda *args, **kwargs: pytest.fail("CLI launched"))
+    host = SimpleNamespace(model=model, client=SimpleNamespace(api_key=key, base_url=endpoint))
+    planner = codex.CodexPlannerModel(host)
+    assert planner.json_chat([]) is None
+    assert planner.failure == error
+
+
+def test_settings_override_and_public_status_use_same_source(monkeypatch):
+    from agents import codex_planner as codex
+    from configs.config_loader import AppConfig, apply_connection_overrides
+    from tools.llm_client import LLMClient
+    from web_app import app as dashboard
+    import asyncio
+
+    cfg = AppConfig()
+    cfg.llm.api_key = "offline-test-platform"
+    monkeypatch.setenv("AGENTICSRE_CODEX_PROVIDER", "dedicated")
+    monkeypatch.delenv("CODEX_API_KEY", raising=False)
+    monkeypatch.setattr(codex.shutil, "which", lambda _: "/fixture/codex")
+    monkeypatch.setattr(dashboard, "_get_config", lambda: cfg)
+    old_client = LLMClient(cfg.llm)
+    assert asyncio.run(dashboard.rca_planner_status())["error"] == "codex_credentials_missing"
+    apply_connection_overrides(cfg, {"llm": {"codex_provider": "platform"}})
+    assert asyncio.run(dashboard.rca_planner_status()) == {"default_runtime": "auto", "provider": "platform"}
+    assert codex.CodexPlannerModel(LLMClient(cfg.llm)).provider == "platform"
+    assert codex.CodexPlannerModel(old_client).provider == "dedicated"
+    with pytest.raises(dashboard.HTTPException):
+        dashboard._validate_platform_config_section("llm", {"codex_provider": "bad"})

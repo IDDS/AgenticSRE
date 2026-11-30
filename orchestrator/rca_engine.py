@@ -722,6 +722,8 @@ async def run_rca(
             if isinstance(plan, dict) and plan.get("planning_runtime"):
                 receipt = {"iteration": iteration + 1, "runtime": plan["planning_runtime"],
                            "status": plan["planning_status"]}
+                if receipt["runtime"] == "codex" and plan.get("planning_provider"):
+                    receipt["provider"] = plan["planning_provider"]
                 if plan.get("planning_status") == "fallback":
                     receipt["error"] = plan.get("planning_error")
                 session.metadata.setdefault("planning_runs", []).append(receipt)

@@ -112,7 +112,8 @@ Respond in JSON:
             result = self.build_plan(**inputs, model=model)
             if model.failure:
                 result = {**self.fallback_plan(), "planning_error": model.failure}
-            return {**result, "planning_runtime": "codex"}
+            provider = model.provider if model.provider in ("platform", "dedicated") else "unknown"
+            return {**result, "planning_runtime": "codex", "planning_provider": provider}
         if self.bounded_plan and (self.runtime == "openjiuwen" or
                                   self.runtime == "auto" and NATIVE_PYTHON.is_file()):
             from .native_plan_transport import run_native_plan

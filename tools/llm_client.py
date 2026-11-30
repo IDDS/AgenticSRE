@@ -83,6 +83,7 @@ class LLMClient:
             timeout=cfg.timeout,
         )
         self.model = cfg.model
+        self.codex_provider = getattr(cfg, "codex_provider", "deployment")
         self.temperature = cfg.temperature
         self.max_tokens = cfg.max_tokens
         self.enable_flash_thinking_control = getattr(cfg, 'enable_flash_thinking_control', False) is True

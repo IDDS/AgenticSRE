@@ -552,7 +552,7 @@
                             </select>
                         </label>
                         <label id="rca-planner-target">规划引擎
-                            <select id="rca-planner" class="select-sm">
+                            <select id="rca-planner" class="select-sm" onchange="updateRCAPlannerStatus()">
                                 <option value="auto">使用部署默认设置</option>
                                 <option value="python">Python（经典规划器）</option>
                                 <option value="openjiuwen">openJiuwen（原生规划器）</option>
@@ -564,6 +564,12 @@
                             <input id="rca-ws-cluster" class="input-sm" aria-label="集群配置 ID" maxlength="128" placeholder="集群配置 ID（可选）">
                         </span>
                         <button class="btn btn-primary" onclick="startRCA()">开始分析</button>
+                    </div>
+                    <div id="rca-codex-status" hidden>
+                        <div class="filter-row">
+                        <span role="status" aria-live="polite" id="rca-codex-status-text"></span>
+                        <button type="button" class="btn btn-sm" onclick="switchView('configcenter'); document.getElementById('cfg-codex-provider').focus()">配置模型来源</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1681,6 +1687,15 @@
                             <small>密钥不会明文回显；留空保存时保持原值。</small>
                         </label>
                         <label class="config-field">
+                            <span>Codex 规划模型来源</span>
+                            <select id="cfg-codex-provider" class="select-sm">
+                                <option value="deployment">跟随部署设置</option>
+                                <option value="platform">平台模型</option>
+                                <option value="dedicated">Codex 专用配置</option>
+                            </select>
+                            <small>平台模型需支持 Responses API。保存后对新发起的 RCA 生效。</small>
+                        </label>
+                        <label class="config-field">
                             <span>采样温度 <code>llm.temperature</code></span>
                             <input id="cfg-llm-temp" class="input-sm" type="number" min="0" max="2" step="0.1" placeholder="0.1">
                             <small>范围 0-2。诊断建议低温度，结果更稳定。</small>
@@ -2245,6 +2260,6 @@
 
     <script src="/static/js/ontology.js?v=6"></script>
     <script src="/static/js/workswarm.js?v=3"></script>
-    <script src="/static/js/app.js?v=156"></script>
+    <script src="/static/js/app.js?v=158"></script>
 </body>
 </html>

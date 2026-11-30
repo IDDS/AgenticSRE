@@ -594,7 +594,7 @@ function refreshCurrentView(options = {}) {
         metrics: loadMetrics,
         logs: () => loadNamespaces('log-ns'),
         alerts: () => { loadAlertList(); loadDetectionConfig(); },
-        rca: () => loadRCAHistory({reset: options.navigation !== true}),
+        rca: () => { if (options.navigation) updateRCAPlannerStatus(); return loadRCAHistory({reset: options.navigation !== true}); },
         traces: loadTracesView,
         daemon: loadDaemonStatus,
         configcenter: () => loadConfigCenter({ force: options.force === true, navigation: options.navigation === true }),
@@ -4146,6 +4146,32 @@ function updateRCARuntime() {
     const workswarm = document.getElementById('rca-runtime').value === 'workswarm';
     document.getElementById('rca-workswarm-target').hidden = !workswarm;
     document.getElementById('rca-planner-target').hidden = workswarm;
+    updateRCAPlannerStatus();
+}
+
+let rcaPlannerStatusRequest = 0;
+
+async function updateRCAPlannerStatus() {
+    const request = ++rcaPlannerStatusRequest;
+    const panel = document.getElementById('rca-codex-status');
+    const label = document.getElementById('rca-codex-status-text');
+    const selected = document.getElementById('rca-planner')?.value;
+    if (!panel || !label) return;
+    panel.hidden = true;
+    if (document.getElementById('rca-runtime')?.value !== 'multi_agent' || !['codex', 'auto'].includes(selected)) return;
+    if (selected === 'codex') {
+        panel.hidden = false;
+        label.textContent = '正在读取 Codex 配置…';
+    }
+    const info = await api('/api/rca/planner/status', {cache: 'no-store'});
+    if (request !== rcaPlannerStatusRequest || (selected === 'auto' && info?.default_runtime !== 'codex')) return;
+    panel.hidden = false;
+    if (!info || !info.provider) {
+        label.textContent = '无法读取 Codex 配置状态';
+        return;
+    }
+    const provider = {platform: '平台模型', dedicated: 'Codex 专用配置'}[info.provider] || '未知来源';
+    label.textContent = `Codex CLI · ${provider} · ${info.error ? codexPlannerErrors[info.error] || '配置不可用' : '连接参数已配置'}`;
 }
 
 async function startRCA(alertGroup = null, runtimeOverride = '') {
@@ -4460,13 +4486,18 @@ function renderDiagnosisClosure(data) {
     if (content?.innerHTML) { content.appendChild(el); state._pendingClosure = null; }
 }
 
+const codexPlannerErrors = {
+    codex_cli_missing: '未安装 Codex CLI', codex_credentials_missing: '未配置 Codex 凭据',
+    codex_platform_config_missing: '平台模型配置不完整', codex_provider_invalid: '模型来源配置无效',
+    codex_endpoint_invalid: '模型端点地址无效', codex_timeout: 'Codex 超时', codex_execution_failed: 'Codex 调用失败',
+};
+
 function planningRunLabel(run) {
     const engines = {codex: 'Codex CLI', python: 'Python', openjiuwen: 'openJiuwen', openjiuwen_unavailable: 'openJiuwen 不可用'};
-    const errors = {codex_cli_missing: '未安装 Codex CLI', codex_credentials_missing: '未配置 Codex 凭据',
-        codex_timeout: 'Codex 超时', codex_execution_failed: 'Codex 调用失败',
-        native_planner_unavailable: '原生规划器不可用', model_plan_unavailable_or_invalid: '模型计划无效或不可用'};
+    const errors = {...codexPlannerErrors, native_planner_unavailable: '原生规划器不可用', model_plan_unavailable_or_invalid: '模型计划无效或不可用'};
     const outcome = run.status === 'complete' ? '已生成计划' : '使用备用计划';
-    return `第 ${run.iteration} 轮规划 · ${engines[run.runtime] || '未知引擎'} · ${outcome}${errors[run.error] ? '（' + errors[run.error] + '）' : ''}`;
+    const provider = run.runtime === 'codex' && {platform: '平台模型', dedicated: 'Codex 专用配置'}[run.provider];
+    return `第 ${run.iteration} 轮规划 · ${engines[run.runtime] || '未知引擎'}${provider ? '（' + provider + '）' : ''} · ${outcome}${errors[run.error] ? '（' + errors[run.error] + '）' : ''}`;
 }
 
 function renderRCAFinalResult(result) {
@@ -5677,6 +5708,7 @@ async function loadConfigCenter(options = {}) {
     const heal = eff.remediation || {};
     const setConfigVal = (id, value) => { const el = document.getElementById(id); if (el) el.value = value ?? ''; };
     const setCheck = (id, value) => { const el = document.getElementById(id); if (el) el.checked = !!value; };
+    setConfigVal('cfg-codex-provider', llm.codex_provider || 'deployment');
     setConfigVal('cfg-llm-model', llm.model);
     setConfigVal('cfg-llm-base', llm.base_url);
     setConfigVal('cfg-llm-key', '');
@@ -5816,6 +5848,7 @@ function formatConfigMeta(field) {
 async function saveConfigCenter() {
     const payload = {
         llm: {
+            codex_provider: document.getElementById('cfg-codex-provider')?.value || 'deployment',
             model: document.getElementById('cfg-llm-model')?.value || '',
             base_url: document.getElementById('cfg-llm-base')?.value || '',
             temperature: parseFloat(document.getElementById('cfg-llm-temp')?.value || '0.1'),
@@ -5856,12 +5889,18 @@ async function saveConfigCenter() {
     };
     const apiKey = document.getElementById('cfg-llm-key')?.value || '';
     if (apiKey) payload.llm.api_key = apiKey;
-    const res = await api('/api/platform/config', {
-        method: 'PUT',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(payload),
-    });
     const out = document.getElementById('configcenter-output');
+    let res;
+    try {
+        res = await api('/api/platform/config', {
+            method: 'PUT', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload), throwOnError: true,
+        });
+    } catch (error) {
+        if (out) out.textContent = `保存失败：${error.message}`;
+        showToast('配置保存失败', 'error');
+        return;
+    }
     if (out) out.textContent = `保存成功，配置已持久化并重新加载生效。\n\n${configCenterStatusText(res)}`;
     state.configCenterDirty = false;
     state.loadedViews.configcenter = false;

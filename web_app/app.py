@@ -3482,6 +3482,8 @@ def _validate_platform_config_section(section: str, raw: Dict[str, Any]) -> Dict
         _config_validation_error(section, "must be an object")
     data = copy.deepcopy(raw)
     if section == "llm":
+        if "codex_provider" in data and data["codex_provider"] not in ("deployment", "dedicated", "platform"):
+            _config_validation_error("llm.codex_provider", "must be deployment, dedicated, or platform")
         for name in ("model", "base_url"):
             if name in data:
                 data[name] = _validate_config_string(data[name], f"llm.{name}")
@@ -3702,6 +3704,7 @@ def _platform_config_schema() -> Dict[str, Any]:
             "label": "大模型",
             "description": "RCA、多智能体协作和自愈建议生成使用的大模型连接参数。",
             "fields": {
+                "codex_provider": {"label": "Codex 规划模型来源", "type": "enum", "default": "deployment", "options": ["deployment", "platform", "dedicated"], "description": "选择部署默认、平台模型或 Codex 专用配置。平台模型需支持 Responses API。"},
                 "model": {"label": "模型名称", "type": "string", "default": "deepseek-v4-pro", "description": "调用的大模型标识，必须与推理服务实际部署的模型名称一致。"},
                 "base_url": {"label": "服务地址", "type": "string", "default": "https://api.deepseek.com/v1", "description": "OpenAI 兼容接口的基础 URL，例如 https://host/v1。"},
                 "api_key": {"label": "API Key", "type": "secret", "default": "", "description": "访问大模型服务的凭据。留空保存时保持原值，不会通过接口返回明文。"},
@@ -3776,6 +3779,7 @@ def _platform_config_public() -> Dict[str, Any]:
                 "temperature": cfg.llm.temperature,
                 "max_tokens": cfg.llm.max_tokens,
                 "timeout": cfg.llm.timeout,
+                "codex_provider": getattr(cfg.llm, "codex_provider", "deployment"),
                 "api_key_configured": _llm_configured(cfg.llm),
                 "api_key_masked": _mask_secret(cfg.llm.api_key),
             },
@@ -10796,6 +10800,13 @@ async def update_detection_config(request: Request):
             "thresholds": det.thresholds,
         },
     }
+
+
+@app.get("/api/rca/planner/status")
+async def rca_planner_status():
+    from agents.codex_planner import planner_status
+    cfg = _get_config()
+    return {"default_runtime": getattr(cfg.pipeline, "planning_runtime", "auto"), **planner_status(cfg.llm)}
 
 
 @app.get("/api/platform/config")
