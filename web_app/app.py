@@ -11446,6 +11446,11 @@ async def rca_run(request: Request):
     runtime = body.get("diagnosis_runtime", "multi_agent")
     if runtime not in ("multi_agent", "workswarm"):
         raise HTTPException(422, "不支持的诊断运行时")
+    planning_runtime = body.get("planning_runtime", "auto")
+    if planning_runtime not in ("auto", "python", "openjiuwen", "codex"):
+        raise HTTPException(422, "不支持的规划引擎")
+    if "planning_runtime" in body and (runtime != "multi_agent" or body.get("skill_workflow")):
+        raise HTTPException(422, "仅多智能体 RCA 支持选择规划引擎")
     ws_turn = None
     if runtime == "workswarm":
         if any(body.get(key) is not None for key in ("skill_workflow", "alert_group", "initial_evidence")):
@@ -11500,6 +11505,8 @@ async def rca_run(request: Request):
         )
 
     dedup_key = str(body.get("dedup_key") or "").strip()
+    if planning_runtime != "auto" and dedup_key:
+        dedup_key = json.dumps(["multi_agent", planning_runtime, dedup_key])
     if ws_turn and dedup_key:
         dedup_key = json.dumps(["workswarm", ws_turn.cluster_id, ws_turn.namespace, ws_turn.service, dedup_key])
     with _RCA_RUN_DEDUP_LOCK:
@@ -11517,6 +11524,7 @@ async def rca_run(request: Request):
             "cluster_kind": _cluster_kind(cluster) if cluster else "",
             "diagnosis_runtime": "workswarm" if ws_turn else ("agent_skill" if skill_workflow else "multi_agent"),
             **({"service": ws_turn.service} if ws_turn else {}),
+            **({"planning_runtime": planning_runtime} if not ws_turn and not skill_workflow else {}),
             "guarded_auto_recovery": guarded_auto_recovery,
             "dedup_key": dedup_key,
             "status": "running",
@@ -11673,12 +11681,14 @@ async def rca_run(request: Request):
     def _run_sync():
         """Run pipeline in a thread to avoid blocking the event loop."""
         try:
-            if guarded_auto_recovery:
+            if guarded_auto_recovery or "planning_runtime" in body:
                 pipeline_cfg = copy.deepcopy(_cluster_scoped_config(cluster_id) if cluster_id else cfg)
-                # This mode must use the guarded object action path after the
-                # diagnosis is durably stored, never the legacy direct writer.
-                pipeline_cfg.pipeline.enable_recovery = False
-                pipeline_cfg.runtime.enable_self_healing = False
+                if "planning_runtime" in body:
+                    pipeline_cfg.pipeline.planning_runtime = planning_runtime
+                if guarded_auto_recovery:
+                    # Guarded recovery runs after diagnosis has been durably stored.
+                    pipeline_cfg.pipeline.enable_recovery = False
+                    pipeline_cfg.runtime.enable_self_healing = False
                 pipeline = Pipeline(pipeline_cfg)
             else:
                 pipeline = Pipeline(_cluster_scoped_config(cluster_id)) if cluster_id else _get_pipeline()

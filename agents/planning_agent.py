@@ -4,11 +4,17 @@ Generates investigation plans based on hypotheses and available tools.
 SOW Requirement: "规划智能体"
 """
 
-import logging
-from typing import Any, Dict, List, Optional
+from __future__ import annotations
 
-from tools.base_tool import ToolRegistry
-from tools.llm_client import LLMClient
+import logging
+from pathlib import Path
+from typing import TYPE_CHECKING, Dict, List
+
+if TYPE_CHECKING:
+    from tools.base_tool import ToolRegistry
+    from tools.llm_client import LLMClient
+
+NATIVE_PYTHON = Path("/opt/workswarm/bin/python")
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +78,7 @@ Respond in JSON:
         self.llm = llm
         self.registry = registry
         self.bounded_plan = False
+        self.runtime = "auto"
 
     def _system_prompt(self) -> str:
         if self.bounded_plan:
@@ -95,11 +102,34 @@ Respond in JSON:
     def generate_plan(self, hypotheses: List[Dict], incident_signal: str,
                       iteration: int = 0) -> Dict:
         """Generate an investigation plan for the current iteration."""
-        
-        # List available tools
-        available_tools = self.registry.list_tools()
-        tool_summary = ", ".join([t["name"] for t in available_tools])
 
+        tools = [tool["name"] for tool in self.registry.list_tools()]
+        inputs = {"hypotheses": hypotheses, "incident_signal": incident_signal[:2000],
+                  "iteration": iteration, "tool_names": tools}
+        if self.bounded_plan and self.runtime == "codex":
+            from .codex_planner import CodexPlannerModel
+            model = CodexPlannerModel(self.llm)
+            result = self.build_plan(**inputs, model=model)
+            if model.failure:
+                result = {**self.fallback_plan(), "planning_error": model.failure}
+            return {**result, "planning_runtime": "codex"}
+        if self.bounded_plan and (self.runtime == "openjiuwen" or
+                                  self.runtime == "auto" and NATIVE_PYTHON.is_file()):
+            from .native_plan_transport import run_native_plan
+            try:
+                return {**run_native_plan(NATIVE_PYTHON, inputs, self.llm),
+                        "planning_runtime": "openjiuwen"}
+            except Exception as exc:
+                logger.warning("Native planner unavailable: %s", type(exc).__name__)
+                return {**self.fallback_plan(), "planning_runtime": "openjiuwen_unavailable",
+                        "planning_error": "native_planner_unavailable"}
+        result = self.build_plan(**inputs)
+        if self.bounded_plan:
+            result["planning_runtime"] = "python"
+        return result
+
+    def build_plan(self, hypotheses, incident_signal, iteration, tool_names, model=None):
+        tool_summary = ", ".join(tool_names)
         hyp_text = ""
         for h in hypotheses:
             hyp_text += (
@@ -109,7 +139,7 @@ Respond in JSON:
             )
 
         try:
-            result = self.llm.json_chat([
+            result = (model or self.llm).json_chat([
                 {"role": "system", "content": self._system_prompt()},
                 {"role": "user", "content": (
                     f"Incident: {incident_signal[:2000]}\n\n"
@@ -131,16 +161,20 @@ Respond in JSON:
             return {**result, 'planning_status': 'complete'}
         except Exception as e:
             logger.error("Plan generation failed: %s", type(e).__name__)
-            return {
-                "planning_status": "fallback",
-                "planning_error": "model_plan_unavailable_or_invalid",
-                "plan": [
-                    {"step": 1, "agent": "event_agent", "action": "Check K8s events and pod status",
-                     "priority": "high"},
-                    {"step": 2, "agent": "metric_agent", "action": "Analyze Prometheus metrics",
-                     "priority": "high"},
-                    {"step": 3, "agent": "log_agent", "action": "Search error logs",
-                     "priority": "medium"},
-                ],
-                "parallel_groups": [[1, 2, 3]],
-            }
+            return self.fallback_plan()
+
+    @staticmethod
+    def fallback_plan():
+        return {
+            "planning_status": "fallback",
+            "planning_error": "model_plan_unavailable_or_invalid",
+            "plan": [
+                {"step": 1, "agent": "event_agent", "action": "Check K8s events and pod status",
+                 "priority": "high"},
+                {"step": 2, "agent": "metric_agent", "action": "Analyze Prometheus metrics",
+                 "priority": "high"},
+                {"step": 3, "agent": "log_agent", "action": "Search error logs",
+                 "priority": "medium"},
+            ],
+            "parallel_groups": [[1, 2, 3]],
+        }

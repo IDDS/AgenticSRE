@@ -1,0 +1,64 @@
+{
+  "type": "object",
+  "properties": {
+    "plan": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "integer"
+          },
+          "agent": {
+            "type": "string",
+            "enum": [
+              "metric_agent",
+              "log_agent",
+              "trace_agent",
+              "event_agent",
+              "llm_inference_agent"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "target_hypothesis": {
+            "type": "string"
+          },
+          "expected_evidence": {
+            "type": "string"
+          },
+          "supports_if": {
+            "type": "string"
+          },
+          "refutes_if": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          }
+        },
+        "required": [
+          "step",
+          "agent",
+          "action",
+          "target_hypothesis",
+          "expected_evidence",
+          "supports_if",
+          "refutes_if",
+          "priority"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "plan"
+  ],
+  "additionalProperties": false
+}

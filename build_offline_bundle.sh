@@ -133,6 +133,8 @@ docker run --rm --platform "linux/${TARGET_ARCH}" --entrypoint bash "${IMAGE_REF
 
 docker run --rm --network none --platform "linux/${TARGET_ARCH}" --entrypoint python "${IMAGE_REF}" /app/scripts/verify_workswarm_runtime.py
 
+codex_version="$(docker run --rm --network none --entrypoint codex "${IMAGE_REF}" --version)"
+
 info "Generating auditable software dependency manifests"
 git_commit="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 if [ -n "$(git status --porcelain --untracked-files=all 2>/dev/null)" ]; then
@@ -158,6 +160,7 @@ cat > "${STAGING_DIR}/docs/SOFTWARE_MANIFEST.md" <<EOF
 - Docker Engine: ${DOCKER_VERSION}
 - Docker Compose: ${COMPOSE_VERSION}
 - kubectl: ${KUBECTL_VERSION}
+- Codex planner: ${codex_version}
 - Source revision: ${git_commit}
 - Source state: ${source_state}
 - Built at: $(date -u +%Y-%m-%dT%H:%M:%SZ)

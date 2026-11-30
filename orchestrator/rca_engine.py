@@ -539,6 +539,7 @@ async def run_rca(
         correlation_agent = CorrelationAgent(llm)
         planning_agent = PlanningAgent(llm, registry)
         planning_agent.bounded_plan = True
+        planning_agent.runtime = getattr(cfg.pipeline, "planning_runtime", "auto")
 
         # Init memory
         # Initialization belongs inside the history deadline as well.
@@ -671,9 +672,6 @@ async def run_rca(
                         + json.dumps(controller.feedback(), ensure_ascii=False)[:1000] + "\nCurrent incident:\n" + analysis_incident_query,
                     iteration,
                 )
-                if isinstance(plan, dict) and plan.get('planning_status') == 'fallback':
-                    session.metadata.setdefault('failed_model_stages', []).append(
-                        {'stage': 'investigation_plan', 'code': 'model_plan_unavailable_or_invalid'})
                 selected_agents = _planned_evidence_agents(plan, limit=2)
                 if pending_agents:
                     selected_agents = pending_agents
@@ -719,10 +717,20 @@ async def run_rca(
                     [h.to_dict() for h in session.hypotheses],
                     analysis_incident_query, iteration
                 )
-                if isinstance(plan, dict) and plan.get('planning_status') == 'fallback':
-                    session.metadata.setdefault('failed_model_stages', []).append(
-                        {'stage': 'investigation_plan', 'code': 'model_plan_unavailable_or_invalid'})
                 log(f"  📋 Plan: {len(plan.get('plan', []))} steps")
+
+            if isinstance(plan, dict) and plan.get("planning_runtime"):
+                receipt = {"iteration": iteration + 1, "runtime": plan["planning_runtime"],
+                           "status": plan["planning_status"]}
+                if plan.get("planning_status") == "fallback":
+                    receipt["error"] = plan.get("planning_error")
+                session.metadata.setdefault("planning_runs", []).append(receipt)
+                emit({"event": "investigation_planning", **receipt})
+            if isinstance(plan, dict) and plan.get("planning_status") == "fallback":
+                session.metadata.setdefault("failed_model_stages", []).append({
+                    "stage": "investigation_plan",
+                    "code": plan.get("planning_error", "model_plan_unavailable_or_invalid"),
+                })
 
             if pending_agents and top_before_investigation is None:
                 selected_agents = pending_agents
@@ -1430,6 +1438,7 @@ async def run_rca(
         # Complete — used_rule_ids was already attached to final_result above the snapshot
         # block so trace_store/expert_feedback can later close the recall→feedback loop.
         session.status = "completed"
+        final_result["planning_runs"] = session.metadata.get("planning_runs", [])
         final_result["model_budget"] = {
             "remaining_s": round(llm.remaining_s(), 1),
             "call_timeouts": llm.timeout_count,

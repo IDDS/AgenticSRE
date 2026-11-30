@@ -299,6 +299,12 @@ cd /app && python -m eval.benchmark_runner --paradigms all --suite social-networ
 
 ## 6. 运行模式
 
+在 **根因分析 → 多智能体 RCA → 规划引擎** 中可为本次调查选择 Python、openJiuwen 或 Codex CLI。选择“使用部署默认设置”时读取 `pipeline.planning_runtime`。默认值 `auto` 在安装了 WorkSwarm 隔离环境时采用 openJiuwen，其余部署采用 Python。固定为 `python` 可在同一镜像上使用经典规划器。
+
+Codex 仅在调查进入规划阶段时启动。由部署方将专用 `CODEX_API_KEY` 注入 Dashboard 进程，需要使用私有 Responses API 时同时注入 `AGENTICSRE_CODEX_BASE_URL` 和对应的 `AGENTICSRE_CODEX_MODEL`。其他诊断阶段继续使用平台配置的模型。规划结果经过与 Python 相同的采集 Agent 白名单和步数校验。运行时故障或无效结果会启用备用采集计划，并进入人工复核。调查日志和历史结果会列出各轮实际使用的规划引擎。
+
+调用 `POST /api/rca/run` 时可设置 `planning_runtime` 为 `python`、`openjiuwen` 或 `codex`；省略该字段即可使用部署默认设置。WorkSwarm 服务诊断仍从“诊断方式”进入。
+
 通常只用 **Web UI** 模式（默认起）。命令行模式给 CI / 后台任务用：
 
 ```bash

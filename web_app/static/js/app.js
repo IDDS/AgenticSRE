@@ -4143,7 +4143,9 @@ function startRCAFromAlert(index, runtime = 'multi_agent') {
 // ─────────────────────────────────────────
 
 function updateRCARuntime() {
-    document.getElementById('rca-workswarm-target').hidden = document.getElementById('rca-runtime').value !== 'workswarm';
+    const workswarm = document.getElementById('rca-runtime').value === 'workswarm';
+    document.getElementById('rca-workswarm-target').hidden = !workswarm;
+    document.getElementById('rca-planner-target').hidden = workswarm;
 }
 
 async function startRCA(alertGroup = null, runtimeOverride = '') {
@@ -4153,6 +4155,8 @@ async function startRCA(alertGroup = null, runtimeOverride = '') {
 
     const runtime = alertGroup ? 'multi_agent' : (runtimeOverride || document.getElementById('rca-runtime').value);
     const body = {query, namespace: ns, diagnosis_runtime: runtime};
+    const planner = document.getElementById('rca-planner')?.value;
+    if (runtime === 'multi_agent' && planner && planner !== 'auto') body.planning_runtime = planner;
     if (alertGroup) body.alert_group = alertGroup;
     if (runtime === 'workswarm') {
         body.service = document.getElementById('rca-ws-service').value.trim();
@@ -4231,6 +4235,12 @@ function handleRCAEvent(evt) {
         case 'hypothesis_independent_review': renderLiveHypothesisReview(evt); break;
         case 'evidence': addEvidenceCard(evt.agent, evt.summary, evt.success); break;
         case 'skill_runtime': addRCASkillRuntimeEvent(evt); break;
+        case 'investigation_planning': {
+            const logEl = document.getElementById('rca-log');
+            logEl.textContent += planningRunLabel(evt) + '\n';
+            logEl.scrollTop = logEl.scrollHeight;
+            break;
+        }
         case 'iteration': updateIteration(evt.current, evt.total); break;
         case 'collaboration_policy': renderCollaborationPolicy(evt.data); break;
         case 'collaboration_critique': renderCollaborationCritique(evt.data); break;
@@ -4450,6 +4460,15 @@ function renderDiagnosisClosure(data) {
     if (content?.innerHTML) { content.appendChild(el); state._pendingClosure = null; }
 }
 
+function planningRunLabel(run) {
+    const engines = {codex: 'Codex CLI', python: 'Python', openjiuwen: 'openJiuwen', openjiuwen_unavailable: 'openJiuwen 不可用'};
+    const errors = {codex_cli_missing: '未安装 Codex CLI', codex_credentials_missing: '未配置 Codex 凭据',
+        codex_timeout: 'Codex 超时', codex_execution_failed: 'Codex 调用失败',
+        native_planner_unavailable: '原生规划器不可用', model_plan_unavailable_or_invalid: '模型计划无效或不可用'};
+    const outcome = run.status === 'complete' ? '已生成计划' : '使用备用计划';
+    return `第 ${run.iteration} 轮规划 · ${engines[run.runtime] || '未知引擎'} · ${outcome}${errors[run.error] ? '（' + errors[run.error] + '）' : ''}`;
+}
+
 function renderRCAFinalResult(result) {
     const card = document.getElementById('rca-result-card');
     const content = document.getElementById('rca-result-content');
@@ -4508,6 +4527,7 @@ function renderRCAFinalResult(result) {
     let html = `<div class="rca-result-structured">`;
     html += `<div class="result-banner ${status === 'completed' && !needsReview ? 'success' : 'failed'}"><h4>${status === 'completed' ? (needsReview ? '分析完成 · 待人工复核' : '&#10003; 根因分析完成') : '&#10007; 分析失败'}</h4></div>`;
     html += `<div class="rca-root-cause">${escapeHtml(rootCause)}</div>`;
+    for (const run of rca.planning_runs || []) html += `<p>${escapeHtml(planningRunLabel(run))}</p>`;
     if (needsReview) html += '<p class="text-muted">诊断尚有未满足的通用准入条件；实际动作和恢复状态以对象策略与下方记录为准。</p>';
     if (rca.model_response_validation?.failed_calls?.length || rca.model_response_validation?.failed_stages?.length) {
         html += '<div class="rca-remediation rca-model-failure" role="status"><strong>模型调用或报告生成失败</strong><p>本次模型执行未完成，现有观测与候选仅供人工复核，自动动作已阻断。</p></div>';
@@ -5378,6 +5398,7 @@ async function openRCAHistoryRun(runId, mode = '') {
     const selector = document.getElementById('rca-runtime');
     if (selector) {
         selector.value = run.diagnosis_runtime === 'workswarm' ? 'workswarm' : 'multi_agent';
+        document.getElementById('rca-planner').value = run.planning_runtime || 'auto';
         updateRCARuntime();
         document.getElementById('rca-ws-service').value = run.service || '';
         document.getElementById('rca-ws-cluster').value = run.cluster_id || '';

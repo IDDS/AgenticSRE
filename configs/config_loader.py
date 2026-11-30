@@ -194,6 +194,7 @@ class PipelineConfig:
     skill_runtime_skills_dir: str = ""
     agent_skill_bridge_mode: str = "tool_registry"
     skip_alert_compression_for_manual_rca: bool = True
+    planning_runtime: str = "auto"
     skip_planning_in_fast_evidence: bool = True
 
 

@@ -59,3 +59,43 @@ class PlanningOutputContractTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_missing_sdk_auto_and_explicit_selection(monkeypatch, tmp_path):
+    import agents.planning_agent as module
+    monkeypatch.setattr(module, "NATIVE_PYTHON", tmp_path / "missing")
+    model = Model({"plan": [{"agent": "event_agent", "action": "inspect"}]})
+    agent = PlanningAgent(model, SimpleNamespace(list_tools=lambda: []))
+    agent.bounded_plan = True
+    assert agent.generate_plan([], "incident")["planning_runtime"] == "python"
+    agent.runtime = "openjiuwen"
+    result = agent.generate_plan([], "incident")
+    assert (result["planning_runtime"], result["planning_error"]) == (
+        "openjiuwen_unavailable", "native_planner_unavailable")
+
+
+def test_classic_engine_skips_installed_native_runtime(monkeypatch):
+    import sys
+    from pathlib import Path
+    import agents.planning_agent as module
+    monkeypatch.setattr(module, "NATIVE_PYTHON", Path(sys.executable))
+    agent = PlanningAgent(Model({"plan": [{"agent": "event_agent", "action": "inspect"}]}),
+                          SimpleNamespace(list_tools=lambda: []))
+    agent.bounded_plan = True
+    agent.runtime = "python"
+    result = agent.generate_plan([], "incident")
+    assert (result["planning_status"], result["planning_runtime"]) == ("complete", "python")
+
+
+def test_codex_missing_credentials_never_retries_host_model(monkeypatch):
+    import sys
+    import agents.codex_planner as codex
+    monkeypatch.setattr(codex.shutil, "which", lambda _: sys.executable)
+    monkeypatch.delenv("CODEX_API_KEY", raising=False)
+    model = Model(None)
+    agent = PlanningAgent(model, SimpleNamespace(list_tools=lambda: []))
+    agent.bounded_plan = True
+    agent.runtime = "codex"
+    result = agent.generate_plan([], "incident")
+    assert (result["planning_runtime"], result["planning_error"]) == ("codex", "codex_credentials_missing")
+    assert not hasattr(model, "messages")
