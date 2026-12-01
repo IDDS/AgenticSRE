@@ -18,6 +18,12 @@ async function verify(page, base) {
     await status.filter({hasText: '已切换到新会话'}).waitFor();
     const service = page.locator('#ws-services');
     await service.selectOption('default/kubernetes');
+    assert.equal(await page.locator('#ws-form [name="namespace"]').inputValue(), 'default');
+    await page.locator('#ws-all-services').click();
+    await service.locator('optgroup[label="default"] option[value="default/kubernetes"]').waitFor({state: 'attached'});
+    assert.equal(await page.locator('#ws-form [name="namespace"]').inputValue(), '');
+    assert.equal(await page.locator('#ws-form [name="service"]').inputValue(), '');
+    assert.equal(await page.locator('#ws-namespaces option').count(), await service.locator('optgroup').count());
     assert.deepEqual(await page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), key), history.slice(1));
 
     const sessionPath = '**/api/workswarm/sessions/' + existing;

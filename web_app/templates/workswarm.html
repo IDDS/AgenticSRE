@@ -1,38 +1,46 @@
 <section id="view-workswarm" class="view">
-    <div class="assistant-workspace">
-        <aside class="assistant-sidebar">
-            <h3>诊断会话</h3>
-            <button type="button" class="btn btn-primary" id="ws-new">新建会话</button>
-            <label class="assistant-side-label" for="ws-history">当前浏览器的最近会话</label>
-            <select class="select-sm" id="ws-history"><option value="">新会话</option></select>
-            <div class="assistant-side-section">
-                <strong>openJiuwen / WorkSwarm</strong>
+    <div class="ws-workspace">
+        <div class="ws-main">
+            <header class="ws-heading">
+                <h3>服务端点诊断</h3>
+                <span id="ws-status" role="status">待开始</span>
+            </header>
+            <form id="ws-form">
+                <div class="ws-target">
+                    <label>诊断集群<select name="cluster_id" class="select-sm"><option value="">默认集群</option></select></label>
+                    <label>命名空间<input class="input-sm" name="namespace" required maxlength="63" list="ws-namespaces" placeholder="留空查看全部服务"></label>
+                    <datalist id="ws-namespaces"></datalist>
+                    <label>可选服务<select class="select-sm" id="ws-services" aria-describedby="ws-services-status"></select></label>
+                    <label>服务名称<input class="input-sm" name="service" required maxlength="63" placeholder="选择后自动填入，也可手填"></label>
+                </div>
+                <div id="ws-clusters-status" role="status"></div>
+                <div class="ws-catalog-info">
+                    <p id="ws-services-status" role="status"></p>
+                    <button type="button" id="ws-all-services" hidden>查看全部服务</button>
+                </div>
+                <label class="ws-question-label" for="ws-question">诊断问题</label>
+                <textarea class="input" name="question" id="ws-question" required maxlength="4000" rows="2" placeholder="说明要核对的问题">请检查服务端点是否就绪，并引用观测到的证据。</textarea>
+                <div class="ws-actions">
+                    <span>只读检查 Service、EndpointSlice 和 Pod</span>
+                    <button class="btn btn-primary" id="ws-send" disabled>发送</button>
+                </div>
+            </form>
+            <div id="ws-turns" aria-label="诊断记录"></div>
+        </div>
+        <aside class="ws-sidebar" aria-label="会话管理和运行时">
+            <div class="ws-session">
+                <h3>诊断会话</h3>
+                <button type="button" class="btn btn-sm" id="ws-new">新建会话</button>
+                <label for="ws-history">本次浏览的最近会话</label>
+                <select class="select-sm" id="ws-history"><option value="">新会话</option></select>
+            </div>
+            <div class="ws-runtime">
+                <h3>运行时</h3>
+                <p>openJiuwen / WorkSwarm</p>
                 <p id="ws-runtime" role="status">正在检查运行时</p>
                 <div id="ws-model"></div>
                 <details><summary>可用工具</summary><p id="ws-tools"></p></details>
             </div>
         </aside>
-        <div class="hermes-shell">
-            <div class="hermes-chat-header">
-                <h3>服务端点诊断</h3>
-                <span class="badge badge-info" id="ws-status" aria-live="polite">待开始</span>
-            </div>
-            <div id="ws-turns" class="hermes-message-list"></div>
-            <form id="ws-form">
-                <div class="ws-target">
-                    <label>诊断集群<select name="cluster_id" class="select-sm"><option value="">默认集群</option></select></label>
-                    <label>命名空间<input class="input-sm" name="namespace" required maxlength="63" placeholder="留空浏览所有命名空间"></label>
-                    <label>可选服务<select class="select-sm" id="ws-services"></select></label>
-                    <label>目标 Service<input class="input-sm" name="service" required maxlength="63" placeholder="例如 frontend"></label>
-                </div>
-                <div id="ws-clusters-status" role="status"></div>
-                <p id="ws-services-status" role="status"></p>
-                <label class="assistant-side-label" for="ws-question">诊断问题</label>
-                <div class="hermes-input-row">
-                    <textarea class="input" name="question" id="ws-question" required maxlength="4000" rows="2">请检查服务端点是否就绪，并引用观测到的证据。</textarea>
-                    <button class="btn btn-primary" id="ws-send" disabled>发送</button>
-                </div>
-            </form>
-        </div>
     </div>
 </section>

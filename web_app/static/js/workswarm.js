@@ -55,13 +55,22 @@ const workSwarm = (() => {
             status.textContent = '集群目录读取失败，可使用默认集群或重新打开页面。';
         }
     }
-    function servicePicker(picker, cluster, namespace, service, active) {
+    function servicePicker(picker, cluster, namespace, service, active, suggestions, clearScope) {
         const status = byId(picker.id + '-status');
         let revision = 0;
         let debounce;
+        let catalogCluster;
+        function updateScope() {
+            if (clearScope) clearScope.hidden = !active() || !namespace.value.trim();
+            if (suggestions && catalogCluster !== cluster.value) {
+                suggestions.replaceChildren();
+                catalogCluster = cluster.value;
+            }
+        }
         function reset() {
             ++revision;
             clearTimeout(debounce);
+            updateScope();
             picker.replaceChildren(new Option('选择服务…', ''));
             picker.disabled = true;
             status.textContent = '';
@@ -75,14 +84,24 @@ const workSwarm = (() => {
             try {
                 const data = await request('services?' + params);
                 if (current !== revision || !active()) return;
+                const groups = new Map();
                 for (const row of data.services) {
-                    const target = row.namespace + '/' + row.name;
-                    picker.add(new Option(target, target));
+                    if (!groups.has(row.namespace)) {
+                        const group = document.createElement('optgroup');
+                        group.label = row.namespace;
+                        groups.set(row.namespace, group);
+                    }
+                    groups.get(row.namespace).append(new Option(row.name, row.namespace + '/' + row.name));
+                }
+                picker.append(...groups.values());
+                if (suggestions && !params.get('namespace')) {
+                    suggestions.replaceChildren(...Array.from(groups.keys(), name => new Option(name, name)));
                 }
                 picker.value = Array.from(picker.options).some(option => option.value === namespace.value + '/' + service.value)
                     ? namespace.value + '/' + service.value : '';
                 picker.disabled = !data.services.length;
-                status.textContent = data.services.length ? '可选服务 ' + data.services.length + ' 个'
+                const scope = params.get('namespace') || groups.size + ' 个命名空间';
+                status.textContent = data.services.length ? scope + ' · ' + data.services.length + ' 个可选服务'
                     : '当前范围内没有 Service，可更换命名空间或集群。';
             } catch (error) {
                 if (current !== revision || !active()) return;
@@ -103,20 +122,31 @@ const workSwarm = (() => {
             scopeChanged();
         });
         namespace.addEventListener('input', scopeChanged);
+        if (clearScope) clearScope.onclick = () => {
+            namespace.value = service.value = '';
+            refresh();
+            namespace.focus();
+        };
         service.addEventListener('input', () => { picker.value = ''; });
         picker.onchange = () => {
             if (picker.value === 'retry') { refresh(); return; }
             if (!picker.value) return;
             [namespace.value, service.value] = picker.value.split('/');
+            updateScope();
         };
         reset();
         return {refresh, reset};
     }
     const picker = servicePicker(byId('ws-services'), form.elements.cluster_id, form.elements.namespace,
-        form.elements.service, () => !selected && !busy);
+        form.elements.service, () => !selected && !busy, byId('ws-namespaces'), byId('ws-all-services'));
     const rcaPicker = servicePicker(byId('rca-ws-services'), byId('rca-ws-cluster'), byId('rca-ns'),
         byId('rca-ws-service'), () => byId('rca-runtime').value === 'workswarm');
     form.elements.cluster_id.addEventListener('change', showTools);
+    function setStatus(text, state = '') {
+        const badge = byId('ws-status');
+        badge.textContent = text;
+        badge.dataset.state = state;
+    }
     function controls() {
         showTools();
         byId('ws-send').disabled = busy || !ready || Boolean(selected && loadedSession !== selected);
@@ -142,7 +172,7 @@ const workSwarm = (() => {
         busy = false;
         saveRecent();
         byId('ws-turns').replaceChildren();
-        byId('ws-status').textContent = '上次会话已过期，已切换到新会话';
+        setStatus('上次会话已过期，已切换到新会话', 'partial');
         controls();
         picker.refresh();
     }
@@ -178,9 +208,18 @@ const workSwarm = (() => {
         for (const turn of session.turns) {
             const section = node('section', '');
             section.append(node('h4', turn.question));
+            if (turn.answer) {
+                const answer = node('div', '');
+                answer.className = 'ws-answer';
+                answer.innerHTML = renderSimpleMarkdown(turn.answer);
+                section.append(answer);
+            }
+            const evidence = node('div', '');
+            evidence.className = 'ws-evidence';
             for (const item of turn.evidence) {
                 const row = node('details', '');
                 row.dataset.call = item.call_id;
+                row.dataset.status = item.status;
                 row.open = expanded.has(item.call_id);
                 const status = {reading: '读取中', ok: '已读取', error: '读取失败'};
                 row.append(node('summary', (labels[item.tool] || item.tool) + ' · ' + status[item.status]));
@@ -188,28 +227,24 @@ const workSwarm = (() => {
                 const obs = item.observation;
                 if (item.tool === 'read_endpoints' && obs?.readiness) {
                     const counts = obs.readiness;
-                    section.append(node('p', `端点记录 ${obs.endpoint_count} 条 · ready=true ${counts.true} · ready=false ${counts.false} · 未声明 ${counts.unspecified}`));
-                    if (obs.truncated) section.append(node('p', `明细展示 ${obs.slices.length}/${obs.count} 个 EndpointSlice、${obs.shown_endpoint_count}/${obs.endpoint_count} 条端点记录。计数包含全部记录。`));
+                    evidence.append(node('p', `端点记录 ${obs.endpoint_count} 条 · ready=true ${counts.true} · ready=false ${counts.false} · 未声明 ${counts.unspecified}`));
+                    if (obs.truncated) evidence.append(node('p', `明细展示 ${obs.slices.length}/${obs.count} 个 EndpointSlice、${obs.shown_endpoint_count}/${obs.endpoint_count} 条端点记录。计数包含全部记录。`));
                 }
                 if (item.tool === 'read_pods' && obs?.truncated) {
-                    section.append(node('p', `Pod 明细展示 ${obs.pods.length}/${obs.count} 个匹配对象。`));
+                    evidence.append(node('p', `Pod 明细展示 ${obs.pods.length}/${obs.count} 个匹配对象。`));
                 }
-                if (item.status === 'error' && obs?.error) section.append(node('p', obs.error));
+                if (item.status === 'error' && obs?.error) evidence.append(node('p', obs.error));
                 if (item.observation) row.append(node('pre', JSON.stringify(item.observation, null, 2)));
-                section.append(row);
+                evidence.append(row);
             }
+            if (evidence.childElementCount) section.append(evidence);
             if (turn.missing_tools?.length) {
                 section.append(node('p', '本轮缺少证据 · ' + turn.missing_tools.map(name => labels[name] || name).join('、')));
-            }
-            if (turn.answer) {
-                const answer = node('div', '');
-                answer.innerHTML = renderSimpleMarkdown(turn.answer);
-                section.append(answer);
             }
             if (turn.error) section.append(node('p', turn.error));
             turns.append(section);
         }
-        byId('ws-status').textContent = {running: '诊断中', completed: '已完成', partial: '证据不全', error: '诊断失败'}[session.status];
+        setStatus({running: '诊断中', completed: '已完成', partial: '证据不全', error: '诊断失败'}[session.status], session.status);
     }
     async function load(id) {
         clearTimeout(timer);
@@ -227,7 +262,7 @@ const workSwarm = (() => {
                 expiredSession();
                 return;
             }
-            byId('ws-status').textContent = error.message;
+            setStatus(error.message, 'error');
             busy = false;
         }
         controls();
@@ -239,7 +274,7 @@ const workSwarm = (() => {
         byId('ws-turns').replaceChildren();
         form.reset();
         history.value = id;
-        byId('ws-status').textContent = id ? '加载中' : '待开始';
+        setStatus(id ? '加载中' : '待开始', id ? 'running' : '');
         busy = Boolean(id);
         controls();
         if (id) load(id);
@@ -255,7 +290,7 @@ const workSwarm = (() => {
         if (selected) body.session_id = selected;
         busy = true;
         controls();
-        byId('ws-status').textContent = '正在提交';
+        setStatus('正在提交', 'running');
         try {
             const data = await request('turn', {method: 'POST', headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(body)});
@@ -271,7 +306,7 @@ const workSwarm = (() => {
                 return;
             }
             busy = false;
-            byId('ws-status').textContent = error.message;
+            setStatus(error.message, 'error');
             controls();
             if (!selected) picker.refresh();
         }
@@ -297,6 +332,7 @@ const workSwarm = (() => {
                 ready = false;
                 byId('ws-runtime').textContent = error.message;
             }
+            byId('ws-runtime').dataset.ready = String(ready);
             controls();
             if (selected) await load(selected);
         }
