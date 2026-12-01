@@ -150,6 +150,15 @@ const workSwarm = (() => {
     function controls() {
         showTools();
         byId('ws-send').disabled = busy || !ready || Boolean(selected && loadedSession !== selected);
+        const viewingSession = Boolean(selected && loadedSession === selected);
+        const summary = byId('ws-active-target');
+        summary.hidden = !viewingSession;
+        byId('ws-target-fields').hidden = viewingSession;
+        if (viewingSession) {
+            const cluster = form.elements.cluster_id;
+            const name = cluster.selectedOptions[0]?.textContent || cluster.value;
+            summary.textContent = '诊断目标　' + name + ' / ' + form.elements.namespace.value + ' / ' + form.elements.service.value;
+        }
         const locked = Boolean(selected) || busy;
         form.elements.cluster_id.disabled = locked;
         form.elements.namespace.readOnly = form.elements.service.readOnly = locked;
@@ -203,16 +212,28 @@ const workSwarm = (() => {
         form.elements.namespace.value = session.namespace;
         form.elements.service.value = session.service;
         const turns = byId('ws-turns');
+        const transcript = turns.parentElement;
+        const previousTop = transcript.scrollTop;
+        const atEnd = transcript.scrollHeight - transcript.clientHeight - previousTop < 32;
         const expanded = new Set([...turns.querySelectorAll('details[open]')].map(el => el.dataset.call));
         turns.replaceChildren();
         for (const turn of session.turns) {
             const section = node('section', '');
-            section.append(node('h4', turn.question));
+            const user = node('div', '');
+            user.className = 'ws-user-message';
+            user.append(node('strong', '你'), node('p', turn.question));
+            const reply = node('div', '');
+            reply.className = 'ws-agent-message';
+            reply.append(node('strong', 'WorkSwarm'));
+            section.append(user, reply);
+            if (!turn.answer && !turn.error && session.status === 'running' && turn === session.turns.at(-1)) {
+                reply.append(node('p', '正在核对服务证据…'));
+            }
             if (turn.answer) {
                 const answer = node('div', '');
                 answer.className = 'ws-answer';
                 answer.innerHTML = renderSimpleMarkdown(turn.answer);
-                section.append(answer);
+                reply.append(answer);
             }
             const evidence = node('div', '');
             evidence.className = 'ws-evidence';
@@ -237,13 +258,14 @@ const workSwarm = (() => {
                 if (item.observation) row.append(node('pre', JSON.stringify(item.observation, null, 2)));
                 evidence.append(row);
             }
-            if (evidence.childElementCount) section.append(evidence);
+            if (evidence.childElementCount) reply.append(evidence);
             if (turn.missing_tools?.length) {
-                section.append(node('p', '本轮缺少证据 · ' + turn.missing_tools.map(name => labels[name] || name).join('、')));
+                reply.append(node('p', '本轮缺少证据 · ' + turn.missing_tools.map(name => labels[name] || name).join('、')));
             }
-            if (turn.error) section.append(node('p', turn.error));
+            if (turn.error) reply.append(node('p', turn.error));
             turns.append(section);
         }
+        transcript.scrollTop = atEnd ? transcript.scrollHeight : previousTop;
         setStatus({running: '诊断中', completed: '已完成', partial: '证据不全', error: '诊断失败'}[session.status], session.status);
     }
     async function load(id) {
@@ -252,6 +274,9 @@ const workSwarm = (() => {
         try {
             const data = await request('sessions/' + encodeURIComponent(id));
             if (selected !== id) return;
+            if (loadedSession !== id && data.turns.length && form.elements.question.value === form.elements.question.defaultValue) {
+                form.elements.question.value = '';
+            }
             render(data);
             loadedSession = id;
             busy = data.status === 'running';
@@ -298,7 +323,7 @@ const workSwarm = (() => {
             recent = [{id: selected, target: [body.cluster_id, body.namespace, body.service].filter(Boolean).join('/')},
                 ...recent.filter(item => item.id !== selected)].slice(0, 20);
             saveRecent();
-            form.elements.question.value = '';
+            if (form.elements.question.value === body.question) form.elements.question.value = '';
             await load(selected);
         } catch (error) {
             if (body.session_id && error.status === 404) {

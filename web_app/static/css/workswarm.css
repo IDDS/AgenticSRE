@@ -22,6 +22,8 @@
 #ws-status[data-state="error"] { background: #fceae9; color: #96382f; }
 #ws-form { padding: 20px 24px; }
 .ws-target { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px 18px; }
+.ws-target[hidden] { display: none; }
+#ws-active-target { margin: 0; color: #43576e; font-size: 13px; overflow-wrap: anywhere; }
 .ws-workspace label { display: block; font-size: 13px; font-weight: 600; }
 .ws-target input, .ws-target select, #ws-history, #ws-question {
     width: 100%; min-width: 0; margin-top: 5px; min-height: 38px; font: inherit; font-weight: 400;
@@ -31,11 +33,19 @@
 .ws-workspace :is(input,textarea)::placeholder { color: #667689; }
 #ws-clusters-status, #ws-services-status { margin-top: 8px; font-size: 12px; color: #4a6078; }
 #ws-clusters-status:empty, #ws-services-status:empty, #ws-turns:empty { display: none; }
-.ws-question-label { margin-top: 18px; }
-#ws-question { display: block; padding: 10px 12px; line-height: 1.6; resize: vertical; }
-.ws-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
-.ws-actions span { font-size: 12px; color: #50657a; }
-#ws-send { min-height: 38px; min-width: 76px; }
+#ws-question { display: block; margin: 0; padding: 8px 10px; line-height: 1.6; resize: vertical; }
+.ws-chat { margin-top: 18px; border: 1px solid #c7d5e6; border-radius: 8px; overflow: hidden; }
+#ws-chat-title { padding: 9px 14px; font-size: 15px; border-bottom: 1px solid #dce5ef; }
+.ws-transcript { max-height: min(48vh, 440px); overflow: auto; background: #f5f8fc; padding: 14px; }
+.ws-transcript:focus-visible { outline: 2px solid #1e6fd9; outline-offset: -2px; }
+.ws-chat-empty { color: #52667c; margin: 0; font-size: 13px; }
+#ws-turns:not(:empty) + .ws-chat-empty { display: none; }
+.ws-composer {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end;
+    gap: 4px 10px; border-top: 1px solid #dce5ef; padding: 10px 12px;
+}
+.ws-composer label { grid-column: 1/-1; }
+#ws-send { min-height: 38px; min-width: 64px; }
 .ws-sidebar { padding: 14px 16px; border-left: 2px solid #bdcee1; background: #f7f9fc; }
 .ws-sidebar h3 { font-size: 15px; }
 .ws-session { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; }
@@ -48,10 +58,13 @@
 #ws-runtime[data-ready="true"] { color: #146347; }
 #ws-runtime[data-ready="false"] { color: #96382f; }
 .ws-workspace summary { cursor: pointer; }
-#ws-turns { border-top: 1px solid var(--border); padding: 0 24px; }
-#ws-turns > section { padding: 18px 0; overflow-wrap: anywhere; }
-#ws-turns > section + section { border-top: 1px solid var(--border); }
-#ws-turns h4 { font-size: 16px; }
+#ws-turns > section { display: grid; gap: 10px; overflow-wrap: anywhere; }
+#ws-turns > section + section { margin-top: 16px; }
+.ws-user-message, .ws-agent-message { min-width: 0; border-radius: 8px; padding: 9px 12px; }
+.ws-user-message { justify-self: end; max-width: 90%; background: #dfebfa; }
+.ws-user-message p { white-space: pre-wrap; }
+.ws-agent-message { justify-self: start; max-width: 100%; background: #fff; border: 1px solid #dce5ef; }
+.ws-user-message > strong, .ws-agent-message > strong { font-size: 12px; color: #3c5672; }
 .ws-answer { margin: 10px 0; max-width: 78ch; line-height: 1.7; }
 #ws-turns .ws-evidence { margin-top: 12px; }
 .ws-evidence details { border-left: 3px solid #bdcee1; background: #f5f8fb; padding: 7px 12px; margin-top: 5px; }
@@ -67,11 +80,11 @@
 }
 @media (max-width: 540px) {
     .ws-heading, #ws-form { padding: 14px; }
-    #ws-turns { padding: 0 14px; }
+    .ws-transcript { padding: 9px; }
     .ws-target { gap: 12px 8px; }
     .ws-target label:nth-last-child(-n+2) { grid-column: 1/-1; }
     .ws-sidebar { grid-template-columns: minmax(0,1fr); }
-    .ws-actions span { max-width: 25ch; }
+    .ws-composer { padding: 9px; gap: 4px 6px; }
 }
 .ws-catalog-info { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 #ws-all-services { background: none; border: 0; padding: 4px 0; color: #1558a1; cursor: pointer; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }

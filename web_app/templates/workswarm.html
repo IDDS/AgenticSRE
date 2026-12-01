@@ -6,7 +6,8 @@
                 <span id="ws-status" role="status">待开始</span>
             </header>
             <form id="ws-form">
-                <div class="ws-target">
+                <p id="ws-active-target" hidden></p>
+                <div class="ws-target" id="ws-target-fields">
                     <label>诊断集群<select name="cluster_id" class="select-sm"><option value="">默认集群</option></select></label>
                     <label>命名空间<input class="input-sm" name="namespace" required maxlength="63" list="ws-namespaces" placeholder="留空查看全部服务"></label>
                     <datalist id="ws-namespaces"></datalist>
@@ -18,14 +19,19 @@
                     <p id="ws-services-status" role="status"></p>
                     <button type="button" id="ws-all-services" hidden>查看全部服务</button>
                 </div>
-                <label class="ws-question-label" for="ws-question">诊断问题</label>
-                <textarea class="input" name="question" id="ws-question" required maxlength="4000" rows="2" placeholder="说明要核对的问题">请检查服务端点是否就绪，并引用观测到的证据。</textarea>
-                <div class="ws-actions">
-                    <span>只读检查 Service、EndpointSlice 和 Pod</span>
-                    <button class="btn btn-primary" id="ws-send" disabled>发送</button>
-                </div>
+                <section class="ws-chat" aria-labelledby="ws-chat-title">
+                    <h3 id="ws-chat-title">诊断对话</h3>
+                    <div class="ws-transcript" tabindex="0" role="region" aria-label="对话记录">
+                        <div id="ws-turns"></div>
+                        <p class="ws-chat-empty">选好服务后，发送第一条消息开始对话。</p>
+                    </div>
+                    <div class="ws-composer">
+                        <label for="ws-question">消息</label>
+                        <textarea class="input" name="question" id="ws-question" required maxlength="4000" rows="2" placeholder="输入诊断问题，或继续追问…">请检查服务端点是否就绪，并引用观测到的证据。</textarea>
+                        <button type="submit" class="btn btn-primary" id="ws-send" disabled>发送</button>
+                    </div>
+                </section>
             </form>
-            <div id="ws-turns" aria-label="诊断记录"></div>
         </div>
         <aside class="ws-sidebar" aria-label="会话管理和运行时">
             <div class="ws-session">

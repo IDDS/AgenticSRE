@@ -16,6 +16,9 @@ async function verify(page, base) {
     await page.locator('[data-view="workswarm"]').click();
     const status = page.locator('#ws-status');
     await status.filter({hasText: '已切换到新会话'}).waitFor();
+    const chat = page.getByRole('region', {name: '诊断对话', exact: true});
+    assert(await chat.getByText('选好服务后，发送第一条消息开始对话。').isVisible());
+    assert(await chat.getByRole('textbox', {name: '消息', exact: true}).isVisible());
     const service = page.locator('#ws-services');
     await service.selectOption('default/kubernetes');
     assert.equal(await page.locator('#ws-form [name="namespace"]').inputValue(), 'default');
