@@ -1,0 +1,88 @@
+// Run with Node and Playwright against a running acceptance Dashboard.
+const assert = require('node:assert/strict');
+const {chromium} = require('playwright');
+
+async function checkNavigation(page, width) {
+    const menu = page.locator('#toggle-sidebar');
+    const sidebar = page.locator('#sidebar');
+    const mobile = width <= 768;
+    const views = await sidebar.locator('[data-view]').evaluateAll(items => items.map(item => item.dataset.view));
+    const panels = await page.locator('.view[id^="view-"]').evaluateAll(items => items.map(item => item.id.slice(5)));
+    assert.deepEqual([...views].sort(), panels.sort(), 'Each view must have one navigation entry');
+
+    for (const view of views) {
+        if (mobile) await menu.click();
+        const entry = sidebar.locator('[data-view="' + view + '"]');
+        const group = entry.locator('xpath=ancestor::details');
+        if (await group.count() && !await group.evaluate(el => el.open)) await group.locator('summary').click();
+        await entry.click();
+        await page.locator('#view-' + view + '.active').waitFor();
+        assert.equal(await entry.getAttribute('aria-current'), 'page', view);
+        assert((await page.locator('#view-title').innerText()).trim(), view);
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), view + ' horizontal overflow');
+    }
+
+    await menu.click();
+    if (mobile) {
+        await page.keyboard.press('Escape');
+        assert(await menu.evaluate(el => el === document.activeElement));
+    }
+    assert(await sidebar.evaluate(el => el.inert));
+    if (!mobile) {
+        await menu.click();
+        const alerts = sidebar.locator('[data-view="alerts"]');
+        await alerts.focus();
+        await page.keyboard.press('Enter');
+        assert.equal(await alerts.getAttribute('aria-current'), 'page');
+    }
+    await page.locator('.console-home').click();
+    await page.locator('#view-overview.active').waitFor();
+    return views.length;
+}
+
+async function checkOverview(page) {
+    const interval = page.getByLabel('自动刷新间隔');
+    if (await interval.isVisible()) await interval.selectOption('0');
+    const topology = page.waitForResponse(response => new URL(response.url()).pathname === '/api/cluster/topology' && response.ok());
+    await page.locator('.topbar').getByRole('button', {name: '刷新', exact: true}).click();
+    const {summary} = await (await topology).json();
+    await page.waitForFunction(totals =>
+        Number(document.querySelector('#stat-pods').textContent) === totals.total_pods &&
+        Number(document.querySelector('#stat-deploys').textContent) === totals.total_deployments, summary);
+    const namespaces = page.locator('#topo-ns-filter');
+    const selection = namespaces.locator('option').nth(1);
+    await selection.waitFor({state: 'attached'});
+    await namespaces.selectOption(await selection.getAttribute('value'));
+    const dependency = page.locator('[data-topo-view="dependency"]');
+    await dependency.click();
+    await page.locator('#topo-dependency-map.active').waitFor();
+    await page.keyboard.press('Tab');
+    assert(await namespaces.evaluate(el => el === document.activeElement && getComputedStyle(el).outlineStyle !== 'none'));
+    await page.locator('[data-topo-view="nodes"]').click();
+    await page.locator('#topo-node-map.active').waitFor();
+    const loaded = await page.evaluate(async () => {
+        await document.fonts.ready;
+        return [...document.fonts].some(font => font.family.includes('Console Icons') && font.status === 'loaded');
+    });
+    assert(loaded, 'The bundled dashboard icon font must load');
+}
+
+(async () => {
+    const root = new URL(process.argv[2]).origin;
+    const browser = await chromium.launch({args: ['--no-sandbox']});
+    try {
+        for (const width of [1440, 1024, 768, 390, 320]) {
+            const page = await browser.newPage({viewport: {width, height: 900}});
+            const errors = [];
+            page.on('pageerror', error => errors.push(error.message));
+            await page.goto(root, {waitUntil: 'domcontentloaded'});
+            const count = await checkNavigation(page, width);
+            await checkOverview(page);
+            assert.deepEqual(errors, []);
+            console.log(width, count, 'views, sidebar, focus, refresh, topology and icon font passed');
+            await page.close();
+        }
+    } finally {
+        await browser.close();
+    }
+})().catch(error => { console.error(error); process.exitCode = 1; });

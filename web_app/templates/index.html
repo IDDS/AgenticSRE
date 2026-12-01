@@ -10,43 +10,43 @@
     <script defer src="/static/vendor/chartjs-adapter-date-fns.bundle.min.js"></script>
     <script defer src="/static/vendor/chartjs-plugin-annotation.min.js"></script>
     <link rel="stylesheet" href="/static/css/workswarm.css?v=4">
+    <link rel="stylesheet" href="/static/css/console.css?v=2">
 </head>
 <body class="hold-transition layout-fixed sidebar-mini">
     <!-- Sidebar -->
     <nav class="sidebar" id="sidebar">
         <div class="sidebar-header">
-            <div class="brand-mark">SRE</div>
+            <div class="brand-mark"><span aria-hidden="true" class="console-icon ci-activity"></span></div>
             <div class="brand-copy">
                 <h1>AgenticSRE</h1>
-                <span>AIOps Control Plane</span>
+                <span>运维控制台</span>
             </div>
-            <span class="version">Ops</span>
         </div>
         <ul class="nav-list">
             <li class="nav-section">生产运维</li>
-            <li class="nav-item active nav-primary" data-view="overview"><span class="nav-icon">OP</span><span class="nav-text">运维概览</span></li>
-            <li class="nav-item nav-primary" data-view="alerts"><span class="nav-icon">AL</span><span class="nav-text">通算告警</span></li>
-            <li class="nav-item nav-primary" data-view="aievents"><span class="nav-icon">AI</span><span class="nav-text">智算事件</span></li>
-            <li class="nav-item" data-view="aidashboard"><span class="nav-icon">GPU</span><span class="nav-text">智算观测</span></li>
+            <li class="nav-item active nav-primary" data-view="overview"><span aria-hidden="true" class="nav-icon console-icon ci-grid-1x2"></span><span class="nav-text">运维概览</span></li>
+            <li class="nav-item nav-primary" data-view="alerts"><span aria-hidden="true" class="nav-icon console-icon ci-bell"></span><span class="nav-text">通算告警</span></li>
+            <li class="nav-item nav-primary" data-view="aievents"><span aria-hidden="true" class="nav-icon console-icon ci-lightning-charge"></span><span class="nav-text">智算事件</span></li>
+            <li class="nav-item" data-view="aidashboard"><span aria-hidden="true" class="nav-icon console-icon ci-gpu-card"></span><span class="nav-text">智算观测</span></li>
 
             <li class="nav-section">实验与记录</li>
-            <li class="nav-item nav-primary" data-view="loadgen"><span class="nav-icon">LG</span><span class="nav-text">负载生成</span></li>
-            <li class="nav-item nav-primary" data-view="llmfaultlab"><span class="nav-icon">LX</span><span class="nav-text">智算故障实验</span></li>
-            <li class="nav-item nav-primary" data-view="faultlab"><span class="nav-icon">KX</span><span class="nav-text">通算故障实验</span></li>
-            <li class="nav-item" data-view="reports"><span class="nav-icon">RP</span><span class="nav-text">故障报告</span></li>
-            <li class="nav-item" data-view="workswarm"><span class="nav-icon">W</span><span class="nav-text">openJiuwen WorkSwarm 诊断</span></li>
-            <li class="nav-item" data-view="ontology"><span class="nav-icon">OG</span><span class="nav-text">本体图谱</span></li>
+            <li class="nav-item nav-primary" data-view="loadgen"><span aria-hidden="true" class="nav-icon console-icon ci-speedometer2"></span><span class="nav-text">负载生成</span></li>
+            <li class="nav-item nav-primary" data-view="llmfaultlab"><span aria-hidden="true" class="nav-icon console-icon ci-cpu"></span><span class="nav-text">智算故障实验</span></li>
+            <li class="nav-item nav-primary" data-view="faultlab"><span aria-hidden="true" class="nav-icon console-icon ci-diagram-3"></span><span class="nav-text">通算故障实验</span></li>
+            <li class="nav-item" data-view="reports"><span aria-hidden="true" class="nav-icon console-icon ci-file-earmark-text"></span><span class="nav-text">故障报告</span></li>
+            <li class="nav-item" data-view="workswarm"><span aria-hidden="true" class="nav-icon console-icon ci-chat-square-text"></span><span class="nav-text">openJiuwen WorkSwarm 诊断</span></li>
+            <li class="nav-item" data-view="ontology"><span aria-hidden="true" class="nav-icon console-icon ci-share"></span><span class="nav-text">本体图谱</span></li>
 
             <li class="nav-advanced-group nav-capability-group">
                 <details>
                     <summary class="nav-section nav-section-muted">能力与系统</summary>
                     <div class="nav-advanced-list">
-                        <div class="nav-item nav-advanced" data-view="metrics"><span class="nav-icon">M</span><span class="nav-text">通算指标</span></div>
-                        <div class="nav-item nav-advanced" data-view="skillops"><span class="nav-icon">SK</span><span class="nav-text">Skill 调试</span></div>
-                        <div class="nav-item nav-advanced" data-view="knowledge"><span class="nav-icon">KB</span><span class="nav-text">故障知识库</span></div>
-                        <div class="nav-item nav-advanced" data-view="configcenter"><span class="nav-icon">CF</span><span class="nav-text">配置中心</span></div>
-                        <div class="nav-item nav-advanced" data-view="daemon"><span class="nav-icon">DN</span><span class="nav-text">守护进程</span></div>
-                        <div class="nav-item nav-advanced" data-view="evolution"><span class="nav-icon">EV</span><span class="nav-text">演化闭环</span></div>
+                        <div class="nav-item nav-advanced" data-view="metrics"><span aria-hidden="true" class="nav-icon console-icon ci-graph-up"></span><span class="nav-text">通算指标</span></div>
+                        <div class="nav-item nav-advanced" data-view="skillops"><span aria-hidden="true" class="nav-icon console-icon ci-sliders"></span><span class="nav-text">Skill 调试</span></div>
+                        <div class="nav-item nav-advanced" data-view="knowledge"><span aria-hidden="true" class="nav-icon console-icon ci-journal-text"></span><span class="nav-text">故障知识库</span></div>
+                        <div class="nav-item nav-advanced" data-view="configcenter"><span aria-hidden="true" class="nav-icon console-icon ci-gear"></span><span class="nav-text">配置中心</span></div>
+                        <div class="nav-item nav-advanced" data-view="daemon"><span aria-hidden="true" class="nav-icon console-icon ci-broadcast"></span><span class="nav-text">守护进程</span></div>
+                        <div class="nav-item nav-advanced" data-view="evolution"><span aria-hidden="true" class="nav-icon console-icon ci-arrow-repeat"></span><span class="nav-text">演化闭环</span></div>
                     </div>
                 </details>
             </li>
@@ -55,12 +55,12 @@
                 <details>
                     <summary class="nav-section nav-section-muted">高级工具</summary>
                     <div class="nav-advanced-list">
-                        <div class="nav-item nav-advanced" data-view="rca"><span class="nav-icon">R</span><span class="nav-text">独立根因分析</span></div>
-                        <div class="nav-item nav-advanced" data-view="healcenter"><span class="nav-icon">H</span><span class="nav-text">独立自愈中心</span></div>
-                        <div class="nav-item nav-advanced" data-view="events"><span class="nav-icon">E</span><span class="nav-text">K8s 事件</span></div>
-                        <div class="nav-item nav-advanced" data-view="logs"><span class="nav-icon">L</span><span class="nav-text">日志查询</span></div>
-                        <div class="nav-item nav-advanced" data-view="traces"><span class="nav-icon">T</span><span class="nav-text">链路追踪</span></div>
-                        <div class="nav-item nav-advanced" data-view="hermes"><span class="nav-icon">Q</span><span class="nav-text">智能助手</span></div>
+                        <div class="nav-item nav-advanced" data-view="rca"><span aria-hidden="true" class="nav-icon console-icon ci-diagram-2"></span><span class="nav-text">独立根因分析</span></div>
+                        <div class="nav-item nav-advanced" data-view="healcenter"><span aria-hidden="true" class="nav-icon console-icon ci-heart-pulse"></span><span class="nav-text">独立自愈中心</span></div>
+                        <div class="nav-item nav-advanced" data-view="events"><span aria-hidden="true" class="nav-icon console-icon ci-calendar-event"></span><span class="nav-text">K8s 事件</span></div>
+                        <div class="nav-item nav-advanced" data-view="logs"><span aria-hidden="true" class="nav-icon console-icon ci-terminal"></span><span class="nav-text">日志查询</span></div>
+                        <div class="nav-item nav-advanced" data-view="traces"><span aria-hidden="true" class="nav-icon console-icon ci-bezier"></span><span class="nav-text">链路追踪</span></div>
+                        <div class="nav-item nav-advanced" data-view="hermes"><span aria-hidden="true" class="nav-icon console-icon ci-chat-dots"></span><span class="nav-text">智能助手</span></div>
                     </div>
                 </details>
             </li>
@@ -88,13 +88,14 @@
         <!-- Header Bar -->
         <header class="topbar main-header">
             <div class="topbar-left">
-                <button class="btn-icon" id="toggle-sidebar" type="button" aria-label="切换导航菜单" aria-controls="sidebar" aria-expanded="true">&#9776;</button>
+                <button class="btn-icon" id="toggle-sidebar" type="button" aria-label="切换导航菜单" aria-controls="sidebar" aria-expanded="true"><span aria-hidden="true" class="console-icon ci-list"></span></button>
+                <button class="console-home" type="button" onclick="switchView('overview')">AgenticSRE</button>
             </div>
             <div class="topbar-right">
                 <span class="badge badge-info" id="cluster-badge">系统连接中...</span>
                 <span class="user-chip" id="auth-chip">用户 <strong id="auth-username">-</strong></span>
                 <button class="btn btn-sm" id="logout-btn" style="display:none" onclick="logout()">退出</button>
-                <select id="refresh-interval" class="select-sm">
+                <select id="refresh-interval" aria-label="自动刷新间隔" class="select-sm">
                     <option value="0">手动刷新</option>
                     <option value="10" selected>10秒</option>
                     <option value="30">30秒</option>
@@ -115,21 +116,21 @@
 
         <!-- ═══ Overview Section ═══ -->
         <section id="view-overview" class="view active">
+            <div class="stat-grid stat-grid-compact">
+                <div class="stat-card status-metric"><div class="stat-label"><span aria-hidden="true" class="console-icon ci-hdd-rack"></span>节点</div><div class="stat-value" id="stat-nodes">-</div></div>
+                <div class="stat-card status-metric"><div class="stat-label"><span aria-hidden="true" class="console-icon ci-boxes"></span>Deployment</div><div class="stat-value" id="stat-deploys">-</div></div>
+                <div class="stat-card status-metric"><div class="stat-label"><span aria-hidden="true" class="console-icon ci-box"></span>Pod</div><div class="stat-value" id="stat-pods">-</div></div>
+                <div class="stat-card status-metric danger"><div class="stat-label"><span aria-hidden="true" class="console-icon ci-exclamation-triangle"></span>异常实体</div><div class="stat-value" id="stat-faulty">-</div></div>
+            </div>
+
             <div class="ops-quickbar" aria-label="快捷操作">
                 <span class="ops-quickbar-label">快捷操作</span>
                 <div class="ops-quick-actions">
-                    <button class="ops-quick-action primary" onclick="switchView('alerts')"><span>AL</span>通算告警</button>
-                    <button class="ops-quick-action primary" onclick="switchView('aievents')"><span>AI</span>智算事件</button>
-                    <button class="ops-quick-action" onclick="switchView('llmfaultlab')"><span>LX</span>故障实验</button>
-                    <button class="ops-quick-action" onclick="switchView('skillops')"><span>SK</span>Skill 调试</button>
+                    <button class="ops-quick-action primary" onclick="switchView('alerts')"><span aria-hidden="true" class="console-icon ci-bell"></span>通算告警</button>
+                    <button class="ops-quick-action primary" onclick="switchView('aievents')"><span aria-hidden="true" class="console-icon ci-lightning-charge"></span>智算事件</button>
+                    <button class="ops-quick-action" onclick="switchView('llmfaultlab')"><span aria-hidden="true" class="console-icon ci-cpu"></span>故障实验</button>
+                    <button class="ops-quick-action" onclick="switchView('skillops')"><span aria-hidden="true" class="console-icon ci-sliders"></span>Skill 调试</button>
                 </div>
-            </div>
-
-            <div class="stat-grid stat-grid-compact">
-                <div class="stat-card status-metric"><div class="stat-label">节点</div><div class="stat-value" id="stat-nodes">-</div></div>
-                <div class="stat-card status-metric"><div class="stat-label">Deployment</div><div class="stat-value" id="stat-deploys">-</div></div>
-                <div class="stat-card status-metric"><div class="stat-label">Pod</div><div class="stat-value" id="stat-pods">-</div></div>
-                <div class="stat-card status-metric danger"><div class="stat-label">异常实体</div><div class="stat-value" id="stat-faulty">-</div></div>
             </div>
 
             <!-- Operational Topology -->
