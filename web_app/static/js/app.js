@@ -4366,6 +4366,14 @@ const STRATEGY_REASONS = {
     pipeline_failed:'诊断中断或失败，保留已记录过程', record_not_available:'旧记录未保存该格式过程',
 };
 
+function hypothesisRuntimeLabel(summary) {
+    const runtimes = {python: 'Python', openjiuwen: 'openJiuwen 原生 Agent',
+        openjiuwen_unavailable: 'openJiuwen 未能完成调用', rules: '本地规则', not_run: '未执行'};
+    if (!summary || !Object.hasOwn(runtimes, summary.runtime)) return '';
+    const outcome = summary.generation_method === 'generation_failed' ? ' · 候选生成失败，待人工复核' : '';
+    return '初始假设 · ' + runtimes[summary.runtime] + outcome;
+}
+
 function renderLiveStrategy(event) {
     const parent=document.getElementById('rca-hypotheses');
     if (!parent) return;
@@ -4373,7 +4381,7 @@ function renderLiveStrategy(event) {
     let el=document.getElementById('rca-strategy-live');
     if (!el) { el=document.createElement('div');el.id='rca-strategy-live';parent.appendChild(el); }
     if (event.event==='hypothesis_generation_record') {
-        el.innerHTML='<p>候选已记录；初始排序和历史经验不是当前事故的证实结论。</p>';
+        el.textContent = hypothesisRuntimeLabel(event.input_summary) || '初始候选已记录';
     } else {
         const row=document.createElement('p');
         row.textContent=`第 ${event.iteration} 轮：${STRATEGY_REASONS[event.decision?.reason]||event.decision?.reason||''}；新增差异观测 ${event.novelty?.novel_observation_ids?.length||0} 项。`;
@@ -4563,6 +4571,8 @@ function renderRCAFinalResult(result) {
     let html = `<div class="rca-result-structured">`;
     html += `<div class="result-banner ${status === 'completed' && !needsReview ? 'success' : 'failed'}"><h4>${status === 'completed' ? (needsReview ? '分析完成 · 待人工复核' : '&#10003; 根因分析完成') : '&#10007; 分析失败'}</h4></div>`;
     html += `<div class="rca-root-cause">${escapeHtml(rootCause)}</div>`;
+    const hypothesisRuntime = hypothesisRuntimeLabel(rca.initial_hypothesis_generation);
+    if (hypothesisRuntime) html += `<p>${escapeHtml(hypothesisRuntime)}</p>`;
     for (const run of rca.planning_runs || []) html += `<p>${escapeHtml(planningRunLabel(run))}</p>`;
     if (needsReview) html += '<p class="text-muted">诊断尚有未满足的通用准入条件；实际动作和恢复状态以对象策略与下方记录为准。</p>';
     if (rca.model_response_validation?.failed_calls?.length || rca.model_response_validation?.failed_stages?.length) {

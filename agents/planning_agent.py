@@ -7,14 +7,16 @@ SOW Requirement: "规划智能体"
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import TYPE_CHECKING, Dict, List
+
+if __package__:
+    from .native_plan_transport import NATIVE_PYTHON
+else:  # Isolated SDK worker imports this module directly.
+    from native_plan_transport import NATIVE_PYTHON
 
 if TYPE_CHECKING:
     from tools.base_tool import ToolRegistry
     from tools.llm_client import LLMClient
-
-NATIVE_PYTHON = Path("/opt/workswarm/bin/python")
 
 logger = logging.getLogger(__name__)
 
@@ -116,9 +118,9 @@ Respond in JSON:
             return {**result, "planning_runtime": "codex", "planning_provider": provider}
         if self.bounded_plan and (self.runtime == "openjiuwen" or
                                   self.runtime == "auto" and NATIVE_PYTHON.is_file()):
-            from .native_plan_transport import run_native_plan
+            from .native_plan_transport import run_native_stage
             try:
-                return {**run_native_plan(NATIVE_PYTHON, inputs, self.llm),
+                return {**run_native_stage(NATIVE_PYTHON, "planning", inputs, self.llm),
                         "planning_runtime": "openjiuwen"}
             except Exception as exc:
                 logger.warning("Native planner unavailable: %s", type(exc).__name__)

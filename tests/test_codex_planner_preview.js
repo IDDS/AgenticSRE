@@ -60,3 +60,12 @@ test('planning receipts display the recorded reason for live and historical runs
     }
     assert.ok(context.planningRunLabel({...receipt, error: 'unknown'}).endsWith('使用备用计划'));
 });
+
+test('hypothesis receipts show observed runtime and keep legacy receipts unlabeled', () => {
+    const ctx = vm.createContext({});
+    vm.runInContext(source.slice(source.indexOf('function hypothesisRuntimeLabel'), source.indexOf('function renderLiveStrategy')), ctx);
+    assert.equal(ctx.hypothesisRuntimeLabel({generation_method: 'llm'}), '');
+    assert.match(ctx.hypothesisRuntimeLabel({runtime: 'openjiuwen', generation_method: 'llm'}), /openJiuwen 原生 Agent/);
+    assert.match(ctx.hypothesisRuntimeLabel({runtime: 'rules'}), /本地规则/);
+    assert.match(ctx.hypothesisRuntimeLabel({runtime: 'openjiuwen_unavailable', generation_method: 'generation_failed'}), /未能完成调用.*人工复核/);
+});

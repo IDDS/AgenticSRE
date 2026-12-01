@@ -540,6 +540,7 @@ async def run_rca(
         planning_agent = PlanningAgent(llm, registry)
         planning_agent.bounded_plan = True
         planning_agent.runtime = getattr(cfg.pipeline, "planning_runtime", "auto")
+        hypothesis_agent.runtime = "python" if planning_agent.runtime == "codex" else planning_agent.runtime
 
         # Init memory
         # Initialization belongs inside the history deadline as well.
@@ -624,10 +625,19 @@ async def run_rca(
             session.hypotheses = hypothesis_agent.generate(
                 analysis_incident_query, historical_rules=rules, historical_faults=faults
             )
+            generation_failed = hypothesis_agent.last_generation_method == "generation_failed"
+            if generation_failed:
+                session.metadata.setdefault("failed_model_stages", []).append({
+                    "stage": "hypothesis_generation", "code": (
+                        "native_hypothesis_unavailable" if hypothesis_agent.generation_runtime == "openjiuwen_unavailable"
+                        else "hypothesis_generation_failed"),
+                })
             for h in session.hypotheses:
                 log(f"  [{h.id}] (conf={h.confidence:.2f}) {h.description[:100]}")
-            session.complete_phase(2, notes=f"{len(session.hypotheses)} hypotheses generated")
-            emit({"event": "phase_complete", "phase": 2, "name": "HYPOTHESIS_GENERATION", "notes": f"{len(session.hypotheses)} hypotheses generated"})
+            phase_status = "degraded" if generation_failed else "completed"
+            phase_notes = "Initial candidates unavailable; review required" if generation_failed else f"{len(session.hypotheses)} hypotheses generated"
+            session.complete_phase(2, status=phase_status, notes=phase_notes)
+            emit({"event": "phase_complete", "phase": 2, "name": "HYPOTHESIS_GENERATION", "status": phase_status, "notes": phase_notes})
             emit({"event": "hypotheses", "items": [h.to_dict() for h in session.hypotheses]})
         else:
             log("⏭️ Hypothesis generation disabled for this run; investigating current evidence directly.")
@@ -639,7 +649,8 @@ async def run_rca(
             max_iterations=max_iter, confidence_threshold=confidence_threshold)
         generation_record = controller.record_generation([h.to_dict() for h in session.hypotheses])
         generation_record["input_summary"]={"rules_recalled":len(rules),"similar_faults_recalled":len(faults),
-            "history_is_current_observation":False,"generation_method":hypothesis_agent.last_generation_method}
+            "history_is_current_observation":False,"generation_method":hypothesis_agent.last_generation_method,
+            "runtime":hypothesis_agent.generation_runtime}
         controller.generation = generation_record
         session.hypothesis_history.append(generation_record)
         emit(generation_record)
@@ -1323,6 +1334,7 @@ async def run_rca(
         if final_result['diagnosis_status'] == 'pending_review':
             final_result['diagnosis_status'] = 'reviewed'
         final_result.update(memory_scope.source_fields())
+        final_result["initial_hypothesis_generation"] = generation_record["input_summary"]
         session.result = final_result
         emit({"event": "result", "data": final_result})
         emit({"event": "judge", "data": judge_result})

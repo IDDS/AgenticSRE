@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+NATIVE_PYTHON = Path("/opt/workswarm/bin/python")
 MAX_FRAME = 2 * 1024 * 1024
 
 
@@ -24,7 +25,8 @@ def receive_frame(stream):
     return json.loads(payload)
 
 
-def run_native_plan(python, inputs, llm):
+def run_native_stage(python, stage, inputs, llm):
+    max_calls, tokens = {"planning": (1, 1536), "hypothesis": (2, 2048)}[stage]
     worker = Path(__file__).with_name("native_planning_worker.py").resolve()
     remaining = getattr(llm, "remaining_s", lambda: 30)
     with tempfile.TemporaryDirectory(prefix="agenticsre-plan-") as workdir, _channel() as (host, child):
@@ -37,21 +39,19 @@ def run_native_plan(python, inputs, llm):
             try:
                 host.settimeout(max(0.001, min(30, remaining())))
                 with host.makefile("rwb") as stream:
-                    send_frame(stream, inputs)
-                    request = receive_frame(stream)
-                    if request.get("op") != "model":
-                        raise ValueError("expected planner model request")
-                    try:
-                        result = llm.json_chat(request["messages"], max_tokens=1536, thinking=False)
-                    except Exception:
-                        result = None
-                    # Model timeouts still need a short window to return their fallback receipt.
-                    host.settimeout(3)
-                    send_frame(stream, result)
-                    response = receive_frame(stream)
-                    if response.get("op") != "result" or not isinstance(response.get("plan"), dict):
-                        raise ValueError("expected planner result")
-                    return response["plan"]
+                    send_frame(stream, {"stage": stage, "inputs": inputs})
+                    for count in range(max_calls + 1):
+                        request = receive_frame(stream)
+                        if request.get("op") == "result" and isinstance(request.get("value"), dict):
+                            return request["value"]
+                        if request.get("op") != "model" or count == max_calls:
+                            raise ValueError("Unexpected native agent request")
+                        try:
+                            value = llm.json_chat(request["messages"], max_tokens=tokens, thinking=False)
+                            send_frame(stream, {"ok": True, "value": value})
+                        except Exception:
+                            send_frame(stream, {"ok": False})
+                        host.settimeout(3)
             finally:
                 if process.poll() is None:
                     process.kill()
