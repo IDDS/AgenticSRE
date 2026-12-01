@@ -15,12 +15,16 @@ async def open_rca(page):
     await item.click()
 
 
-def verify_evidence(evidence, namespace, service):
+def verify_evidence(evidence, namespace, service, kubeconfig):
     def read(*args):
-        command = ['kubectl', '-n', namespace, 'get', *args, '-o', 'json']
+        command = ['kubectl']
+        if kubeconfig:
+            command.extend(['--kubeconfig', kubeconfig])
+        command.extend(['-n', namespace, 'get', *args, '-o', 'json'])
         return json.loads(subprocess.check_output(command, timeout=30))
 
-    selector = read('service', service)['spec']['selector']
+    resource = read('service', service)
+    selector = resource['spec']['selector']
     assert selector, "验收 Service 需要 Pod 选择器"
     observations = {row['tool']: row['observation'] for row in evidence if row['status'] == 'ok'}
     assert observations['read_service']['selector'] == selector
@@ -32,9 +36,10 @@ def verify_evidence(evidence, namespace, service):
     assert observations['read_endpoints']['readiness'] == {
         'true': readiness.count(True), 'false': readiness.count(False), 'unspecified': readiness.count(None)}
     print(f'service={service} endpoints={len(readiness)} pods={len(pods["items"])} verified_with_kubectl=true')
+    return resource['metadata']['uid']
 
 
-async def run(base_url, namespace, service, cluster_id=""):
+async def run(base_url, namespace, service, cluster_id="", kubeconfig=""):
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(args=['--no-sandbox'])
         page = await browser.new_page()
@@ -43,8 +48,8 @@ async def run(base_url, namespace, service, cluster_id=""):
         await page.goto(base_url, wait_until='domcontentloaded')
         await open_rca(page)
         await page.locator('#rca-runtime').select_option('workswarm')
+        await page.locator('#rca-ws-cluster').select_option(cluster_id)
         await page.locator('#rca-ns').fill(namespace)
-        await page.locator('#rca-ws-cluster').fill(cluster_id)
         await page.locator('#rca-query').fill('核对目标 Service、EndpointSlice 和 Pod，说明就绪情况。')
         for target in (service, 'ws-absent-' + uuid.uuid4().hex[:12]):
             if target == service:
@@ -66,7 +71,7 @@ async def run(base_url, namespace, service, cluster_id=""):
             assert result['automation_gate']['allowed'] is False
             if target == service:
                 assert result['workswarm_status'] == 'completed' and result['answer']
-                verify_evidence(result['tool_evidence'], namespace, service)
+                service_uid = verify_evidence(result['tool_evidence'], namespace, service, kubeconfig)
             else:
                 assert result['workswarm_status'] in ('partial', 'error') and 'read_service' in result['missing_tools']
             await page.reload(wait_until='domcontentloaded')
@@ -82,6 +87,10 @@ async def run(base_url, namespace, service, cluster_id=""):
                 assert any(o['kind'] == 'Service' and o['name'] == service for o in graph['objects'])
                 assert graph['counts']['observations'] == len(result['observations'])
                 if cluster_id:
+                    assert any(o['kind'] == 'Service' and o['namespace'] == namespace and
+                               o['name'] == service and o['cluster_id'] == cluster_id and o['uid'] == service_uid
+                               for o in graph['objects'])
+                    assert all(o['cluster_id'] == cluster_id for o in graph['objects'])
                     assert graph['counts']['edges'] > 0
                     export = await (await page.request.get(
                         f'{base_url}/api/rca/{run_id}/semantica-export', params={'revision': graph['revision']})).json()
@@ -101,5 +110,6 @@ if __name__ == '__main__':
     parser.add_argument('namespace')
     parser.add_argument('service')
     parser.add_argument('--cluster-id', default='')
+    parser.add_argument('--kubeconfig', default='', help='kubeconfig used for independent evidence verification')
     args = parser.parse_args()
-    asyncio.run(run(args.dashboard.rstrip('/'), args.namespace, args.service, args.cluster_id))
+    asyncio.run(run(args.dashboard.rstrip('/'), args.namespace, args.service, args.cluster_id, args.kubeconfig))

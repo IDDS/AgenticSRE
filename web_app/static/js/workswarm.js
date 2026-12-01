@@ -16,6 +16,44 @@ const workSwarm = (() => {
         const tools = form.elements.cluster_id.value.trim() ? clusterTools : toolNames;
         byId('ws-tools').textContent = tools.map(name => labels[name] || name).join('、');
     }
+    function setCluster(select, id) {
+        const value = id || '';
+        if (value && !Array.from(select.options).some(option => option.value === value)) {
+            const option = new Option(value + '（原诊断集群）', value);
+            option.disabled = true;
+            select.add(option);
+        }
+        select.value = value;
+    }
+    const catalogRequests = new WeakMap();
+    async function loadClusters(select, status) {
+        const revision = (catalogRequests.get(select) || 0) + 1;
+        catalogRequests.set(select, revision);
+        try {
+            const response = await fetch('/api/clusters', {cache: 'no-store'});
+            if (!response.ok) throw new Error();
+            const {clusters} = await response.json();
+            const options = clusters.filter(c => c.id).map(c => {
+                const configured = Boolean(c.context?.trim() || c.kubeconfig_configured);
+                const name = c.name || c.id;
+                const label = !configured ? name + '（缺少 context 或 kubeconfig）' : name;
+                const option = new Option(label, c.id);
+                option.disabled = !configured;
+                return option;
+            });
+            if (catalogRequests.get(select) !== revision) return;
+            const current = select.value;
+            select.replaceChildren(new Option('默认集群', ''), ...options);
+            setCluster(select, current);
+            status.textContent = '';
+        } catch {
+            if (catalogRequests.get(select) !== revision) return;
+            const current = select.value;
+            select.replaceChildren(new Option('默认集群', ''));
+            setCluster(select, current);
+            status.textContent = '集群目录读取失败，可使用默认集群或重新打开页面。';
+        }
+    }
     function servicePicker(picker, cluster, namespace, service, active) {
         const status = byId(picker.id + '-status');
         let revision = 0;
@@ -58,7 +96,11 @@ const workSwarm = (() => {
             service.value = '';
             debounce = setTimeout(refresh, 300);
         }
-        cluster.addEventListener('input', scopeChanged);
+        cluster.addEventListener('change', () => {
+            if (!active()) return;
+            namespace.value = '';
+            scopeChanged();
+        });
         namespace.addEventListener('input', scopeChanged);
         service.addEventListener('input', () => { picker.value = ''; });
         picker.onchange = () => {
@@ -73,11 +115,13 @@ const workSwarm = (() => {
         form.elements.service, () => !selected && !busy);
     const rcaPicker = servicePicker(byId('rca-ws-services'), byId('rca-ws-cluster'), byId('rca-ns'),
         byId('rca-ws-service'), () => byId('rca-runtime').value === 'workswarm');
-    form.elements.cluster_id.oninput = showTools;
+    form.elements.cluster_id.addEventListener('change', showTools);
     function controls() {
         showTools();
         byId('ws-send').disabled = busy || !ready;
-        form.elements.cluster_id.readOnly = form.elements.namespace.readOnly = form.elements.service.readOnly = Boolean(selected) || busy;
+        const locked = Boolean(selected) || busy;
+        form.elements.cluster_id.disabled = locked;
+        form.elements.namespace.readOnly = form.elements.service.readOnly = locked;
         if (busy || selected) picker.reset();
         byId('ws-new').disabled = history.disabled = busy;
     }
@@ -100,7 +144,7 @@ const workSwarm = (() => {
         return response.json();
     }
     function render(session) {
-        form.elements.cluster_id.value = session.cluster_id || '';
+        setCluster(form.elements.cluster_id, session.cluster_id);
         form.elements.namespace.value = session.namespace;
         form.elements.service.value = session.service;
         const turns = byId('ws-turns');
@@ -176,6 +220,7 @@ const workSwarm = (() => {
         event.preventDefault();
         if (busy || !ready) return;
         const body = Object.fromEntries(new FormData(form));
+        body.cluster_id = form.elements.cluster_id.value;
         if (selected) body.session_id = selected;
         busy = true;
         controls();
@@ -197,21 +242,29 @@ const workSwarm = (() => {
             if (!selected) picker.refresh();
         }
     };
-    return {refreshRCAServices: rcaPicker.refresh, async open() {
-        options();
-        if (!selected) picker.refresh();
-        try {
-            const data = await request('capabilities');
-            ready = data.available;
-            byId('ws-runtime').textContent = ready ? '运行时已连接' : data.error;
-            byId('ws-model').textContent = '模型 · ' + (data.model || '未配置');
-            toolNames = data.tools || [];
-            clusterTools = data.cluster_tools || [];
-        } catch (error) {
-            ready = false;
-            byId('ws-runtime').textContent = error.message;
+    return {
+        setRCACluster(id) { setCluster(byId('rca-ws-cluster'), id); },
+        refreshRCAServices() {
+            loadClusters(byId('rca-ws-cluster'), byId('rca-ws-clusters-status'));
+            return rcaPicker.refresh();
+        },
+        async open() {
+            loadClusters(form.elements.cluster_id, byId('ws-clusters-status'));
+            options();
+            if (!selected) picker.refresh();
+            try {
+                const data = await request('capabilities');
+                ready = data.available;
+                byId('ws-runtime').textContent = ready ? '运行时已连接' : data.error;
+                byId('ws-model').textContent = '模型 · ' + (data.model || '未配置');
+                toolNames = data.tools || [];
+                clusterTools = data.cluster_tools || [];
+            } catch (error) {
+                ready = false;
+                byId('ws-runtime').textContent = error.message;
+            }
+            controls();
+            if (selected) await load(selected);
         }
-        controls();
-        if (selected) await load(selected);
-    }};
+    };
 })();

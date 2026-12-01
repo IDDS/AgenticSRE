@@ -4132,7 +4132,7 @@ function startRCAFromAlert(index, runtime = 'multi_agent') {
     if (runtime === 'workswarm') {
         document.getElementById('rca-runtime').value = runtime;
         document.getElementById('rca-ws-service').value = a.service;
-        document.getElementById('rca-ws-cluster').value = a.cluster_id;
+        workSwarm.setRCACluster(a.cluster_id);
         updateRCARuntime();
     }
     startRCA(null, runtime);
@@ -5447,7 +5447,7 @@ async function openRCAHistoryRun(runId, mode = '') {
         selector.value = run.diagnosis_runtime === 'workswarm' ? 'workswarm' : 'multi_agent';
         document.getElementById('rca-planner').value = run.planning_runtime || 'auto';
         document.getElementById('rca-ws-service').value = run.service || '';
-        document.getElementById('rca-ws-cluster').value = run.cluster_id || '';
+        workSwarm.setRCACluster(run.cluster_id);
         if (run.diagnosis_runtime === 'workswarm') document.getElementById('rca-ns').value = run.namespace || '';
         updateRCARuntime();
     }
