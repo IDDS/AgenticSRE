@@ -9,7 +9,8 @@ function preview() {
     const label = {};
     const planner = {value: 'codex'};
     const runtime = {value: 'multi_agent'};
-    const elements = {'rca-codex-status': panel, 'rca-codex-status-text': label,
+    const scope = {};
+    const elements = {'rca-runtime-scope': scope, 'rca-codex-status': panel, 'rca-codex-status-text': label,
         'rca-planner': planner, 'rca-runtime': runtime};
     const pending = [];
     const ctx = vm.createContext({
@@ -18,7 +19,7 @@ function preview() {
     });
     vm.runInContext(source.slice(source.indexOf('const codexPlannerErrors'), source.indexOf('function planningRunLabel')), ctx);
     vm.runInContext(source.slice(source.indexOf('let rcaPlannerStatusRequest'), source.indexOf('async function startRCA')), ctx);
-    return {panel, label, planner, runtime, pending, refresh: ctx.updateRCAPlannerStatus};
+    return {panel, label, scope, planner, runtime, pending, refresh: ctx.updateRCAPlannerStatus};
 }
 
 test('a stale Codex response cannot reopen the panel after switching engines', async () => {
@@ -29,6 +30,7 @@ test('a stale Codex response cannot reopen the panel after switching engines', a
     p.pending.shift()({provider: 'platform'});
     await first;
     assert.equal(p.panel.hidden, true);
+    assert.match(p.scope.textContent, /^Python/);
 });
 
 test('deployment default displays Codex status only when it selects Codex', async () => {
@@ -45,6 +47,27 @@ test('deployment default displays Codex status only when it selects Codex', asyn
     await p.refresh();
     assert.equal(p.panel.hidden, true);
     assert.equal(p.pending.length, 0);
+});
+
+test('stage preview keeps configured scope separate from observed receipts', async () => {
+    const p = preview();
+    p.planner.value = 'openjiuwen';
+    await p.refresh();
+    assert.match(p.scope.textContent, /openJiuwen 原生 Agent.*初始假设.*调查规划/);
+    p.planner.value = 'auto';
+    for (const engine of ['openjiuwen', 'python']) {
+        const request = p.refresh();
+        p.pending.shift()({default_runtime: 'auto', resolved_runtime: engine});
+        await request;
+        assert.match(p.scope.textContent, engine === 'python' ? /默认使用Python/ : /默认使用openJiuwen/);
+    }
+    const failed = p.refresh();
+    p.pending.shift()(null);
+    await failed;
+    assert.match(p.scope.textContent, /暂未确定/);
+    p.runtime.value = 'workswarm';
+    await p.refresh();
+    assert.match(p.scope.textContent, /WorkSwarm.*只读/);
 });
 
 test('planning receipts display the recorded reason for live and historical runs', () => {

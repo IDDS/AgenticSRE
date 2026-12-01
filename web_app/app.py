@@ -10838,8 +10838,12 @@ async def update_detection_config(request: Request):
 @app.get("/api/rca/planner/status")
 async def rca_planner_status():
     from agents.codex_planner import planner_status
+    from agents.native_plan_transport import NATIVE_PYTHON, resolve_stage_runtime
+
     cfg = _get_config()
-    return {"default_runtime": getattr(cfg.pipeline, "planning_runtime", "auto"), **planner_status(cfg.llm)}
+    default = getattr(cfg.pipeline, "planning_runtime", "auto")
+    return {"default_runtime": default, "resolved_runtime": resolve_stage_runtime(default, NATIVE_PYTHON),
+            **planner_status(cfg.llm)}
 
 
 @app.get("/api/platform/config")

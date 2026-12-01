@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from tools.llm_client import LLMClient
 from agents.evidence import format_evidence
 from agents.hypothesis_generation import GENERATION_PROMPT, propose_hypotheses
-from agents.native_plan_transport import NATIVE_PYTHON, run_native_stage
+from agents.native_plan_transport import NATIVE_PYTHON, resolve_stage_runtime, run_native_stage
 from diagnostic_strategy import citation_update, finite_confidence, AGENTS, POD_CHECKS, pod_check_findings
 
 logger = logging.getLogger(__name__)
@@ -164,7 +164,7 @@ New Evidence:
 
         try:
             inputs = {"incident_signal": incident_signal[:3000], "historical_context": hist_context}
-            native = self.runtime == "openjiuwen" or (self.runtime == "auto" and NATIVE_PYTHON.is_file())
+            native = resolve_stage_runtime(self.runtime, NATIVE_PYTHON) == "openjiuwen"
             if native:
                 self.generation_runtime = "openjiuwen_unavailable"
                 result = run_native_stage(NATIVE_PYTHON, "hypothesis", inputs, self.llm)

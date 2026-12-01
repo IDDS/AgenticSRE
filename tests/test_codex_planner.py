@@ -95,7 +95,8 @@ def test_incomplete_or_invalid_config_never_starts_cli(monkeypatch, provider, ke
     assert planner.failure == error
 
 
-def test_settings_override_and_public_status_use_same_source(monkeypatch):
+def test_settings_override_and_public_status_use_same_source(monkeypatch, tmp_path):
+    from agents import native_plan_transport
     from agents import codex_planner as codex
     from configs.config_loader import AppConfig, apply_connection_overrides
     from tools.llm_client import LLMClient
@@ -111,7 +112,12 @@ def test_settings_override_and_public_status_use_same_source(monkeypatch):
     old_client = LLMClient(cfg.llm)
     assert asyncio.run(dashboard.rca_planner_status())["error"] == "codex_credentials_missing"
     apply_connection_overrides(cfg, {"llm": {"codex_provider": "platform"}})
-    assert asyncio.run(dashboard.rca_planner_status()) == {"default_runtime": "auto", "provider": "platform"}
+    interpreter = tmp_path / "python"
+    monkeypatch.setattr(native_plan_transport, "NATIVE_PYTHON", interpreter)
+    assert asyncio.run(dashboard.rca_planner_status()) == {
+        "default_runtime": "auto", "resolved_runtime": "python", "provider": "platform"}
+    interpreter.touch()
+    assert asyncio.run(dashboard.rca_planner_status())["resolved_runtime"] == "openjiuwen"
     assert codex.CodexPlannerModel(LLMClient(cfg.llm)).provider == "platform"
     assert codex.CodexPlannerModel(old_client).provider == "dedicated"
     with pytest.raises(dashboard.HTTPException):

@@ -10,6 +10,12 @@ NATIVE_PYTHON = Path("/opt/workswarm/bin/python")
 MAX_FRAME = 2 * 1024 * 1024
 
 
+def resolve_stage_runtime(configured, native_python):
+    if configured == "auto":
+        return "openjiuwen" if native_python.is_file() else "python"
+    return configured
+
+
 def send_frame(stream, value):
     payload = json.dumps(value, ensure_ascii=False, allow_nan=False).encode()
     if len(payload) > MAX_FRAME:

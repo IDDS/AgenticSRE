@@ -10,9 +10,9 @@ import logging
 from typing import TYPE_CHECKING, Dict, List
 
 if __package__:
-    from .native_plan_transport import NATIVE_PYTHON
+    from .native_plan_transport import NATIVE_PYTHON, resolve_stage_runtime
 else:  # Isolated SDK worker imports this module directly.
-    from native_plan_transport import NATIVE_PYTHON
+    from native_plan_transport import NATIVE_PYTHON, resolve_stage_runtime
 
 if TYPE_CHECKING:
     from tools.base_tool import ToolRegistry
@@ -116,8 +116,7 @@ Respond in JSON:
                 result = {**self.fallback_plan(), "planning_error": model.failure}
             provider = model.provider if model.provider in ("platform", "dedicated") else "unknown"
             return {**result, "planning_runtime": "codex", "planning_provider": provider}
-        if self.bounded_plan and (self.runtime == "openjiuwen" or
-                                  self.runtime == "auto" and NATIVE_PYTHON.is_file()):
+        if self.bounded_plan and resolve_stage_runtime(self.runtime, NATIVE_PYTHON) == "openjiuwen":
             from .native_plan_transport import run_native_stage
             try:
                 return {**run_native_stage(NATIVE_PYTHON, "planning", inputs, self.llm),
