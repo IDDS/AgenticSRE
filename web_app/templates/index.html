@@ -9,7 +9,7 @@
     <script defer src="/static/vendor/chart.umd.js"></script>
     <script defer src="/static/vendor/chartjs-adapter-date-fns.bundle.min.js"></script>
     <script defer src="/static/vendor/chartjs-plugin-annotation.min.js"></script>
-    <link rel="stylesheet" href="/static/css/workswarm.css?v=1">
+    <link rel="stylesheet" href="/static/css/workswarm.css?v=2">
 </head>
 <body class="hold-transition layout-fixed sidebar-mini">
     <!-- Sidebar -->
@@ -560,8 +560,10 @@
                             </select>
                         </label>
                         <span id="rca-workswarm-target" hidden>
+                            <select class="select-sm" id="rca-ws-services" aria-label="可选服务"></select>
                             <input id="rca-ws-service" class="input-sm" aria-label="Service 名称" maxlength="63" placeholder="Service 名称">
                             <input id="rca-ws-cluster" class="input-sm" aria-label="集群配置 ID" maxlength="128" placeholder="集群配置 ID（可选）">
+                            <small role="status" id="rca-ws-services-status"></small>
                         </span>
                         <button class="btn btn-primary" onclick="startRCA()">开始分析</button>
                     </div>
@@ -2260,7 +2262,7 @@
     </div>
 
     <script src="/static/js/ontology.js?v=6"></script>
-    <script src="/static/js/workswarm.js?v=3"></script>
-    <script src="/static/js/app.js?v=162"></script>
+    <script src="/static/js/workswarm.js?v=4"></script>
+    <script src="/static/js/app.js?v=163"></script>
 </body>
 </html>

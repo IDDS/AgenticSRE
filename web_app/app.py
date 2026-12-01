@@ -21232,7 +21232,8 @@ def _workswarm_cluster_reader(cluster_id):
         argv.append("--context=" + cluster["context"])
 
     async def read(command, namespace):
-        cmd = shlex.join([*argv, *shlex.split(command), "-n", namespace, "-o", "json"])
+        scope = ["-n", namespace] if namespace else []
+        cmd = shlex.join([*argv, *shlex.split(command), *scope, "-o", "json"])
         result = await asyncio.to_thread(_shell_sync, cmd, 30, None)
         if not result.get("ok"):
             return {"error": result.get("stderr") or "集群读取失败"}

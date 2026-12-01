@@ -16,11 +16,69 @@ const workSwarm = (() => {
         const tools = form.elements.cluster_id.value.trim() ? clusterTools : toolNames;
         byId('ws-tools').textContent = tools.map(name => labels[name] || name).join('、');
     }
+    function servicePicker(picker, cluster, namespace, service, active) {
+        const status = byId(picker.id + '-status');
+        let revision = 0;
+        let debounce;
+        function reset() {
+            ++revision;
+            clearTimeout(debounce);
+            picker.replaceChildren(new Option('选择服务…', ''));
+            picker.disabled = true;
+            status.textContent = '';
+        }
+        async function refresh() {
+            reset();
+            if (!active()) return;
+            const current = revision;
+            const params = new URLSearchParams({cluster_id: cluster.value.trim(), namespace: namespace.value.trim()});
+            status.textContent = '正在读取可选服务…';
+            try {
+                const data = await request('services?' + params);
+                if (current !== revision || !active()) return;
+                for (const row of data.services) {
+                    const target = row.namespace + '/' + row.name;
+                    picker.add(new Option(target, target));
+                }
+                picker.value = Array.from(picker.options).some(option => option.value === namespace.value + '/' + service.value)
+                    ? namespace.value + '/' + service.value : '';
+                picker.disabled = !data.services.length;
+                status.textContent = data.services.length ? '可选服务 ' + data.services.length + ' 个'
+                    : '当前范围内没有 Service，可更换命名空间或集群。';
+            } catch (error) {
+                if (current !== revision || !active()) return;
+                picker.add(new Option('重新读取服务列表', 'retry'));
+                picker.disabled = false;
+                status.textContent = error.message + '。可指定命名空间缩小范围，也可手动填写目标。';
+            }
+        }
+        function scopeChanged() {
+            if (!active()) return;
+            reset();
+            service.value = '';
+            debounce = setTimeout(refresh, 300);
+        }
+        cluster.addEventListener('input', scopeChanged);
+        namespace.addEventListener('input', scopeChanged);
+        service.addEventListener('input', () => { picker.value = ''; });
+        picker.onchange = () => {
+            if (picker.value === 'retry') { refresh(); return; }
+            if (!picker.value) return;
+            [namespace.value, service.value] = picker.value.split('/');
+        };
+        reset();
+        return {refresh, reset};
+    }
+    const picker = servicePicker(byId('ws-services'), form.elements.cluster_id, form.elements.namespace,
+        form.elements.service, () => !selected && !busy);
+    const rcaPicker = servicePicker(byId('rca-ws-services'), byId('rca-ws-cluster'), byId('rca-ns'),
+        byId('rca-ws-service'), () => byId('rca-runtime').value === 'workswarm');
     form.elements.cluster_id.oninput = showTools;
     function controls() {
         showTools();
         byId('ws-send').disabled = busy || !ready;
         form.elements.cluster_id.readOnly = form.elements.namespace.readOnly = form.elements.service.readOnly = Boolean(selected) || busy;
+        if (busy || selected) picker.reset();
         byId('ws-new').disabled = history.disabled = busy;
     }
     function options() {
@@ -109,7 +167,8 @@ const workSwarm = (() => {
         byId('ws-status').textContent = id ? '加载中' : '待开始';
         busy = Boolean(id);
         controls();
-        load(id);
+        if (id) load(id);
+        else picker.refresh();
     }
     byId('ws-new').onclick = () => select('');
     history.onchange = () => select(history.value);
@@ -135,10 +194,12 @@ const workSwarm = (() => {
             busy = false;
             byId('ws-status').textContent = error.message;
             controls();
+            if (!selected) picker.refresh();
         }
     };
-    return {async open() {
+    return {refreshRCAServices: rcaPicker.refresh, async open() {
         options();
+        if (!selected) picker.refresh();
         try {
             const data = await request('capabilities');
             ready = data.available;

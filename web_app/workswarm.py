@@ -9,7 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from integrations.hermes_skill_runtime import HermesSkillRuntimeClient
@@ -197,6 +197,28 @@ class WorkSwarmRuntime:
         self.sessions = {}
         self.tasks = set()
 
+    def target_reader(self, cluster_id):
+        if not cluster_id:
+            return self.read_json
+        if self.cluster_reader is None:
+            raise HTTPException(422, "此运行时没有配置集群路由")
+        return self.cluster_reader(cluster_id)
+
+    async def services(self, namespace: str = Query("", pattern=r"^$|" + DNS_LABEL),
+                       cluster_id: str = Query("", max_length=128)):
+        read = self.target_reader(cluster_id)
+        command = "get services" if namespace else "get services --all-namespaces"
+        try:
+            data = await read(command, namespace)
+            items = data.get("items")
+            if not isinstance(items, list):
+                raise ValueError("missing ServiceList")
+            targets = {(item["metadata"]["namespace"], item["metadata"]["name"]) for item in items}
+        except Exception as exc:
+            raise HTTPException(503, "无法读取服务列表，请检查集群连接和 Service 列表权限") from exc
+        return {"services": [{"namespace": ns, "name": name} for ns, name in sorted(targets)
+                             if not namespace or ns == namespace]}
+
     async def capabilities(self):
         llm = self.get_config().llm
         error = ""
@@ -318,11 +340,7 @@ class WorkSwarmRuntime:
             if len(session["turns"]) >= 20:
                 raise HTTPException(409, "此会话已满，请新建会话")
         else:
-            read_json = self.read_json
-            if body.cluster_id:
-                if self.cluster_reader is None:
-                    raise HTTPException(422, "此运行时没有配置集群路由")
-                read_json = self.cluster_reader(body.cluster_id)
+            read_json = self.target_reader(body.cluster_id)
             if len(self.sessions) >= 100:
                 oldest = next(key for key, item in self.sessions.items() if item["status"] != "running")
                 del self.sessions[oldest]
@@ -346,6 +364,7 @@ class WorkSwarmRuntime:
 def build_router(get_config, configured, read_json, *, runtime=None):
     runtime = runtime or WorkSwarmRuntime(get_config, configured, read_json)
     router = APIRouter(prefix="/api/workswarm")
+    router.add_api_route("/services", runtime.services, methods=["GET"])
     router.add_api_route("/capabilities", runtime.capabilities, methods=["GET"])
     router.add_api_route("/sessions/{sid}", runtime.get_session, methods=["GET"])
 

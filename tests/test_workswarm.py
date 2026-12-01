@@ -247,3 +247,37 @@ def test_workswarm_topology_is_scoped_bounded_and_strips_pod_output():
          "endpoints": [{"addresses": ["192.0.2.1"]}] * 31}])
     assert slices.incomplete and slices.rows[0]["raw_ref"]["truncated"]
     assert len(slices.rows[0]["raw_ref"]["endpoints"]) == 30
+
+
+def test_service_discovery_uses_diagnostic_scope():
+    calls = []
+
+    def reader(cluster):
+        if cluster == "missing":
+            raise workswarm.HTTPException(422, "unknown cluster")
+
+        async def read(cmd, ns):
+            calls.append((cluster, cmd, ns))
+            if ns == "restricted":
+                return {"error": "forbidden"}
+            return {"items": [{"metadata": {"namespace": scope, "name": "cart"}}
+                              for scope in ("shop", "demo")] if ns != "empty" else []}
+        return read
+
+    runtime = workswarm.WorkSwarmRuntime(None, None, reader("default"), reader)
+    app = FastAPI()
+    app.include_router(workswarm.build_router(None, None, None, runtime=runtime))
+    with TestClient(app) as client:
+        url = "/api/workswarm/services"
+        assert client.get(url).json()["services"] == [
+            {"namespace": "demo", "name": "cart"}, {"namespace": "shop", "name": "cart"}]
+        assert calls[-1] == ("default", "get services --all-namespaces", "")
+        assert client.get(url, params={"cluster_id": "blue", "namespace": "shop"}).json()["services"] == [
+            {"namespace": "shop", "name": "cart"}]
+        assert calls[-1] == ("blue", "get services", "shop")
+        assert client.get(url, params={"namespace": "empty"}).json()["services"] == []
+        assert client.get(url, params={"namespace": "restricted"}).status_code == 503
+        count = len(calls)
+        assert client.get(url, params={"cluster_id": "missing"}).status_code == 422
+        assert client.get(url, params={"namespace": "bad namespace"}).status_code == 422
+        assert len(calls) == count

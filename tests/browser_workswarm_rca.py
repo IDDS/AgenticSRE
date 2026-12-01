@@ -47,7 +47,12 @@ async def run(base_url, namespace, service, cluster_id=""):
         await page.locator('#rca-ws-cluster').fill(cluster_id)
         await page.locator('#rca-query').fill('核对目标 Service、EndpointSlice 和 Pod，说明就绪情况。')
         for target in (service, 'ws-absent-' + uuid.uuid4().hex[:12]):
-            await page.locator('#rca-ws-service').fill(target)
+            if target == service:
+                await page.locator('#rca-ws-services').select_option(f'{namespace}/{service}')
+                assert await page.locator('#rca-ws-service').input_value() == target
+                assert await page.locator('#rca-ns').input_value() == namespace
+            else:
+                await page.locator('#rca-ws-service').fill(target)
             async with page.expect_response(lambda r: r.url.endswith('/api/rca/run') and r.request.method == 'POST') as reply:
                 await page.get_by_role('button', name='开始分析', exact=True).click()
             response = await reply.value

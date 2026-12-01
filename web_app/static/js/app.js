@@ -4146,6 +4146,7 @@ function updateRCARuntime() {
     const workswarm = document.getElementById('rca-runtime').value === 'workswarm';
     document.getElementById('rca-workswarm-target').hidden = !workswarm;
     document.getElementById('rca-planner-target').hidden = workswarm;
+    if (workswarm) workSwarm.refreshRCAServices();
     updateRCAPlannerStatus();
 }
 
@@ -5445,9 +5446,10 @@ async function openRCAHistoryRun(runId, mode = '') {
     if (selector) {
         selector.value = run.diagnosis_runtime === 'workswarm' ? 'workswarm' : 'multi_agent';
         document.getElementById('rca-planner').value = run.planning_runtime || 'auto';
-        updateRCARuntime();
         document.getElementById('rca-ws-service').value = run.service || '';
         document.getElementById('rca-ws-cluster').value = run.cluster_id || '';
+        if (run.diagnosis_runtime === 'workswarm') document.getElementById('rca-ns').value = run.namespace || '';
+        updateRCARuntime();
     }
     if (query) query.value = run.query || '';
     replayRCAWorkflowRun(run, mode);
