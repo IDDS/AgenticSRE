@@ -111,6 +111,7 @@ const ontologyExplorer = (() => {
             render();
             byId('status').textContent = '';
             byId('model').hidden = false;
+            showNetwork(version, focusHeading);
             if (focusHeading) (byId('map').querySelector('h3') || byId('query')).focus();
         } catch (err) {
             if (version !== graphVersion) return;
@@ -118,6 +119,24 @@ const ontologyExplorer = (() => {
             if (err.status === 404 && focus) {
                 byId('status').append(button('浏览本次调查的对象', () => selectRun(run, '', revision)));
             }
+        }
+    }
+    async function showNetwork(version, focusHeading) {
+        const current = () => version === graphVersion;
+        try {
+            await ontologyNetwork.open(model, {
+                current, read, relationLabel, pick,
+                inspectObservation(id) {
+                    inspectAssertions('原始观测', id, [{attributes: {}, evidence_ids: [id]}], '观测');
+                },
+                inspectRelation(edge, description) {
+                    const metadata = edge.metadata || {};
+                    inspectAssertions('关系依据', description, metadata.assertions?.length
+                        ? metadata.assertions : [{attributes: {}, evidence_ids: metadata.evidence_ids || []}], '记录的条件组合');
+                }
+            }, focusHeading);
+        } catch (err) {
+            if (current()) errorView(byId('network-status'), err, () => showNetwork(version));
         }
     }
     function pick(id) {

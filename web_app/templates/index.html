@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AgenticSRE Console</title>
     <link rel="stylesheet" href="/static/css/style.css?v=109">
-    <link rel="stylesheet" href="/static/css/ontology.css?v=5">
+    <link rel="stylesheet" href="/static/css/ontology.css?v=6">
     <script defer src="/static/vendor/chart.umd.js"></script>
     <script defer src="/static/vendor/chartjs-adapter-date-fns.bundle.min.js"></script>
     <script defer src="/static/vendor/chartjs-plugin-annotation.min.js"></script>
@@ -522,6 +522,24 @@
                     <small id="og-scope"></small></header>
                 <div id="og-export-status" role="status"></div>
                 <div id="og-coverage"></div>
+                <section id="og-network" aria-labelledby="og-network-title">
+                    <header class="og-network-toolbar">
+                        <h3 id="og-network-title">Semantica 关系网络</h3>
+                        <label><input type="checkbox" id="og-network-observations" checked> 显示观测</label>
+                        <div class="og-network-zoom" role="group" aria-label="网络图缩放">
+                            <button type="button" class="btn btn-sm" id="og-network-out" aria-label="缩小网络图">−</button>
+                            <button type="button" class="btn btn-sm" id="og-network-in" aria-label="放大网络图">＋</button>
+                            <button type="button" class="btn btn-sm" id="og-network-fit">适应画布</button>
+                        </div>
+                    </header>
+                    <p id="og-network-status" role="status"></p>
+                    <div id="og-network-canvas" role="img" aria-label="本次调查的有向关系网络，可在下方选择节点或关系"></div>
+                    <div id="og-network-legend" aria-label="节点类型"></div>
+                    <div class="og-network-inspector">
+                        <select id="og-network-selection" aria-label="选择网络节点或关系"></select>
+                        <div id="og-network-inspect" aria-live="polite"></div>
+                    </div>
+                </section>
                 <div class="og-layout">
                     <aside class="og-catalog"><h3>对象目录</h3>
                         <form id="og-find"><label for="og-query">搜索名称、类型或 UID</label>
@@ -2264,8 +2282,9 @@
         </div>
     </div>
 
-    <script src="/static/js/ontology.js?v=6"></script>
+    <script src="/static/js/ontology-network.js?v=1"></script>
+    <script src="/static/js/ontology.js?v=7"></script>
     <script src="/static/js/workswarm.js?v=8"></script>
-    <script src="/static/js/app.js?v=165"></script>
+    <script src="/static/js/app.js?v=166"></script>
 </body>
 </html>

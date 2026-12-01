@@ -421,7 +421,13 @@ document.addEventListener('DOMContentLoaded', () => {
     initConfigCenterDirtyTracking();
     initRefresh();
     loadAuthState();
-    loadOverview();
+    const entry = new URLSearchParams(location.search);
+    if (entry.get('view') === 'ontology') {
+        const runId = entry.get('run');
+        switchView('ontology', runId ? {ontologyLocation: {runId}} : {});
+    } else {
+        loadOverview();
+    }
     healthCheck();
     setInterval(healthCheck, 30000);
 });
