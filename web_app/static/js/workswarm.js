@@ -8,6 +8,7 @@ const workSwarm = (() => {
     let recent = [];
     try { recent = JSON.parse(sessionStorage.getItem(key) || '[]'); } catch {}
     let selected = recent[0]?.id || '';
+    let loadedSession = '';
     let ready = false;
     let busy = false;
     let timer;
@@ -118,7 +119,7 @@ const workSwarm = (() => {
     form.elements.cluster_id.addEventListener('change', showTools);
     function controls() {
         showTools();
-        byId('ws-send').disabled = busy || !ready;
+        byId('ws-send').disabled = busy || !ready || Boolean(selected && loadedSession !== selected);
         const locked = Boolean(selected) || busy;
         form.elements.cluster_id.disabled = locked;
         form.elements.namespace.readOnly = form.elements.service.readOnly = locked;
@@ -130,6 +131,21 @@ const workSwarm = (() => {
         for (const item of recent) history.add(new Option(item.target, item.id));
         history.value = selected;
     }
+    function saveRecent() {
+        try { sessionStorage.setItem(key, JSON.stringify(recent)); } catch {}
+        options();
+    }
+    function expiredSession() {
+        clearTimeout(timer);
+        recent = recent.filter(item => item.id !== selected);
+        selected = loadedSession = '';
+        busy = false;
+        saveRecent();
+        byId('ws-turns').replaceChildren();
+        byId('ws-status').textContent = '上次会话已过期，已切换到新会话';
+        controls();
+        picker.refresh();
+    }
     function node(tag, value) {
         const el = document.createElement(tag);
         el.textContent = value;
@@ -139,7 +155,16 @@ const workSwarm = (() => {
         const response = await fetch('/api/workswarm/' + path, init);
         if (!response.ok) {
             const body = await response.json().catch(() => ({}));
-            throw new Error(typeof body.detail === 'string' ? body.detail : '请求失败（' + response.status + '）');
+            let message = typeof body.detail === 'string' ? body.detail : '请求失败（' + response.status + '）';
+            if (response.status === 422 && Array.isArray(body.detail)) {
+                const names = {namespace: '命名空间', service: '目标 Service', question: '诊断问题',
+                    cluster_id: '诊断集群', session_id: '诊断会话'};
+                const fields = body.detail.map(item => names[item.loc?.at(-1)]).filter(Boolean);
+                if (fields.length) message = '请检查' + [...new Set(fields)].join('、') + '后重新发送';
+            }
+            const error = new Error(message);
+            error.status = response.status;
+            throw error;
         }
         return response.json();
     }
@@ -193,10 +218,15 @@ const workSwarm = (() => {
             const data = await request('sessions/' + encodeURIComponent(id));
             if (selected !== id) return;
             render(data);
+            loadedSession = id;
             busy = data.status === 'running';
             if (busy) timer = setTimeout(() => load(id), 1500);
         } catch (error) {
             if (selected !== id) return;
+            if (error.status === 404) {
+                expiredSession();
+                return;
+            }
             byId('ws-status').textContent = error.message;
             busy = false;
         }
@@ -204,6 +234,7 @@ const workSwarm = (() => {
     }
     function select(id) {
         selected = id;
+        loadedSession = '';
         clearTimeout(timer);
         byId('ws-turns').replaceChildren();
         form.reset();
@@ -218,7 +249,7 @@ const workSwarm = (() => {
     history.onchange = () => select(history.value);
     form.onsubmit = async event => {
         event.preventDefault();
-        if (busy || !ready) return;
+        if (byId('ws-send').disabled) return;
         const body = Object.fromEntries(new FormData(form));
         body.cluster_id = form.elements.cluster_id.value;
         if (selected) body.session_id = selected;
@@ -231,11 +262,14 @@ const workSwarm = (() => {
             selected = data.session_id;
             recent = [{id: selected, target: [body.cluster_id, body.namespace, body.service].filter(Boolean).join('/')},
                 ...recent.filter(item => item.id !== selected)].slice(0, 20);
-            try { sessionStorage.setItem(key, JSON.stringify(recent)); } catch {}
-            options();
+            saveRecent();
             form.elements.question.value = '';
             await load(selected);
         } catch (error) {
+            if (body.session_id && error.status === 404) {
+                expiredSession();
+                return;
+            }
             busy = false;
             byId('ws-status').textContent = error.message;
             controls();
