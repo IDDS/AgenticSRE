@@ -11,7 +11,7 @@
     <script defer src="/static/vendor/chartjs-plugin-annotation.min.js"></script>
     <link rel="stylesheet" href="/static/css/workswarm.css?v=4">
     <link rel="stylesheet" href="/static/css/console.css?v=7">
-    <link rel="stylesheet" href="/static/css/workspace.css?v=4">
+    <link rel="stylesheet" href="/static/css/workspace.css?v=5">
 </head>
 <body class="hold-transition layout-fixed sidebar-mini">
     <!-- Sidebar -->
@@ -444,52 +444,61 @@
                     <h3>告警列表</h3>
                     <button class="btn btn-sm btn-primary" onclick="loadAlertList()">刷新告警</button>
                 </div>
-                <div class="filter-row" id="alert-source-filters">
-                    <span class="text-muted" style="font-size:12px">集群：</span>
-                    <select id="alert-cluster-filter" class="select-sm" onchange="resetAlertCompressionWindow(); loadAlertList()"></select>
-                    <span class="text-muted" style="font-size:12px">来源：</span>
-                    <button class="btn btn-sm alert-source-btn active" data-source="all" onclick="filterAlerts('all')">全部</button>
-                    <button class="btn btn-sm alert-source-btn" data-source="k8s_event" onclick="filterAlerts('k8s_event')">
-                        <span class="source-dot source-k8s"></span> K8s事件
-                    </button>
-                    <button class="btn btn-sm alert-source-btn" data-source="prometheus" onclick="filterAlerts('prometheus')">
-                        <span class="source-dot source-prom"></span> Prometheus
-                    </button>
-                    <button class="btn btn-sm alert-source-btn" data-source="pod_health" onclick="filterAlerts('pod_health')">
-                        <span class="source-dot source-pod"></span> Pod健康
-                    </button>
-                    <button class="btn btn-sm alert-source-btn" data-source="node_health" onclick="filterAlerts('node_health')">
-                        <span class="source-dot source-node"></span> 节点健康
-                    </button>
-                    <button class="btn btn-sm alert-source-btn" data-source="metric_anomaly" onclick="filterAlerts('metric_anomaly')">
-                        <span class="source-dot source-metric"></span> 指标异常
-                    </button>
-                    <span class="text-muted" style="font-size:12px;margin-left:12px">级别：</span>
-                    <select id="alert-severity-filter" class="select-sm" onchange="filterAlerts()">
-                        <option value="all">全部</option>
-                        <option value="critical">Critical</option>
-                        <option value="warning">Warning</option>
-                        <option value="info">Info</option>
-                    </select>
-                    <span class="text-muted" style="font-size:12px;margin-left:12px">时间：</span>
-                    <select id="alert-window-filter" class="select-sm" onchange="loadAlertList()">
-                        <option value="current">当前活跃</option>
-                        <option value="15m">最近 15 分钟</option>
-                        <option value="1h" selected>最近 1 小时</option>
-                        <option value="3h">最近 3 小时</option>
-                    </select>
+                <div id="alert-source-filters" class="alert-filters">
+                    <label>集群
+                        <select id="alert-cluster-filter" class="select-sm" onchange="resetAlertCompressionWindow(); loadAlertList()"></select>
+                    </label>
+                    <label>级别
+                        <select id="alert-severity-filter" class="select-sm" onchange="filterAlerts()">
+                            <option value="all">全部</option>
+                            <option value="critical">Critical</option>
+                            <option value="warning">Warning</option>
+                            <option value="info">Info</option>
+                        </select>
+                    </label>
+                    <label>时间
+                        <select id="alert-window-filter" class="select-sm" onchange="loadAlertList()">
+                            <option value="current">当前活跃</option>
+                            <option value="15m">最近 15 分钟</option>
+                            <option value="1h" selected>最近 1 小时</option>
+                            <option value="3h">最近 3 小时</option>
+                        </select>
+                    </label>
+                    <fieldset class="alert-source-options">
+                        <legend>来源</legend>
+                        <div>
+                            <button class="btn btn-sm alert-source-btn active" data-source="all" aria-pressed="true" onclick="filterAlerts('all')">全部</button>
+                            <button class="btn btn-sm alert-source-btn" data-source="k8s_event" aria-pressed="false" onclick="filterAlerts('k8s_event')">
+                                <span class="source-dot source-k8s"></span> K8s事件
+                            </button>
+                            <button class="btn btn-sm alert-source-btn" data-source="prometheus" aria-pressed="false" onclick="filterAlerts('prometheus')">
+                                <span class="source-dot source-prom"></span> Prometheus
+                            </button>
+                            <button class="btn btn-sm alert-source-btn" data-source="pod_health" aria-pressed="false" onclick="filterAlerts('pod_health')">
+                                <span class="source-dot source-pod"></span> Pod健康
+                            </button>
+                            <button class="btn btn-sm alert-source-btn" data-source="node_health" aria-pressed="false" onclick="filterAlerts('node_health')">
+                                <span class="source-dot source-node"></span> 节点健康
+                            </button>
+                            <button class="btn btn-sm alert-source-btn" data-source="metric_anomaly" aria-pressed="false" onclick="filterAlerts('metric_anomaly')">
+                                <span class="source-dot source-metric"></span> 指标异常
+                            </button>
+                        </div>
+                    </fieldset>
                 </div>
                 <div class="stat-grid" id="alert-source-stats" style="margin-bottom:12px"></div>
                 <div id="alert-disposition-history"></div>
-                <table class="data-table" id="alert-table">
-                    <thead>
-                        <tr>
-                            <th>来源</th><th>级别</th><th>标题</th>
-                            <th>影响资源</th><th>命名空间</th><th>时间</th><th>操作</th>
-                        </tr>
-                    </thead>
-                    <tbody id="alert-table-body"></tbody>
-                </table>
+                <div class="result-table-scroll" role="region" aria-label="告警列表" tabindex="0">
+                    <table class="data-table" id="alert-table">
+                        <thead>
+                            <tr>
+                                <th>来源</th><th>级别</th><th>标题</th>
+                                <th>影响资源</th><th>命名空间</th><th>时间</th><th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="alert-table-body"></tbody>
+                    </table>
+                </div>
                 <div id="alert-pagination" class="alert-pagination"></div>
                 <p class="text-muted" id="alert-empty" style="display:none;padding:20px;text-align:center">暂无告警</p>
             </div>
@@ -740,30 +749,33 @@
                 </div>
             </div>
 
+            <div class="card" id="trace-detail-card" style="display:none;">
+                <div class="card-header">
+                    <h3 id="trace-detail-heading" tabindex="-1">Trace 详情</h3>
+                    <button class="btn btn-sm" onclick="closeTraceDetail()">关闭</button>
+                </div>
+                <div id="trace-detail-content"></div>
+            </div>
+
             <div class="card">
                 <div class="card-header">
                     <h3>Trace 列表</h3>
                     <span class="text-muted" id="trace-count"></span>
                 </div>
-                <table class="data-table" id="trace-table">
-                    <thead>
-                        <tr>
-                            <th>Trace ID</th><th>根服务</th><th>根操作</th><th>Span数</th>
-                            <th>涉及服务</th><th>总耗时</th><th>开始时间</th><th>操作</th>
-                        </tr>
-                    </thead>
-                    <tbody id="trace-table-body"></tbody>
-                </table>
+                <div class="result-table-scroll" role="region" aria-label="Trace 列表" tabindex="0">
+                    <table class="data-table" id="trace-table">
+                        <thead>
+                            <tr>
+                                <th>Trace ID</th><th>根服务</th><th>根操作</th><th>Span数</th>
+                                <th>涉及服务</th><th>总耗时</th><th>开始时间</th><th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trace-table-body"></tbody>
+                    </table>
+                </div>
                 <p class="text-muted" id="trace-empty" style="padding:20px;text-align:center">选择服务后点击“搜索”，或输入 Trace ID 查看调用详情。</p>
             </div>
 
-            <div class="card" id="trace-detail-card" style="display:none;">
-                <div class="card-header">
-                    <h3>Trace 详情</h3>
-                    <button class="btn btn-sm" onclick="document.getElementById('trace-detail-card').style.display='none'">关闭</button>
-                </div>
-                <div id="trace-detail-content"></div>
-            </div>
         </section>
 
         <!-- ═══ Knowledge Base Section (故障知识库) ═══ -->
@@ -1897,7 +1909,7 @@
                     <div class="skillops-primary-actions">
                         <button class="btn btn-sm" onclick="switchView('alerts')">通算告警</button>
                         <button class="btn btn-sm" onclick="switchView('aievents')">智算事件</button>
-                        <button class="btn btn-sm btn-primary" onclick="switchSkillOpsTab('run')">运行调试</button>
+                        <button class="btn btn-sm btn-primary" onclick="switchSkillOpsTab('run'); document.getElementById('skill-domain').focus()">运行调试</button>
                     </div>
                 </div>
                 <div class="skillops-route-line" aria-label="Skill 闭环路径">
@@ -2310,6 +2322,6 @@
     <script src="/static/js/ontology-network.js?v=2"></script>
     <script src="/static/js/ontology.js?v=7"></script>
     <script src="/static/js/workswarm.js?v=8"></script>
-    <script src="/static/js/app.js?v=171"></script>
+    <script src="/static/js/app.js?v=173"></script>
 </body>
 </html>

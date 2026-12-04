@@ -17,7 +17,24 @@ async function checkNavigation(page, width) {
         if (await group.count() && !await group.evaluate(el => el.open)) await group.locator('summary').click();
         await entry.click();
         await page.locator('#view-' + view + '.active').waitFor();
-        if (view === 'skillops') await checkSkillContrast(page);
+        if (view === 'skillops') {
+            await checkSkillContrast(page);
+            await page.getByRole('button', {name: '运行调试', exact: true}).click();
+            assert(await page.locator('#skill-domain').evaluate(el => el === document.activeElement));
+        }
+        if (view === 'alerts') {
+            const filters = page.locator('#alert-source-filters');
+            for (const name of ['集群', '级别', '时间']) {
+                assert(await filters.getByRole('combobox', {name, exact: true}).isVisible());
+            }
+            const source = filters.locator('[data-source]:not([data-source="all"]):visible').first();
+            if (await source.count()) {
+                await source.click();
+                assert.equal(await source.getAttribute('aria-pressed'), 'true');
+                await filters.locator('[data-source="all"]').click();
+                assert.equal(await source.getAttribute('aria-pressed'), 'false');
+            }
+        }
         assert.equal(await entry.getAttribute('aria-current'), 'page', view);
         assert((await page.locator('#view-title').innerText()).trim(), view);
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), view + ' horizontal overflow');

@@ -1869,8 +1869,11 @@ function openResolvedAlertDisposition(key) {
 
 function filterAlerts(source) {
     if (source) {
-        document.querySelectorAll('.alert-source-btn').forEach(b => b.classList.remove('active'));
-        document.querySelector(`.alert-source-btn[data-source="${source}"]`)?.classList.add('active');
+        document.querySelectorAll('.alert-source-btn').forEach(button => {
+            const selected = button.dataset.source === source;
+            button.classList.toggle('active', selected);
+            button.setAttribute('aria-pressed', String(selected));
+        });
     }
 
     const activeSource = document.querySelector('.alert-source-btn.active')?.dataset.source || 'all';
@@ -5752,14 +5755,15 @@ function renderTraceTable(data) {
         const durationMs = (t.total_duration_us / 1000).toFixed(1);
         const startTime = t.start_time ? new Date(t.start_time / 1000).toLocaleString('zh-CN') : '-';
         const shortId = t.traceID?.substring(0, 16) || '';
+        const traceAttr = escapeHtmlAttr(t.traceID || '');
         const services = (t.services || []).slice(0, 3).join(', ');
         const moreServices = t.services?.length > 3 ? ` +${t.services.length - 3}` : '';
         return `<tr>
-            <td><code style="font-size:11px">${escapeHtml(shortId)}</code></td>
+            <td><button type="button" class="trace-id-link" data-trace-id="${traceAttr}" aria-label="查看 Trace ${traceAttr} 详情" title="${traceAttr}" onclick="viewTraceDetail(this.dataset.traceId, this)">${escapeHtml(shortId)}</button></td>
             <td>${escapeHtml(t.root_service || '-')}</td><td>${escapeHtml(t.root_operation || '-')}</td>
             <td>${t.span_count || '-'}</td><td style="font-size:11px">${escapeHtml(services)}${moreServices}</td>
             <td>${durationMs} ms</td><td style="font-size:11px">${startTime}</td>
-            <td><button class="btn btn-sm" onclick="viewTraceDetail('${t.traceID}')">详情</button></td>
+            <td><button class="btn btn-sm" data-trace-id="${traceAttr}" onclick="viewTraceDetail(this.dataset.traceId, this)">详情</button></td>
         </tr>`;
     }).join('');
 }
@@ -5767,13 +5771,28 @@ function renderTraceTable(data) {
 async function lookupTraceById() {
     const traceId = document.getElementById('trace-id-input')?.value?.trim();
     if (!traceId) { alert('请输入 Trace ID'); return; }
-    await viewTraceDetail(traceId);
+    await viewTraceDetail(traceId, document.getElementById('trace-id-input'));
 }
 
-async function viewTraceDetail(traceId) {
+let traceDetailOpener = null;
+function closeTraceDetail() {
+    ++traceDetailRequest;
+    document.getElementById('trace-detail-card').style.display = 'none';
+    const opener = traceDetailOpener?.isConnected ? traceDetailOpener : document.getElementById('trace-id-input');
+    opener.focus();
+    traceDetailOpener = null;
+}
+
+async function viewTraceDetail(traceId, opener) {
     const card = document.getElementById('trace-detail-card');
     const content = document.getElementById('trace-detail-content');
     card.style.display = 'block';
+    if (opener) {
+        traceDetailOpener = opener;
+        const heading = document.getElementById('trace-detail-heading');
+        heading.focus({preventScroll: true});
+        heading.scrollIntoView({block: 'start'});
+    }
     content.innerHTML = '<p class="text-muted">加载中...</p>';
     const clusterId = document.getElementById('trace-cluster')?.value || '';
     const request = ++traceDetailRequest;
