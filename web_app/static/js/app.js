@@ -15804,7 +15804,7 @@ async function searchKnowledge(guidesOnly = false, origin = null) {
 
     let html = '';
     if (data.guides?.length) {
-        html += '<h3>排查指南</h3>' + data.guides.map(g => `<article class="card">
+        html += '<h3>排查指南</h3>' + data.guides.map(g => `<article class="kb-guide">
             <h4>${escapeHtml(g.title)}</h4><p>${escapeHtml(g.applies)}</p>
             <ol>${g.steps.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol>
             <small>需核对的证据 · ${escapeHtml(g.evidence)}</small></article>`).join('');

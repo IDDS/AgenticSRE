@@ -242,3 +242,18 @@ body.layout-fixed :is(button,a,input,select,textarea,summary,[tabindex="0"]):foc
     .alert-filters select, .alert-filters button, .trace-id-link { min-height: 36px; }
     .result-table-scroll .data-table { min-width: 720px; }
 }
+
+#view-knowledge .kb-search-form {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center; gap: 8px; margin-block: 12px;
+}
+#kb-search-input { width: 100%; min-width: 0; box-sizing: border-box; }
+.kb-guide-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+#kb-search-results .kb-guide {
+    max-width: 76ch; margin: 8px 0 14px; padding: 14px 16px; line-height: 1.65;
+    border: 1px solid var(--ws-border); border-radius: 8px; background: var(--ws-panel);
+}
+.kb-guide h4 { margin: 0 0 4px; font-size: 15px; }
+.kb-guide ol { margin: 10px 0; padding-inline-start: 1.6em; }
+.kb-guide li + li { margin-top: 5px; }
+.kb-guide small { display: block; border-top: 1px solid var(--ws-border); padding-top: 8px; }
