@@ -239,6 +239,8 @@ def test_skywalking_trace_apis_normalize_services_and_spans(monkeypatch) -> None
                 "endTime": "1783782283712",
                 "endpointName": "GET:/",
                 "isError": False,
+            }, {
+                "segmentId": "segment-a", "spanId": 1, "parentSpanId": 0,
             }]}},
             "_selected_url": "http://worker:30002",
         }
@@ -255,7 +257,10 @@ def test_skywalking_trace_apis_normalize_services_and_spans(monkeypatch) -> None
     assert traces["traces"][0]["total_duration_us"] == 130000
 
     detail = client.get("/api/skywalking/trace/trace-a?cluster_id=general-a").json()
-    assert detail["span_count"] == 1
+    assert detail["span_count"] == 2
+    assert detail["spans"][0]["spanID"] == "0"
+    assert detail["spans"][1]["segmentID"] == "segment-a"
+    assert detail["spans"][1]["parentSpanID"] == "0"
     assert detail["spans"][0]["serviceName"] == "frontend::default"
     assert detail["spans"][0]["duration_us"] == 130000
 

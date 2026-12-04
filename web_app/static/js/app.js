@@ -4309,6 +4309,7 @@ async function startRCA(alertGroup = null, runtimeOverride = '') {
     document.getElementById('rca-hypotheses').style.display = 'none';
     document.getElementById('rca-strategy-live')?.remove();
     document.getElementById('rca-hypothesis-review-live')?.remove();
+    resetRCAEvidenceFilter();
     document.getElementById('rca-evidence-grid').innerHTML = '';
     document.getElementById('rca-evidence').style.display = 'none';
     const skillRuntimePanel = document.getElementById('rca-skill-runtime');
@@ -4484,13 +4485,39 @@ function renderLiveHypothesisReview(event) {
     el.appendChild(row);
 }
 
+function resetRCAEvidenceFilter() {
+    const select = document.getElementById('rca-agent-filter');
+    select.replaceChildren(new Option('全部角色', ''));
+    document.getElementById('rca-evidence-count').textContent = '';
+}
+
+function filterRCAEvidence() {
+    const agent = document.getElementById('rca-agent-filter').value;
+    const cards = document.getElementById('rca-evidence-grid').children;
+    let visible = 0;
+    for (const card of cards) {
+        card.hidden = Boolean(agent && card.dataset.agent !== agent);
+        if (!card.hidden) visible++;
+    }
+    document.getElementById('rca-evidence-count').textContent = agent
+        ? `显示 ${visible} / ${cards.length} 条` : `共 ${cards.length} 条`;
+}
+
 function addEvidenceCard(agent, summary, success) {
     document.getElementById('rca-evidence').style.display = 'block';
     const grid = document.getElementById('rca-evidence-grid');
-    const card = document.createElement('div');
+    const filter = document.getElementById('rca-agent-filter');
+    const key = agent || 'unknown';
+    const label = agent ? rcaAgentLabel(agent) : '未记录角色';
+    if (![...filter.options].some(option => option.value === key)) filter.add(new Option(label, key));
+    const card = document.createElement('li');
     card.className = `evidence-card ${success ? 'success' : 'error'}`;
-    card.innerHTML = `<div class="ev-agent">${success ? '&#10003;' : '&#9888;'} ${escapeHtml(rcaAgentLabel(agent))}</div><div class="ev-summary">${escapeZh(summary || (success ? '分析完成' : '分析失败'))}</div>`;
+    card.dataset.agent = key;
+    card.innerHTML = `<span class="ev-seq" aria-label="记录序号">${grid.children.length + 1}</span>
+        <div><div class="ev-agent">${escapeHtml(label)}</div>
+        <div class="ev-summary">${escapeZh(summary || '未记录摘要')}</div></div>`;
     grid.appendChild(card);
+    filterRCAEvidence();
 }
 
 function addRCASkillRuntimeEvent(evt = {}) {
@@ -5454,6 +5481,7 @@ function retryRCAHistory() {
 }
 
 function resetRCAWorkflowView() {
+    resetRCAEvidenceFilter();
     document.getElementById('rca-history-retrieval')?.remove();
     document.getElementById('rca-strategy-live')?.remove();
     document.getElementById('rca-hypothesis-review-live')?.remove();
@@ -5725,36 +5753,61 @@ async function viewTraceDetail(traceId) {
     card.style.display = 'block';
     content.innerHTML = '<p class="text-muted">加载中...</p>';
     const clusterId = document.getElementById('trace-cluster')?.value || '';
+    const request = ++traceDetailRequest;
+    const skywalking = _traceSource === 'skywalking';
     const detailUrl = _traceSource === 'skywalking'
         ? `/api/skywalking/trace/${encodeURIComponent(traceId)}?cluster_id=${encodeURIComponent(clusterId)}`
         : `/api/jaeger/trace/${encodeURIComponent(traceId)}?cluster_id=${encodeURIComponent(clusterId)}`;
     const data = await api(detailUrl);
-    if (!data || data.error) { content.innerHTML = `<p class="text-danger">加载失败: ${data?.error || '未知错误'}</p>`; return; }
-    const spans = data.spans || [];
-    if (!spans.length) { content.innerHTML = '<p class="text-muted">无 Span 数据</p>'; return; }
-    const minStart = Math.min(...spans.map(s => s.startTime || Infinity));
-    const maxEnd = Math.max(...spans.map(s => (s.startTime || 0) + (s.duration_us || 0)));
-    const totalRange = maxEnd - minStart || 1;
-    content.innerHTML = `
-        <div style="margin-bottom:12px"><strong>Trace ID:</strong> <code>${escapeHtml(traceId)}</code> &nbsp; <strong>Span数:</strong> ${spans.length} &nbsp; <strong>总耗时:</strong> ${((maxEnd - minStart) / 1000).toFixed(1)} ms</div>
-        <div class="trace-timeline">
-            ${spans.map(s => {
-                const left = ((s.startTime - minStart) / totalRange * 100).toFixed(2);
-                const width = Math.max((s.duration_us / totalRange * 100), 0.5).toFixed(2);
-                const dMs = (s.duration_us / 1000).toFixed(1);
-                const hasError = s.tags?.['error'] === true || s.tags?.['otel.status_code'] === 'ERROR';
-                const barColor = hasError ? 'var(--danger)' : 'var(--accent)';
-                return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;font-size:11px">
-                    <span style="min-width:120px;text-align:right;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(s.serviceName)}">${escapeHtml(s.serviceName)}</span>
-                    <span style="min-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(s.operationName)}">${escapeHtml(s.operationName)}</span>
-                    <div style="flex:1;position:relative;height:14px;background:var(--bg-primary);border-radius:3px">
-                        <div style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${barColor};border-radius:3px;min-width:2px" title="${dMs} ms"></div>
-                    </div>
-                    <span style="min-width:60px;text-align:right">${dMs} ms</span>
-                </div>`;
-            }).join('')}
-        </div>
-    `;
+    if (request !== traceDetailRequest || clusterId !== (document.getElementById('trace-cluster')?.value || '') ||
+        skywalking !== (_traceSource === 'skywalking')) return;
+    if (!data || data.error) {
+        content.textContent = '加载失败：' + (data?.error || '未知错误');
+        return;
+    }
+    const spans = [...(data.spans || [])].sort((a, b) => a.startTime - b.startTime);
+    if (!spans.length) { content.textContent = '无 Span 数据'; return; }
+    const start = spans[0].startTime;
+    const end = spans.reduce((latest, span) => Math.max(latest, span.startTime + span.duration_us), start);
+    const range = Math.max(1, end - start);
+    const ms = us => (us / 1000).toLocaleString('zh-CN', {maximumFractionDigits: 3}) + ' ms';
+    // SkyWalking numbers spans within each segment. Jaeger IDs are trace-wide.
+    const key = (segment, id) => JSON.stringify([segment || '', String(id)]);
+    const indices = new Map(spans.map((s, i) => [key(s.segmentID, s.spanID), i]));
+    function parents(span) {
+        const refs = skywalking
+            ? (span.parentSpanID && span.parentSpanID !== '-1' ? [{spanID: span.parentSpanID}] : [])
+            : (span.references || []).filter(ref => ref.refType === 'CHILD_OF');
+        if (!refs.length) return skywalking ? '无段内父调用记录' : '无父调用记录';
+        return refs.map(ref => {
+            const i = (!ref.traceID || ref.traceID === traceId) && (!skywalking || span.segmentID)
+                ? indices.get(key(span.segmentID, ref.spanID)) : undefined;
+            if (i === undefined) return `<code>${escapeHtml(ref.spanID)}</code>（本次结果未包含）`;
+            const parent = spans[i];
+            return `<button type="button" class="span-parent" data-span-index="${i}">${escapeHtml(parent.serviceName)} · ${escapeHtml(parent.operationName)}</button>`;
+        }).join('、');
+    }
+    content.innerHTML = `<div class="trace-readout"><code>${escapeHtml(traceId)}</code>
+        <span>${spans.length} 个 Span</span><span>${ms(end - start)}</span></div>
+        <div class="trace-timeline">${spans.map(s => {
+            const left = 100 * (s.startTime - start) / range;
+            const width = 100 * s.duration_us / range;
+            const error = s.tags?.error === true || s.tags?.error === 'true' || s.tags?.['otel.status_code'] === 'ERROR';
+            return `<details class="span-inspector"><summary>
+                <span class="span-name"><strong>${escapeHtml(s.serviceName || '未知服务')}</strong><small>${escapeHtml(s.operationName || '未知操作')}</small></span>
+                <span class="span-track" aria-hidden="true"><i class="${error ? 'has-error' : ''}" style="left:${left}%;width:${width}%"></i></span>
+                <span class="span-duration">${error ? '错误 · ' : ''}${ms(s.duration_us)}</span></summary>
+                <dl><dt>Span ID</dt><dd><code>${escapeHtml(s.spanID || '未记录')}</code></dd>
+                <dt>相对起点</dt><dd>+${ms(s.startTime - start)}</dd>
+                <dt>父调用</dt><dd>${parents(s)}</dd></dl></details>`;
+        }).join('')}</div>`;
+    content.onclick = event => {
+        const button = event.target.closest('button[data-span-index]');
+        if (!button) return;
+        const parent = content.querySelector('.trace-timeline').children[Number(button.dataset.spanIndex)];
+        parent.open = true;
+        parent.querySelector('summary').focus();
+    };
 }
 
 // ─────────────────────────────────────────
@@ -8352,6 +8405,7 @@ let _loadgenMode = 'general';
 let _generalLoadgenBenchmarks = [];
 let _traceSources = { jaeger: null, skywalking: null };
 let _traceSource = '';
+let traceDetailRequest = 0;
 let _aiLoadgenTargets = [];
 let _faultLabTab = 'single';
 let _faultModeVersionState = null;

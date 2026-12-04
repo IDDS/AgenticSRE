@@ -10705,7 +10705,8 @@ async def skywalking_trace_detail(trace_id: str, cluster_id: str = ""):
         start_ms = _to_int(item.get("startTime"), 0)
         end_ms = _to_int(item.get("endTime"), start_ms)
         spans.append({
-            "spanID": str(item.get("spanId") or ""),
+            "segmentID": item.get("segmentId") or "",
+            "spanID": str(item["spanId"]) if item.get("spanId") is not None else "",
             "operationName": item.get("endpointName") or "",
             "serviceName": item.get("serviceCode") or "",
             "duration_us": max(0, end_ms - start_ms) * 1000,
@@ -10713,7 +10714,7 @@ async def skywalking_trace_detail(trace_id: str, cluster_id: str = ""):
             "tags": {"error": bool(item.get("isError"))},
             "logs": [],
             "references": [],
-            "parentSpanID": str(item.get("parentSpanId") or ""),
+            "parentSpanID": str(item["parentSpanId"]) if item.get("parentSpanId") is not None else "",
         })
     return {"traceID": trace_id, "spans": spans, "span_count": len(spans), "source": "skywalking"}
 

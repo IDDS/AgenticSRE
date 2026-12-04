@@ -10,7 +10,7 @@
     <script defer src="/static/vendor/chartjs-adapter-date-fns.bundle.min.js"></script>
     <script defer src="/static/vendor/chartjs-plugin-annotation.min.js"></script>
     <link rel="stylesheet" href="/static/css/workswarm.css?v=4">
-    <link rel="stylesheet" href="/static/css/console.css?v=3">
+    <link rel="stylesheet" href="/static/css/console.css?v=4">
 </head>
 <body class="hold-transition layout-fixed sidebar-mini">
     <!-- Sidebar -->
@@ -575,9 +575,12 @@
             <div class="card">
                 <h3>启动根因分析</h3>
                 <div class="rca-form">
-                    <textarea id="rca-query" class="textarea" rows="3" placeholder="描述故障现象，例如：Pod频繁重启，服务延迟增高..."></textarea>
-                    <div class="filter-row">
-                        <input id="rca-ns" class="input-sm" placeholder="命名空间 (可选)">
+                    <div class="rca-brief">
+                        <label for="rca-query">故障现象</label>
+                        <textarea id="rca-query" class="textarea" rows="5" placeholder="描述故障现象，例如：Pod频繁重启，服务延迟增高..."></textarea>
+                    </div>
+                    <div class="rca-settings">
+                        <label>命名空间<input id="rca-ns" class="input-sm" placeholder="可选"></label>
                         <label>诊断方式
                             <select id="rca-runtime" class="select-sm" onchange="updateRCARuntime()">
                                 <option value="multi_agent">多智能体 RCA</option>
@@ -599,9 +602,11 @@
                             <small role="status" id="rca-ws-clusters-status"></small>
                             <small role="status" id="rca-ws-services-status"></small>
                         </span>
-                        <button class="btn btn-primary" onclick="startRCA()">开始分析</button>
                     </div>
-                    <p id="rca-runtime-scope" role="status">使用部署默认引擎。</p>
+                    <div class="rca-submit-row">
+                        <button class="btn btn-primary" onclick="startRCA()">开始分析</button>
+                        <p id="rca-runtime-scope" role="status">使用部署默认引擎。</p>
+                    </div>
                     <div id="rca-codex-status" hidden>
                         <div class="filter-row">
                         <span role="status" aria-live="polite" id="rca-codex-status-text"></span>
@@ -620,8 +625,12 @@
                     <div id="rca-hyp-list"></div>
                 </div>
                 <div class="rca-evidence" id="rca-evidence" style="display:none;">
-                    <h4>证据收集</h4>
-                    <div class="evidence-grid" id="rca-evidence-grid"></div>
+                    <div class="rca-evidence-head">
+                        <h4>Agent 取证记录</h4>
+                        <label>取证角色 <select class="select-sm" id="rca-agent-filter" onchange="filterRCAEvidence()"><option value="">全部角色</option></select></label>
+                        <output id="rca-evidence-count" aria-live="off"></output>
+                    </div>
+                    <ol id="rca-evidence-grid" aria-label="按收到顺序排列的证据"></ol>
                 </div>
                 <div class="rca-evidence" id="rca-skill-runtime" style="display:none;">
                     <h4>Skill 工具调用</h4>
@@ -2299,6 +2308,6 @@
     <script src="/static/js/ontology-network.js?v=1"></script>
     <script src="/static/js/ontology.js?v=7"></script>
     <script src="/static/js/workswarm.js?v=8"></script>
-    <script src="/static/js/app.js?v=167"></script>
+    <script src="/static/js/app.js?v=168"></script>
 </body>
 </html>
