@@ -229,8 +229,35 @@ def review_page(result, offset, limit):
     pairs = result.get('candidate_pairs', [])
     states = result.get('semantic', {}).get('batches', [])
     selected = [dict(p, review_status='unreviewed') for p in pairs[offset:offset+limit]]
+    by_pair = {(p['left'], p['right']): p for p in selected}
+    for relation in result.get('relations', []):
+        pair = by_pair.get((relation['left'], relation['right']))
+        if pair is not None:
+            pair['relation'] = {key: relation[key] for key in ('type', 'status', 'reason') if key in relation}
     for batch in states:
         lo, hi = max(offset, batch['offset']), min(offset+len(selected), batch['offset']+batch['pairs'])
         for index in range(lo, hi):
             selected[index-offset].update(review_status=batch['status'], review_reason=batch.get('reason'))
     return selected
+
+
+def group_review_leads(result, group_id):
+    """Carry bounded, evidence-linked hypotheses into RCA in retrieval rank order."""
+    if result.get('semantic', {}).get('status') == 'invalidated_by_edit':
+        return []
+    relations = {(r['left'], r['right']): r for r in result.get('relations', [])
+                 if group_id in (r['left'], r['right'])}
+    if not relations:
+        return []
+    leads = []
+    for pair in result.get('candidate_pairs', []):
+        key = (pair['left'], pair['right'])
+        relation = relations.get(key)
+        if relation is None:
+            continue
+        leads.append(dict(peer_group_id=key[1] if key[0] == group_id else key[0],
+                          left=key[0], right=key[1], type=relation['type'], status=relation['status'],
+                          retrieval=pair.get('retrieval', {}), evidence_alert_ids=relation.get('evidence_alert_ids', [])[:4]))
+        if len(leads) == 3:
+            break
+    return leads

@@ -562,6 +562,10 @@ class CompressionStore:
         dossier['semantic_review'] = {k: data.get('semantic', {}).get(k) for k in
             ('status', 'candidate_pairs', 'completed_pairs', 'failed_pairs', 'deferred_pairs', 'coverage_complete')}
         dossier['semantic_review']['review_pairs_url'] = f'/api/alerts/compression/{scan_id}/page?section=review_pairs'
+        from agents.alert_review import group_review_leads
+        leads = group_review_leads(data, group_id)
+        if leads:
+            dossier['semantic_review']['group_leads'] = leads
         root_report = data.get('root_candidates', {})
         dossier['root_candidates'] = {k: root_report[k] for k in
             ('status','reason','valid_until','confidence_basis','causal_confirmed','interpretation') if k in root_report}

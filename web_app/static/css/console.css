@@ -129,10 +129,10 @@ body.layout-fixed { font-family: Inter, -apple-system, BlinkMacSystemFont, "Sego
     border-radius: 0; box-shadow: none; background: transparent;
 }
 .stat-grid-compact .status-metric + .status-metric { border-inline-start: 1px solid #507080; }
-.stat-grid-compact .status-metric .stat-label { display: flex; align-items: center; gap: 8px; color: #d9e8ee; font-weight: 500; font-size: 13px; }
-.stat-grid-compact .stat-label .console-icon { color: #a7d9d8; font-size: 15px; }
-.stat-grid-compact .status-metric .stat-value { color: white !important; font: 650 clamp(28px,2.6vw,39px)/1.05 var(--font-sans); font-variant-numeric: tabular-nums; }
-.stat-grid-compact .status-metric.danger .stat-value, .stat-grid-compact .danger .console-icon { color: #ffd19a !important; }
+.stat-grid-compact .status-metric .stat-label { display: flex; align-items: center; gap: 8px; color: var(--ws-muted); font-weight: 500; font-size: 13px; }
+.stat-grid-compact .stat-label .console-icon { color: var(--ws-highlight); font-size: 15px; }
+.stat-grid-compact .status-metric .stat-value { color: var(--ws-ink) !important; font: 650 clamp(28px,2.6vw,39px)/1.05 var(--font-sans); font-variant-numeric: tabular-nums; }
+.stat-grid-compact .status-metric.danger .stat-value, .stat-grid-compact .danger .console-icon { color: var(--warning) !important; }
 .ops-quickbar { border: 0; background: transparent; padding: 0; min-height: 36px; }
 .ops-quickbar-label { color: var(--console-muted); }
 .ops-quick-action, .ops-quick-action.primary { background: var(--console-paper); color: #24475f; border-color: var(--console-line); border-radius: 6px; }

@@ -63,6 +63,29 @@ def test_budget_exhaustion_publishes_all_facts_and_paged_pending_pairs(tmp_path)
         AlertJobs(tmp_path/'jobs').control(key, 'resume')
 
 
+def test_semantic_leads_follow_reviewed_pairs_and_group_scope(tmp_path):
+    result = fixture(5)
+    pairs = result['candidate_pairs']
+    for i, p in enumerate(pairs[:4]):
+        p['retrieval'] = dict(keyword=0.0, cosine=.91)
+        result['relations'].append(dict(left=p['left'], right=p['right'], type='equivalent',
+            status='unverified', reason='similar messages',
+            evidence_alert_ids=[result['groups'][j]['alert_ids'][0] for j in (0, i+1)]))
+    store = CompressionStore(tmp_path)
+    saved = store.create(result)
+    page = scan_page(saved, 'review_pairs', 3, 2)['items']
+    assert page[0]['relation']['type'] == 'equivalent' and 'relation' not in page[1]
+    def dossier(group_id):
+        return store.dossier(saved['scan_id'], group_id, 1, for_diagnosis=True)['semantic_review']
+    leads = dossier(pairs[0]['left'])['group_leads']
+    assert [p['peer_group_id'] for p in leads] == [p['right'] for p in pairs[:3]]
+    peer, = dossier(pairs[2]['right'])['group_leads']
+    assert peer['retrieval']['keyword'] == 0 and peer['retrieval']['cosine'] == .91
+    assert peer['peer_group_id'] == pairs[2]['left'] and peer['status'] == 'unverified'
+    assert peer['evidence_alert_ids'] == result['relations'][2]['evidence_alert_ids']
+    assert 'group_leads' not in dossier(pairs[-1]['right'])
+
+
 def test_failed_batch_keeps_readable_partial_then_resume_increments_revision(tmp_path):
     store, output, key, model, original = run_job(tmp_path, model=Model(fail=2))
     before = store.get(key)

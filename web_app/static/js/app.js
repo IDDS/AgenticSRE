@@ -3759,6 +3759,20 @@ function renderGroupMetricEvidence(data, group) {
     </details>`;
 }
 
+function alertPairEvidence(pair) {
+    const evidence = pair.retrieval || {};
+    const values = [];
+    if (Number.isFinite(evidence.cosine)) values.push('向量余弦 ' + evidence.cosine.toFixed(3));
+    if (Number.isFinite(evidence.keyword)) values.push('关键词重合度 ' + evidence.keyword.toFixed(3));
+    if (evidence.ontology?.length) values.push('共同概念 ' + evidence.ontology.join('、'));
+    if (evidence.same_entity) values.push('同一对象');
+    const types = {equivalent:'语义等价', shared_root:'可能同源', propagates_to:'可能传播', shared_dependency:'共享依赖',
+        change_trigger:'变更触发', conflicts:'相互冲突', related:'可能相关'};
+    const proposal = pair.relation;
+    return (values.length ? `<small>${escapeHtml(values.join(' · '))}</small>` : '') +
+        (proposal ? `<p>模型建议 · ${escapeHtml(types[proposal.type] || '可能相关')}（待验证）</p>` : '');
+}
+
 async function loadAlertReviewPairs(offset = 0) {
     const scan = _alertCompressionScan;
     if (!scan) return;
@@ -3778,7 +3792,7 @@ async function loadAlertReviewPairs(offset = 0) {
         provider_payment_required:'模型服务返回 402，等待服务修复',provider_permission_denied:'模型访问被拒绝，等待服务修复',
         provider_endpoint_unavailable:'模型入口不可用，等待服务修复'});
     target.innerHTML = `<p>第 ${offset + 1}–${offset + page.items.length} 对，共 ${page.total} 对。已审核不表示已确认共同根因。</p>` +
-        page.items.map(p => `<p>${escapeHtml(names.get(p.left) || p.left)} ↔ ${escapeHtml(names.get(p.right) || p.right)}：${escapeHtml(labels[p.review_status] || '未审核')}${reasons[p.review_reason] ? `（${escapeHtml(reasons[p.review_reason])}）` : ''}</p>`).join('') +
+        page.items.map(p => `<p>${escapeHtml(names.get(p.left) || p.left)} ↔ ${escapeHtml(names.get(p.right) || p.right)}：${escapeHtml(labels[p.review_status] || '未审核')}${reasons[p.review_reason] ? `（${escapeHtml(reasons[p.review_reason])}）` : ''}</p>${alertPairEvidence(p)}`).join('') +
         (offset > 0 ? `<button class="btn btn-sm" onclick="loadAlertReviewPairs(${Math.max(0,offset-50)})">上一页</button>` : '') +
         (page.next_offset !== null ? `<button class="btn btn-sm" onclick="loadAlertReviewPairs(${page.next_offset})">下一页</button>` : '');
 }
@@ -3797,11 +3811,15 @@ function renderAlertCompression(data) {
         ${data.warning ? `<p class="text-danger">${escapeHtml(data.warning)}</p>` : ''}
         ${['failed','partial','unavailable'].includes(data.semantic?.status) ? `<p class="text-warning">关系审核尚未全部完成，事实证据仍可查看和诊断。已审核 ${Number(data.semantic.completed_pairs || 0)}，失败 ${Number(data.semantic.failed_pairs || 0)}，待审 ${Number(data.semantic.deferred_pairs || 0)} 对；待审不表示无关。</p>` : ''}
         ${data.semantic?.status !== 'invalidated_by_edit' && _alertScanJob?.scan_id === data.scan_id && _alertScanJob.status === 'partial' ? (_alertScanJob.can_resume !== false ? '<button class="btn btn-sm" onclick="controlAlertScan(\'resume\')">重试未完成审核</button>' : `<p class="text-muted">${escapeHtml(alertReviewBlockedText(_alertScanJob))}</p>`) : ''}
-        ${data.semantic?.candidate_pairs ? '<details><summary>关系审核清单</summary><button class="btn btn-sm" onclick="loadAlertReviewPairs(0)">加载审核状态</button><div id="alert-review-pairs"></div></details>' : ''}
+        ${(data.candidate_pairs?.length || data.retrieval?.candidate_pairs_returned || data.semantic?.candidate_pairs) ? '<details><summary>关系审核清单</summary><button class="btn btn-sm" onclick="loadAlertReviewPairs(0)">加载审核状态</button><div id="alert-review-pairs"></div></details>' : ''}
         <input id="compression-edit-reason" placeholder="拆分 / 合并原因（必填）" aria-label="拆分或合并原因">
         <button class="btn btn-sm" onclick="editAlertGroups('merge')">合并选中事件组</button>
     </div>`;
-    if (data.retrieval) html += `<p>关联召回：${escapeHtml(data.retrieval.status === 'ok' ? '语义向量 + 关键词' : '关键词降级 / 等待重新扫描')}，覆盖 ${data.retrieval.indexed_groups || 0} / ${data.retrieval.total_groups || 0} 组。</p>`;
+    if (data.retrieval) {
+        const r = data.retrieval;
+        const mode = {ok:'语义向量与关键词', lexical_fallback:'关键词降级', invalidated_by_edit:'分组已编辑，请重新扫描'};
+        html += `<p>关联召回 · ${escapeHtml(mode[r.status] || '状态未知')}${r.status === 'ok' && r.encoder ? ' · ' + escapeHtml(r.encoder) : ''}${Number.isFinite(r.embedded_groups) ? ' · 已编码 ' + r.embedded_groups + ' / ' + Number(r.total_groups) + ' 组' : ''}</p>`;
+    }
     const evidenceStatus = s => ({ready:'已就绪', warming_up:'历史样本不足', ineligible:'本次采集不满足条件', unavailable:'采集不可用', mapped:'已映射', no_mapped_calls:'缺少可映射调用', no_target_services:'未找到告警对应服务', observed:'已取得版本变化', no_comparable_revisions:'缺少可比较版本', inventory_unavailable:'资源清单不可用', invalidated_by_edit:'编辑后待重新扫描'}[s] || s || '未知');
     if (data.automatic_baseline) html += `<p>自动历史基线：${escapeHtml(evidenceStatus(data.automatic_baseline.status))}，${data.automatic_baseline.snapshots || 0} 个独立时间桶；统计完整扫描中的告警数量。</p>`;
     if (data.lifecycle) {
