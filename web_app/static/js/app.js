@@ -4920,7 +4920,7 @@ function renderStrategyAudit(data) {
     const conflictRefs=h=>h.conflicting_test_evidence?.true && h.conflicting_test_evidence?.false
         ? `<p>检查结果为真：${refs([h.conflicting_test_evidence.true])}<br>检查结果为假：${refs([h.conflicting_test_evidence.false])}</p>` : '';
     const sourceStates={untried:'尚未尝试',failed:'采集失败或结果未知',observed:'已取得可引用观测',no_citable_observations:'采集完成，当前范围内无可引用观测'};
-    const sourceReasons={hypothesis_requested_failed_source_retry:'候选仍需该来源补证，安排有限重试',hypothesis_requested_untried_source:'候选建议检查尚未尝试的来源',bounded_failed_source_retry:'此前采集失败，重试次数尚未用完',untried_source:'检查尚未尝试的信息来源'};
+    const sourceReasons={check_service_impact_after_endpoint_read:'候选引用了无就绪端点的复核结果，下一轮用指标核对业务影响',hypothesis_requested_failed_source_retry:'候选仍需该来源补证，安排有限重试',hypothesis_requested_untried_source:'候选建议检查尚未尝试的来源',bounded_failed_source_retry:'此前采集失败，重试次数尚未用完',untried_source:'检查尚未尝试的信息来源'};
     const readinessReasons={no_active_hypothesis:'当前没有未排除候选',leading_hypothesis_not_grounded:'主候选缺少有效且无冲突的当前引用',leading_hypothesis_not_confirmed_above_threshold:'主候选尚未达到转审状态与评分条件',leading_hypothesis_open_questions:'主候选仍有待回答的问题',close_supported_alternatives:'评分接近的其他候选也有当前引用，仍需区分',unverified_candidate_rejections:'候选的排除结论缺少直接反证',requested_source_retry_pending:'主候选请求的失败来源尚未补齐，重试仍受来源额度限制'};
     const followupReasons={no_unverified_rejection:'没有符合条件的待补证候选',target_identity_or_scope_unresolved:'目标身份或范围尚未确定，未执行补证',invalid_target_identity:'目标身份无效，未执行补证',followup_budget_exhausted:'补证时间预算已用尽',followup_read_timeout:'只读查询超时，结果未知',followup_read_failed:'只读查询失败或结果未知',target_changed_or_unverifiable:'目标身份或资源版本变化，需重新诊断',followup_collected_review_required:'只读补证已采集，仍需依据独立复核与最终门禁判断'};
     const terminationTimes={before_or_at_collection:'报告结束时间不晚于采集时间',after_collection:'报告结束时间晚于采集时间，需核对时钟',unavailable_or_invalid:'报告结束时间不可用或格式无效'};
@@ -4968,6 +4968,7 @@ function renderStrategyAudit(data) {
             <details><summary>本轮验证计划</summary><pre>${escapeHtml(JSON.stringify(r.plan||{},null,2))}</pre></details>
             ${(r.branch_proposals||[]).length?`<details><summary>新分支的接受与拒绝</summary><pre>${escapeHtml(JSON.stringify(r.branch_proposals,null,2))}</pre></details>`:''}
             <p>下一步信息源：${(r.decision?.next_agents||[]).map(a=>escapeHtml(rcaAgentLabel(a))).join('、')||'本轮已停止，按最终审核状态继续处理'}。</p>
+            ${r.decision?.endpoint_observation_ids?.length ? `<p>触发指标核验的端点观测：${refs(r.decision.endpoint_observation_ids)}</p>` : ''}
             ${(r.decision?.next_agents||[]).map(a=>`<p>${escapeHtml(rcaAgentLabel(a))}：${escapeHtml(sourceReasons[r.decision?.next_agent_reasons?.[a]]||'此轮未保存来源选择理由')}。</p>`).join('')}</details>`).join('')}
         <strong>竞争假设的独立角色复核</strong><p>此复核使用现有 Judge 调用，可与生成角色使用同一模型；不是人工审核，也不保证判断必然正确。</p>
         ${(data.independent_reviews||[]).length?(data.independent_reviews||[]).map((review,index)=>`<details class="skill-raw-fold"><summary>复核 ${index+1} · ${review.stage==='closure_quality_review'||(review.stage==='agent_skill_final_review'&&data.followup?.attempted)?'补证后复核':review.stage==='agent_skill_final_review'?'最终质量复核':'初次质量复核'} · ${review.blockers?.length?'仍有确认/排除判断未通过':'按最终诊断门禁判断'}</summary>
@@ -15776,32 +15777,72 @@ async function deleteFault(faultId) {
     loadKnowledge();
 }
 
-async function searchKnowledge() {
+let knowledgeSearchVersion = 0;
+function invalidateKnowledgeSearch() {
+    ++knowledgeSearchVersion;
+    document.getElementById('kb-search-results').replaceChildren();
+}
+
+function openKnowledgeGuide(title, origin) {
+    if (!document.getElementById('view-knowledge').classList.contains('active')) switchView('knowledge');
+    const field = document.getElementById('kb-search-input');
+    field.value = title;
+    field.focus();
+    return searchKnowledge(true, origin);
+}
+
+async function searchKnowledge(guidesOnly = false, origin = null) {
+    const version = ++knowledgeSearchVersion;
     const q = document.getElementById('kb-search-input')?.value?.trim();
     const container = document.getElementById('kb-search-results');
     if (!q) { container.innerHTML = ''; return; }
 
     container.innerHTML = '<div class="loading">搜索中</div>';
-    const data = await api(`/api/knowledge/search?q=${encodeURIComponent(q)}`);
+    const data = await api(`/api/knowledge/search?q=${encodeURIComponent(q)}${guidesOnly ? '&guides_only=true' : ''}`);
+    if (version !== knowledgeSearchVersion) return;
     if (!data) { container.innerHTML = '<p class="text-danger">搜索失败</p>'; return; }
 
     let html = '';
+    if (data.guides?.length) {
+        html += '<h3>排查指南</h3>' + data.guides.map(g => `<article class="card">
+            <h4>${escapeHtml(g.title)}</h4><p>${escapeHtml(g.applies)}</p>
+            <ol>${g.steps.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol>
+            <small>需核对的证据 · ${escapeHtml(g.evidence)}</small></article>`).join('');
+    }
+    if (data.unavailable?.length) {
+        const labels = {rules:'诊断规则', faults:'故障记录'};
+        html += `<p role="status">${data.unavailable.map(k => labels[k]).filter(Boolean).join('、')}暂时无法检索，可重新搜索。</p>`;
+    }
+    const sourceButton = record => record.source_incident_id
+        ? ` <button type="button" class="btn btn-sm" data-source-run="${escapeHtmlAttr(record.source_incident_id)}">查看来源调查</button>`
+        : '';
     if (data.rules?.length) {
         html += '<h3 style="margin:12px 0 8px">匹配的诊断规则</h3>';
         data.rules.forEach(r => {
-            html += `<div class="signal-item"><span><span class="badge badge-info">规则</span> <strong>${escapeZh(r.condition_zh || r.condition || r.text_zh || r.text || '')}</strong> → ${escapeZh(r.conclusion_zh || r.conclusion || '')}</span></div>`;
+            html += `<div class="signal-item"><span><span class="badge badge-info">规则</span> <strong>${escapeZh(r.condition_zh || r.condition || r.text_zh || r.text || '')}</strong> → ${escapeZh(r.conclusion_zh || r.conclusion || '')}</span>${sourceButton(r)}</div>`;
         });
     }
     if (data.faults?.length) {
         html += '<h3 style="margin:12px 0 8px">匹配的故障记录</h3>';
         data.faults.forEach(f => {
-            html += `<div class="signal-item"><span><span class="badge badge-warning">故障</span> ${escapeZh(f.description_zh || f.description || f.text_zh || f.text || '')} — <strong>${escapeZh(f.root_cause_zh || f.root_cause || '')}</strong></span></div>`;
+            html += `<div class="signal-item"><span><span class="badge badge-warning">故障</span> ${escapeZh(f.description_zh || f.description || f.text_zh || f.text || '')} — <strong>${escapeZh(f.root_cause_zh || f.root_cause || '')}</strong>${f.resolution_zh || f.resolution ? ' · 处置记录：' + escapeZh(f.resolution_zh || f.resolution) : ''}${f.memory_status === 'candidate' ? ' · 候选事例' : ''}</span>${sourceButton(f)}</div>`;
         });
     }
-    if (!data.rules?.length && !data.faults?.length) {
+    if (!data.guides?.length && !data.rules?.length && !data.faults?.length && !data.unavailable?.length) {
         html = '<p class="text-muted" style="padding:12px">未找到匹配结果</p>';
     }
     container.innerHTML = html;
+    for (const button of container.querySelectorAll('[data-source-run]')) {
+        button.onclick = () => openRCAHistoryRun(button.dataset.sourceRun);
+    }
+    if (origin) {
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.className = 'btn btn-sm';
+        back.textContent = '返回本次调查图谱';
+        back.onclick = () => ontologyExplorer.fromRun(origin.run, origin.focus, origin.revision);
+        container.append(back);
+    }
 }
 
 async function loadFeedbackIncidents() {

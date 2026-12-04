@@ -132,7 +132,7 @@ const ontologyExplorer = (() => {
                 inspectRelation(edge, description) {
                     const metadata = edge.metadata || {};
                     inspectAssertions('关系依据', description, metadata.assertions?.length
-                        ? metadata.assertions : [{attributes: {}, evidence_ids: metadata.evidence_ids || []}], '记录的条件组合');
+                        ? metadata.assertions : [{attributes: {}, evidence_ids: metadata.evidence_ids || []}], '记录的条件组合', edge.type);
                 }
             }, focusHeading);
         } catch (err) {
@@ -253,6 +253,8 @@ const ontologyExplorer = (() => {
             eventResourceVersion: o.event_resource_version, referencedResourceVersion: o.referenced_resource_version,
             labels: meta.labels, ownerReferences: meta.ownerReferences, selector: spec.selector,
             templateLabels: spec.template?.metadata?.labels, nodeName: spec.nodeName || raw.node_name,
+            endpointStatus: raw.endpoint_status, readyEndpoints: raw.ready_endpoints, sliceVersions: raw.slice_versions,
+            relatedWorkload: raw.related_workload, triggerSignal: raw.trigger_signal,
             replicas: spec.replicas, nodeSelector: spec.nodeSelector, serviceType: spec.type,
             podDeclarationChecks: raw.spec_checks?.schema === 'pod-spec-checks/v1' ? {
                 zero_cpu_memory_requests: raw.spec_checks.checks?.zero_cpu_memory_requests,
@@ -299,7 +301,7 @@ const ontologyExplorer = (() => {
         inspectAssertions('关系依据', a.kind + '/' + a.name + ' → ' + relationLabel(edge.type) +
             ' → ' + b.kind + '/' + b.name,
             edge.assertions?.length ? edge.assertions : [{attributes: {}, evidence_ids: edge.evidence_ids}],
-            '记录的条件组合');
+            '记录的条件组合', edge.type);
     }
     async function readCitation(host, id, current) {
         host.textContent = '正在读取来源记录…';
@@ -318,7 +320,7 @@ const ontologyExplorer = (() => {
             if (current()) errorView(host, err, () => readCitation(host, id, current));
         }
     }
-    function inspectAssertions(heading, description, assertions, choiceLabel) {
+    function inspectAssertions(heading, description, assertions, choiceLabel, relationType) {
         const version = graphVersion, host = byId('evidence');
         ++evidenceVersion;
         const title = el('h4', heading);
@@ -338,6 +340,15 @@ const ontologyExplorer = (() => {
             sources.replaceChildren();
             body.replaceChildren();
             const attr = assertion.attributes;
+            if (['matches_workload_template', 'has_endpoint_slice', 'endpoint_targets_pod', 'selects_pod'].includes(relationType)) {
+                const guide = relationType === 'selects_pod' ? 'Service 选择器与后端 Pod' : 'Service 无就绪端点';
+                fields.append(button('知识库 · ' + guide, () => openKnowledgeGuide(guide, {run, focus, revision})));
+            }
+            for (const receipt of attr.endpoint_followups || []) {
+                const trigger = receipt.trigger === 'deployment_scaled_to_zero' ? '期望副本为零' : '没有就绪副本';
+                fields.append(el('p', '事件智能体因 Deployment ' + trigger + '，沿选择器关系复核了 Service。就绪端点数：' + receipt.ready_endpoints),
+                    button('查看本次端点取证', () => show(receipt.observation_id)));
+            }
             if (attr.selector) {
                 fields.append(el('p', '匹配的选择器 · ' + Object.entries(attr.selector).map(([k, v]) => k + '=' + v).join('，')));
             }

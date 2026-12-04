@@ -791,11 +791,16 @@
             <!-- 搜索 -->
             <div class="card">
                 <div class="card-header"><h3>知识库搜索</h3></div>
-                <div class="filter-row">
-                    <input type="text" id="kb-search-input" class="input-sm" style="flex:1" placeholder="输入关键词搜索规则和故障记录...">
-                    <button class="btn btn-sm btn-primary" onclick="searchKnowledge()">搜索</button>
+                <form class="filter-row" onsubmit="event.preventDefault(); searchKnowledge()">
+                    <input type="search" id="kb-search-input" class="input-sm" style="flex:1;min-width:0" aria-label="搜索知识库" placeholder="搜索排查指南、规则和故障记录" oninput="invalidateKnowledgeSearch()">
+                    <button class="btn btn-sm btn-primary" type="submit">搜索</button>
+                </form>
+                <div class="filter-row" aria-label="常用排查指南">
+                    <button class="btn btn-sm" onclick="openKnowledgeGuide('Service 无就绪端点')">Service 无就绪端点</button>
+                    <button class="btn btn-sm" onclick="openKnowledgeGuide('Service 选择器与后端 Pod')">选择器与 Pod</button>
+                    <button class="btn btn-sm" onclick="openKnowledgeGuide('同名资源重建后的证据核验')">同名资源重建</button>
                 </div>
-                <div id="kb-search-results"></div>
+                <div id="kb-search-results" aria-live="polite"></div>
             </div>
 
             <!-- 诊断规则 -->
@@ -2320,8 +2325,8 @@
     </div>
 
     <script src="/static/js/ontology-network.js?v=2"></script>
-    <script src="/static/js/ontology.js?v=7"></script>
+    <script src="/static/js/ontology.js?v=8"></script>
     <script src="/static/js/workswarm.js?v=8"></script>
-    <script src="/static/js/app.js?v=173"></script>
+    <script src="/static/js/app.js?v=174"></script>
 </body>
 </html>

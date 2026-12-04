@@ -1,6 +1,7 @@
-"""Bounded endpoint follow-up for structurally related zero-replica workloads."""
+"""Bounded endpoint follow-up for structurally related unavailable workloads."""
 from datetime import datetime, timezone
 
+from skill_runtime.service_topology import matches_selector
 from agents.evidence import make_evidence_item
 from agents.service_endpoint_detector import inspect_service_endpoints
 
@@ -33,7 +34,14 @@ def observe_related_service_endpoints(kubectl, namespace, state, deployments):
     workload = workloads[0]
     wmeta, wspec = workload.get('metadata') or {}, workload.get('spec') or {}
     if (workload.get('topology_fields_complete') is not True or wmeta.get('deletionTimestamp')
-            or not isinstance(wspec, dict) or type(wspec.get('replicas')) is not int or wspec['replicas'] != 0):
+            or not isinstance(wspec, dict) or type(wspec.get('replicas')) is not int):
+        return {'status': 'unknown', 'reason': 'workload_state_incomplete', 'evidence_items': []}
+    if wspec['replicas'] == 0:
+        trigger = 'deployment_scaled_to_zero'
+    elif (target.get('observed_unready') is True and wspec['replicas'] > 0
+          and wspec['replicas'] == target.get('desired_replicas') and target.get('ready_replicas') == 0):
+        trigger = 'deployment_not_ready'
+    else:
         return {'status': 'unknown', 'reason': 'workload_state_incomplete', 'evidence_items': []}
     template = wspec.get('template') or {}
     tmeta = template.get('metadata') if isinstance(template, dict) else None
@@ -51,7 +59,7 @@ def observe_related_service_endpoints(kubectl, namespace, state, deployments):
         selector = spec.get('selector')
         if not isinstance(selector, dict) or not selector or spec.get('type') == 'ExternalName':
             continue
-        if not all(isinstance(k, str) and isinstance(v, str) and labels.get(k) == v for k, v in selector.items()):
+        if not matches_selector(selector, labels):
             continue
         if (resource.get('topology_fields_complete') is not True or meta.get('deletionTimestamp')
                 or not all(isinstance(meta.get(k), str) and meta[k].strip() for k in ('name', 'uid', 'resourceVersion'))
@@ -81,7 +89,7 @@ def observe_related_service_endpoints(kubectl, namespace, state, deployments):
         stamp = datetime.now(timezone.utc).isoformat()
         raw = {'kind': 'Service', 'name': service['name'], 'namespace': namespace,
                'uid': service['uid'], 'resource_version': result['service_resource_version'],
-               'observed_at': stamp, 'endpoint_status': result['status'],
+               'observed_at': stamp, 'trigger_signal': trigger, 'endpoint_status': result['status'],
                'ready_endpoints': result['ready_endpoints'], 'slice_uids': result['slice_uids'],
                'slice_versions': result.get('slice_versions', []),
                'related_workload': {'kind': 'Deployment', 'name': target['name'], 'uid': target['uid'],

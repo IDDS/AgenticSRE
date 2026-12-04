@@ -102,6 +102,12 @@ def evidence_catalog(evidence, history, *, limit=24):
                 "observation":str(saved["observation"])[:1000],"excerpted":len(str(saved["observation"]))>1000,
                 "entity":observation_entity(saved),"source":saved.get("source"),
                 "semantic_fingerprint":semantic_fingerprint(saved)})
+            if (agent == 'event_agent' and saved.get('signal_type') == 'service_endpoint_slice_followup'
+                    and raw.get('trigger_signal') in ('deployment_not_ready', 'deployment_scaled_to_zero')
+                    and raw.get('endpoint_status') == 'unavailable' and raw.get('uid') and raw.get('resource_version')
+                    and raw.get('kind') == 'Service' and raw.get('association') == 'selector_matches_workload_template_not_ownership'
+                    and _dict(raw.get('related_workload')).get('uid')):
+                group[-1]['endpoint_impact_check'] = True
             projection=_dict(raw.get('spec_checks'))
             if (agent in ('event_agent','event_agent_closure') and saved.get('signal_type')=='pod_spec_checks'
                     and saved.get('source')=='kubectl get pods -o json'
@@ -478,10 +484,18 @@ class InvestigationController:
         untried=[a for a in self.agents if not self.attempts[a]]
         retry=[a for a in self.agents if self.source_states[a]['retry_eligible']]
         candidates=list(dict.fromkeys([a for a in hints if a in untried or a in retry]+untried+retry))
+        # A hypothesis citing this targeted read can request an independent
+        # impact measurement inside the existing iteration and source budgets.
+        impact_refs = [c['id'] for c in catalog if c.get('endpoint_impact_check') is True
+                       and c['id'] in support and c['id'] in novelty['novel_observation_ids']]
+        if impact_refs and 'metric_agent' in untried:
+            candidates = ['metric_agent', *(a for a in candidates if a != 'metric_agent')]
         next_agents=candidates[:2]
         next_reasons={a:('hypothesis_requested_failed_source_retry' if a in hints and a in retry
             else 'hypothesis_requested_untried_source' if a in hints
             else 'bounded_failed_source_retry' if a in retry else 'untried_source') for a in next_agents}
+        if impact_refs and 'metric_agent' in next_agents and 'metric_agent' in untried:
+            next_reasons['metric_agent'] = 'check_service_impact_after_endpoint_read'
         enough=readiness['ready_for_independent_review']
         if model_unavailable:
             action,reason="stop","model_service_unavailable"
@@ -508,6 +522,8 @@ class InvestigationController:
                 "citation_grounded":grounded,"independent_review_required":True,"execution_authorized":False},
             "semantics":{"citation_resolution_is_entailment":False,"failure_is_counterevidence":False,
                          "novelty_is_information_gain_bits":False,"cross_incident_policy_learned":False}}
+        if action == 'continue' and next_reasons.get('metric_agent') == 'check_service_impact_after_endpoint_read':
+            record['decision']['endpoint_observation_ids'] = impact_refs
         self.rounds.append(record)
         return copy.deepcopy(record)
 

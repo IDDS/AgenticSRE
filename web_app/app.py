@@ -14149,17 +14149,26 @@ async def knowledge_delete_fault(fault_id: str):
 
 
 @app.get("/api/knowledge/search")
-async def knowledge_search(q: str = ""):
+async def knowledge_search(q: str = "", guides_only: bool = False):
     """搜索知识库"""
-    if not q:
-        return {"rules": [], "faults": []}
-    store = _get_fault_store()
-    rules = store.query_similar_rules(q, n=10)
-    faults = store.query_similar_faults(q, n=10)
-    return {
-        "rules": [_knowledge_rule_view(r) for r in rules],
-        "faults": [_knowledge_fault_view(f) for f in faults],
-    }
+    from memory.diagnostic_guides import search_guides
+    q = q.strip()
+    result = {"guides": search_guides(q), "rules": [], "faults": [], "unavailable": []}
+    if not q or guides_only:
+        return result
+    try:
+        store = _get_fault_store()
+    except Exception:
+        result["unavailable"] = ["rules", "faults"]
+        return result
+    for key, search, view in (("rules", store.query_similar_rules, _knowledge_rule_view),
+                              ("faults", store.query_similar_faults, _knowledge_fault_view)):
+        try:
+            rows = await asyncio.to_thread(search, q, n=10, _raise_errors=True)
+            result[key] = [view(row) for row in rows]
+        except Exception:
+            result["unavailable"].append(key)
+    return result
 
 
 @app.post("/api/knowledge/feedback")

@@ -100,8 +100,12 @@ evidence explicitly; the complete observations remain available separately."""
         hpa_observation = (observe_hpa_targets(self.registry.get('kubectl'), namespace, zero_deployments)
                            if namespace and zero_deployments else
                            {'status': 'not_requested', 'evidence_items': []})
+        endpoint_targets = zero_deployments + [
+            d for d in workload_state.get('deployments', []) if isinstance(d, dict)
+            and d.get('observed_unready') is True
+        ]
         endpoint_followup = (observe_related_service_endpoints(self.registry.get('kubectl'), namespace,
-                              workload_state, zero_deployments) if namespace and zero_deployments else
+                              workload_state, endpoint_targets) if namespace and endpoint_targets else
                              {'status': 'not_requested', 'evidence_items': []})
         live_pods = self._fetch_live_pods(namespace)
 
@@ -131,6 +135,7 @@ evidence explicitly; the complete observations remain available separately."""
                 hpa_fact = hpa_facts.pop(item.get('service'), None)
                 if hpa_fact:
                     evidence_items.append(hpa_fact)
+            if item.get('signal_type') in ('deployment_scaled_to_zero', 'deployment_not_ready'):
                 related = [x for x in endpoint_facts if (x.get('raw_ref', {}).get('related_workload') or {}).get('name') == item.get('service')]
                 evidence_items.extend(related)
                 endpoint_facts = [x for x in endpoint_facts if x not in related]
@@ -356,6 +361,14 @@ evidence explicitly; the complete observations remain available separately."""
                     "available_replicas": nonnegative_status("availableReplicas"),
                     "unavailable_replicas": nonnegative_status("unavailableReplicas"),
                 }
+                generation = meta.get('generation')
+                # An omitted readyReplicas means zero only with a current controller report.
+                record['observed_unready'] = (
+                    type(desired) is int and desired > 0 and type(generation) is int and generation > 0
+                    and type(status.get('observedGeneration')) is int and status['observedGeneration'] == generation
+                    and record['ready_replicas'] == 0 and type(record['unavailable_replicas']) is int
+                    and record['unavailable_replicas'] > 0
+                )
                 state["deployments"].append(record)
                 lines.append(
                     f"Deployment/{name} desired={record['desired_replicas']} "

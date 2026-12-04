@@ -21,6 +21,12 @@ def _dict(value):
     return value if isinstance(value, dict) else {}
 
 
+def matches_selector(selector, labels):
+    return (isinstance(selector, dict) and bool(selector) and isinstance(labels, dict)
+            and all(isinstance(k, str) and isinstance(v, str) and labels.get(k) == v
+                    for k, v in selector.items()))
+
+
 def project_resource(resource):
     """Whitelist topology fields; never carry env, annotations or arbitrary spec."""
     if (not isinstance(resource, dict) or not isinstance(resource.get('kind'), str)
@@ -218,6 +224,24 @@ def topology_relations(objects, observations, *, conflict_evidence=None):
             'observation_times': times,
             'snapshot_consistency': 'not_atomic', 'is_causal_proof': False, **extra})
 
+    # Resolve a targeted read only against the same observed resource versions.
+    endpoint_reads = {}
+    for obs in observations:
+        if (obs.get('signal_type') != 'service_endpoint_slice_followup' or obs.get('source_agent') != 'event_agent'
+                or obs.get('scope_status') != 'in_run' or obs.get('origin') != 'collector' or obs.get('excerpted')):
+            continue
+        raw = _dict(obs.get('raw_ref'))
+        workload = _dict(raw.get('related_workload'))
+        trigger = raw.get('trigger_signal')
+        if (trigger not in ('deployment_scaled_to_zero', 'deployment_not_ready')
+                or raw.get('endpoint_status') not in ('healthy', 'unavailable')
+                or type(raw.get('ready_endpoints')) is not int or raw['ready_endpoints'] < 0
+                or workload.get('kind') != 'Deployment' or not isinstance(workload.get('uid'), str)):
+            continue
+        endpoint_reads.setdefault((obs['entity_id'], workload['uid']), []).append((raw, workload, obs['id']))
+
+    versions = {identity: {row[2]['metadata'].get('resourceVersion') for row in rows}
+                for identity, rows in by_id.items() if identity in active}
     for record in active.values():
         obj, raw, _ = record
         for ref in raw['metadata']['ownerReferences']:
@@ -245,9 +269,19 @@ def topology_relations(objects, observations, *, conflict_evidence=None):
                 kind = 'matches_workload_template'
             else:
                 continue
-            if all(labels.get(k) == v for k, v in selector.items()):
+            if matches_selector(selector, labels):
+                receipts = []
+                if kind == 'matches_workload_template' and other['kind'] == 'Deployment':
+                    for read, workload, eid in endpoint_reads.get((obj['id'], other['uid']), ()):
+                        if (workload.get('name') == other['name']
+                                and isinstance(workload.get('resource_version'), str) and workload['resource_version']
+                                and workload['resource_version'] in versions[other['id']]
+                                and isinstance(read.get('resource_version'), str) and read['resource_version']
+                                and read['resource_version'] in versions[obj['id']]):
+                            receipts.append({'observation_id': eid, 'trigger': read['trigger_signal'],
+                                             'status': read['endpoint_status'], 'ready_endpoints': read['ready_endpoints']})
                 link(kind, record, target, binding='observed_label_equality', selector=selector,
-                     proves_runtime_ownership=False)
+                     proves_runtime_ownership=False, **({'endpoint_followups': receipts} if receipts else {}))
 
     for record in active.values():
         obj, raw, _ = record

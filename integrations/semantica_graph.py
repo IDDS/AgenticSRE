@@ -4,7 +4,7 @@ from importlib.metadata import version
 import json
 
 
-RELATION_ATTRIBUTES = ("snapshot_consistency", "binding", "selector", "proves_runtime_ownership",
+RELATION_ATTRIBUTES = ("endpoint_followups", "snapshot_consistency", "binding", "selector", "proves_runtime_ownership",
                        "service_instance_verified", "addresses", "endpoint_conditions",
                        "publish_not_ready_addresses", "readiness_is_health_proof")
 
