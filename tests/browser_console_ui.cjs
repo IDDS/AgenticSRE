@@ -58,6 +58,47 @@ async function checkNavigation(page, width) {
     return views.length;
 }
 
+async function checkGroupedNavigation(page, width) {
+    const mobile = width <= 768;
+    const menu = page.locator('#toggle-sidebar');
+    const sidebar = page.locator('#sidebar');
+    const group = sidebar.locator('details[data-group="signals"]');
+    if (mobile) await menu.click();
+    if (await group.evaluate(el => el.open)) await group.locator('summary').click();
+    await page.waitForFunction(() => !document.querySelector('[data-group="signals"]').open);
+    await sidebar.locator('#workspace-find').click();
+    const search = page.locator('#directory-query');
+    await search.fill('日志与链路');
+    const hits = page.locator('#directory-results button:visible');
+    assert.equal(await hits.count(), 3);
+    await search.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    assert(await hits.nth(1).evaluate(el => el === document.activeElement));
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    assert(await search.evaluate(el => el === document.activeElement));
+    await search.fill('Jaeger');
+    await search.press('Enter');
+    await page.locator('#view-traces.active').waitFor();
+    assert(await group.evaluate(el => el.open));
+    assert(await page.locator('#view-title').evaluate(el => el === document.activeElement));
+    if (mobile) await menu.click();
+    await group.locator('summary').click();
+    await page.waitForFunction(() => sessionStorage.getItem('agenticsre.nav.signals') === null);
+    const knowledge = sidebar.locator('[data-group="knowledge"]');
+    await knowledge.locator('summary').click();
+    await page.waitForFunction(() => sessionStorage.getItem('agenticsre.nav.knowledge') === 'closed');
+    await page.reload({waitUntil: 'domcontentloaded'});
+    await page.waitForFunction(() => !document.querySelector('[data-group="knowledge"]').open);
+    if (mobile) {
+        await menu.click();
+        assert(await page.locator('main').evaluate(el => el.inert));
+        await sidebar.getByRole('button', {name: '关闭导航'}).click();
+        assert(await menu.evaluate(el => el === document.activeElement));
+        assert(!await page.locator('main').evaluate(el => el.inert));
+    }
+}
+
 async function checkSkillContrast(page) {
     const selectors = ['.skillops-mode-note span', '.skillops-route-step strong', '.skill-form-grid label'];
     for (const selector of selectors) {
@@ -119,6 +160,7 @@ async function checkOverview(page) {
             page.on('pageerror', error => errors.push(error.message));
             await page.goto(root, {waitUntil: 'domcontentloaded'});
             const count = await checkNavigation(page, width);
+            await checkGroupedNavigation(page, width);
             await checkOverview(page);
             assert.deepEqual(errors, []);
             console.log(width, count, 'views, sidebar, focus, refresh, topology and icon font passed');

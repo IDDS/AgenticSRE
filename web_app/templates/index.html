@@ -11,64 +11,75 @@
     <script defer src="/static/vendor/chartjs-plugin-annotation.min.js"></script>
     <link rel="stylesheet" href="/static/css/workswarm.css?v=4">
     <link rel="stylesheet" href="/static/css/console.css?v=7">
-    <link rel="stylesheet" href="/static/css/workspace.css?v=6">
+    <link rel="stylesheet" href="/static/css/workspace.css?v=7">
 </head>
 <body class="hold-transition layout-fixed sidebar-mini">
     <!-- Sidebar -->
-    <nav class="sidebar" id="sidebar">
+    <nav class="sidebar" id="sidebar" aria-label="工作区主导航">
         <div class="sidebar-header">
             <div class="brand-mark"><span aria-hidden="true" class="console-icon ci-activity"></span></div>
             <div class="brand-copy">
                 <h1>AgenticSRE 工作区</h1>
             </div>
+            <button type="button" id="nav-dismiss" aria-label="关闭导航"><span aria-hidden="true">×</span></button>
         </div>
         <button id="workspace-find" type="button" aria-haspopup="dialog" aria-controls="workspace-directory">
             <span class="find-lens" aria-hidden="true"></span>搜索功能<kbd aria-hidden="true">Ctrl K</kbd>
         </button>
-        <ul class="nav-list">
-            <li class="nav-section">生产运维</li>
-            <li class="nav-item active nav-primary" data-view="overview"><span aria-hidden="true" class="nav-icon console-icon ci-grid-1x2"></span><span class="nav-text">运维概览</span></li>
-            <li class="nav-item nav-primary" data-view="alerts"><span aria-hidden="true" class="nav-icon console-icon ci-bell"></span><span class="nav-text">通算告警</span></li>
-            <li class="nav-item nav-primary" data-view="aievents"><span aria-hidden="true" class="nav-icon console-icon ci-lightning-charge"></span><span class="nav-text">智算事件</span></li>
-            <li class="nav-item" data-view="aidashboard"><span aria-hidden="true" class="nav-icon console-icon ci-gpu-card"></span><span class="nav-text">智算观测</span></li>
-
-            <li class="nav-section">智能体与知识</li>
-            <li class="nav-item" data-view="skillops"><span aria-hidden="true" class="nav-icon console-icon ci-sliders"></span><span class="nav-text">Skill 调试</span></li>
-            <li class="nav-item" data-view="hermes"><span aria-hidden="true" class="nav-icon console-icon ci-chat-dots"></span><span class="nav-text">智能助手</span></li>
-            <li class="nav-item" data-view="rca"><span aria-hidden="true" class="nav-icon console-icon ci-diagram-2"></span><span class="nav-text">多智能体根因分析</span></li>
-            <li class="nav-item" data-view="workswarm"><span aria-hidden="true" class="nav-icon console-icon ci-chat-square-text"></span><span class="nav-text">openJiuwen WorkSwarm 诊断</span></li>
-            <li class="nav-item" data-view="ontology"><span aria-hidden="true" class="nav-icon console-icon ci-share"></span><span class="nav-text">本体图谱</span></li>
-
-            <li class="nav-section">实验与记录</li>
-            <li class="nav-item nav-primary" data-view="loadgen"><span aria-hidden="true" class="nav-icon console-icon ci-speedometer2"></span><span class="nav-text">负载生成</span></li>
-            <li class="nav-item nav-primary" data-view="llmfaultlab"><span aria-hidden="true" class="nav-icon console-icon ci-cpu"></span><span class="nav-text">智算故障实验</span></li>
-            <li class="nav-item nav-primary" data-view="faultlab"><span aria-hidden="true" class="nav-icon console-icon ci-diagram-3"></span><span class="nav-text">通算故障实验</span></li>
-            <li class="nav-item" data-view="reports"><span aria-hidden="true" class="nav-icon console-icon ci-file-earmark-text"></span><span class="nav-text">故障报告</span></li>
-            <li class="nav-advanced-group nav-capability-group">
-                <details>
-                    <summary class="nav-section nav-section-muted">能力与系统</summary>
-                    <div class="nav-advanced-list">
-                        <div class="nav-item nav-advanced" data-view="metrics"><span aria-hidden="true" class="nav-icon console-icon ci-graph-up"></span><span class="nav-text">通算指标</span></div>
-                        <div class="nav-item nav-advanced" data-view="knowledge"><span aria-hidden="true" class="nav-icon console-icon ci-journal-text"></span><span class="nav-text">故障知识库</span></div>
-                        <div class="nav-item nav-advanced" data-view="configcenter"><span aria-hidden="true" class="nav-icon console-icon ci-gear"></span><span class="nav-text">配置中心</span></div>
-                        <div class="nav-item nav-advanced" data-view="daemon"><span aria-hidden="true" class="nav-icon console-icon ci-broadcast"></span><span class="nav-text">守护进程</span></div>
-                        <div class="nav-item nav-advanced" data-view="evolution"><span aria-hidden="true" class="nav-icon console-icon ci-arrow-repeat"></span><span class="nav-text">演化闭环</span></div>
-                    </div>
-                </details>
-            </li>
-
-            <li class="nav-advanced-group">
-                <details>
-                    <summary class="nav-section nav-section-muted">高级工具</summary>
-                    <div class="nav-advanced-list">
-                        <div class="nav-item nav-advanced" data-view="healcenter"><span aria-hidden="true" class="nav-icon console-icon ci-heart-pulse"></span><span class="nav-text">独立自愈中心</span></div>
-                        <div class="nav-item nav-advanced" data-view="events"><span aria-hidden="true" class="nav-icon console-icon ci-calendar-event"></span><span class="nav-text">K8s 事件</span></div>
-                        <div class="nav-item nav-advanced" data-view="logs"><span aria-hidden="true" class="nav-icon console-icon ci-terminal"></span><span class="nav-text">日志查询</span></div>
-                        <div class="nav-item nav-advanced" data-view="traces"><span aria-hidden="true" class="nav-icon console-icon ci-bezier"></span><span class="nav-text">链路追踪</span></div>
-                    </div>
-                </details>
-            </li>
-        </ul>
+        <div class="nav-list">
+            <button type="button" class="nav-item active" data-view="overview" aria-current="page"><span aria-hidden="true" class="nav-icon console-icon ci-grid-1x2"></span><span class="nav-text">运维概览</span></button>
+            <details class="nav-group" data-group="monitor" open>
+                <summary>监控与告警</summary>
+                <div class="nav-group-pages">
+                    <button type="button" class="nav-item" data-view="alerts"><span aria-hidden="true" class="nav-icon console-icon ci-bell"></span><span class="nav-text">通算告警</span></button>
+                    <button type="button" class="nav-item" data-view="aievents"><span aria-hidden="true" class="nav-icon console-icon ci-lightning-charge"></span><span class="nav-text">智算事件</span></button>
+                    <button type="button" class="nav-item" data-view="metrics"><span aria-hidden="true" class="nav-icon console-icon ci-graph-up"></span><span class="nav-text">通算指标</span></button>
+                    <button type="button" class="nav-item" data-view="aidashboard"><span aria-hidden="true" class="nav-icon console-icon ci-gpu-card"></span><span class="nav-text">智算观测</span></button>
+                </div>
+            </details>
+            <details class="nav-group" data-group="diagnosis" open>
+                <summary>诊断与自愈</summary>
+                <div class="nav-group-pages">
+                    <button type="button" class="nav-item" data-view="rca"><span aria-hidden="true" class="nav-icon console-icon ci-diagram-2"></span><span class="nav-text">多智能体根因分析</span></button>
+                    <button type="button" class="nav-item" data-view="workswarm" aria-label="openJiuwen WorkSwarm 诊断"><span aria-hidden="true" class="nav-icon console-icon ci-chat-square-text"></span><span class="nav-runtime"><span class="nav-text">WorkSwarm 诊断</span><small>openJiuwen</small></span></button>
+                    <button type="button" class="nav-item" data-view="hermes"><span aria-hidden="true" class="nav-icon console-icon ci-chat-dots"></span><span class="nav-text">智能助手</span></button>
+                    <button type="button" class="nav-item" data-view="healcenter"><span aria-hidden="true" class="nav-icon console-icon ci-heart-pulse"></span><span class="nav-text">独立自愈中心</span></button>
+                </div>
+            </details>
+            <details class="nav-group" data-group="knowledge" open>
+                <summary>知识与技能</summary>
+                <div class="nav-group-pages">
+                    <button type="button" class="nav-item" data-view="ontology"><span aria-hidden="true" class="nav-icon console-icon ci-share"></span><span class="nav-text">本体图谱</span></button>
+                    <button type="button" class="nav-item" data-view="knowledge"><span aria-hidden="true" class="nav-icon console-icon ci-journal-text"></span><span class="nav-text">故障知识库</span></button>
+                    <button type="button" class="nav-item" data-view="skillops"><span aria-hidden="true" class="nav-icon console-icon ci-sliders"></span><span class="nav-text">Skill 调试</span></button>
+                    <button type="button" class="nav-item" data-view="evolution"><span aria-hidden="true" class="nav-icon console-icon ci-arrow-repeat"></span><span class="nav-text">演化闭环</span></button>
+                </div>
+            </details>
+            <details class="nav-group" data-group="signals">
+                <summary>日志与链路</summary>
+                <div class="nav-group-pages">
+                    <button type="button" class="nav-item" data-view="logs"><span aria-hidden="true" class="nav-icon console-icon ci-terminal"></span><span class="nav-text">日志查询</span></button>
+                    <button type="button" class="nav-item" data-view="traces"><span aria-hidden="true" class="nav-icon console-icon ci-bezier"></span><span class="nav-text">链路追踪</span></button>
+                    <button type="button" class="nav-item" data-view="events"><span aria-hidden="true" class="nav-icon console-icon ci-calendar-event"></span><span class="nav-text">K8s 事件</span></button>
+                </div>
+            </details>
+            <details class="nav-group" data-group="lab">
+                <summary>演练与报告</summary>
+                <div class="nav-group-pages">
+                    <button type="button" class="nav-item" data-view="faultlab"><span aria-hidden="true" class="nav-icon console-icon ci-diagram-3"></span><span class="nav-text">通算故障实验</span></button>
+                    <button type="button" class="nav-item" data-view="llmfaultlab"><span aria-hidden="true" class="nav-icon console-icon ci-cpu"></span><span class="nav-text">智算故障实验</span></button>
+                    <button type="button" class="nav-item" data-view="loadgen"><span aria-hidden="true" class="nav-icon console-icon ci-speedometer2"></span><span class="nav-text">负载生成</span></button>
+                    <button type="button" class="nav-item" data-view="reports"><span aria-hidden="true" class="nav-icon console-icon ci-file-earmark-text"></span><span class="nav-text">故障报告</span></button>
+                </div>
+            </details>
+            <details class="nav-group" data-group="platform">
+                <summary>系统管理</summary>
+                <div class="nav-group-pages">
+                    <button type="button" class="nav-item" data-view="daemon"><span aria-hidden="true" class="nav-icon console-icon ci-broadcast"></span><span class="nav-text">守护进程</span></button>
+                    <button type="button" class="nav-item" data-view="configcenter"><span aria-hidden="true" class="nav-icon console-icon ci-gear"></span><span class="nav-text">配置中心</span></button>
+                </div>
+            </details>
+        </div>
         <div class="sidebar-footer">
             <div class="health-indicator" id="health-dot">
                 <span class="dot dot-green"></span>
@@ -2327,6 +2338,6 @@
     <script src="/static/js/ontology-network.js?v=2"></script>
     <script src="/static/js/ontology.js?v=8"></script>
     <script src="/static/js/workswarm.js?v=8"></script>
-    <script src="/static/js/app.js?v=175"></script>
+    <script src="/static/js/app.js?v=176"></script>
 </body>
 </html>

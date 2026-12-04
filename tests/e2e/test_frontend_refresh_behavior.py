@@ -40,19 +40,19 @@ def test_navigation_and_dashboard_ui_are_reduced_noise() -> None:
     js = APP_JS.read_text(encoding="utf-8")
     css = STYLE_CSS.read_text(encoding="utf-8")
 
-    assert 'class="nav-advanced-group"' in html
-    assert '<details>' in html
+    assert '<nav class="sidebar" id="sidebar" aria-label="工作区主导航"' in html
+    assert '<details class="nav-group" data-group="diagnosis" open>' in html
     assert "ops-quickbar" in html
     assert "ops-workbench-note" not in html
     assert 'id="sidebar-backdrop"' in html
     assert "data-view-link" not in html
-    assert "高级工具" in html
+    assert "<summary>诊断与自愈</summary>" in html
+    assert "<summary>知识与技能</summary>" in html
     assert "updateAIDashboardTimeInputs" in js
     assert "style=\"display:none\"" in html
     assert "去分析分支" in js
     assert "去自愈分支" in js
     assert "仅展示前" in js
-    assert ".nav-advanced-group" in css
     assert ".ops-quickbar" in css
     assert ".sidebar-backdrop" in css
     assert ".stat-grid-compact" in css

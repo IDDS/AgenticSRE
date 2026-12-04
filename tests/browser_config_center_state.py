@@ -16,7 +16,7 @@ async def open_from_rca(page, base_url):
         await sidebar.click()
     nav = page.locator('[data-view="rca"]').first
     if not await nav.is_visible():
-        await page.locator("summary").filter(has_text="高级工具").first.click()
+        await nav.locator("xpath=ancestor::details/summary").click()
     await nav.focus()
     await page.keyboard.press("Enter")
     await page.locator("#rca-planner").select_option("codex")

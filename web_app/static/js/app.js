@@ -476,20 +476,30 @@ function initWorkspaceDirectory() {
     const empty = document.getElementById('directory-empty');
     const aliases = {
         rca: '多智能体诊断 根因分析 RCA', traces: 'Jaeger SkyWalking Span Trace',
-        ontology: 'Semantica 知识图谱', hermes: '运维助手 Hermes',
+        ontology: 'Semantica 知识图谱 本体论', hermes: '运维助手 Hermes',
+        workswarm: '九问 openJiuwen JiuWen', knowledge: '排查指南 知识库 KB',
+        healcenter: '修复 回滚 恢复', events: 'Kubernetes 事件', logs: '日志 Log',
     };
     if (/Mac|iPhone|iPad/.test(navigator.platform)) trigger.querySelector('kbd').textContent = '⌘ K';
     const entries = [...document.querySelectorAll('#sidebar .nav-item[data-view]')].map(nav => {
         const button = document.createElement('button');
         button.type = 'button';
-        button.append(nav.querySelector('.nav-icon').cloneNode(true), nav.querySelector('.nav-text').textContent);
+        const label = nav.getAttribute('aria-label') || nav.querySelector('.nav-text').textContent;
+        button.setAttribute('aria-label', label);
+        const group = nav.closest('details')?.querySelector('summary').textContent || '';
+        button.append(nav.querySelector('.nav-icon').cloneNode(true), label);
+        if (group) {
+            const context = document.createElement('small');
+            context.textContent = group;
+            button.append(context);
+        }
         button.addEventListener('click', () => {
             dialog.close();
             nav.click();
             document.getElementById('view-title').focus({preventScroll: true});
         });
         results.append(button);
-        return { button, keywords: [button.textContent, nav.dataset.view, aliases[nav.dataset.view] || ''].join(' ').toLowerCase() };
+        return { button, keywords: [label, group, nav.dataset.view, aliases[nav.dataset.view] || ''].join(' ').toLowerCase() };
     });
 
     function filter() {
@@ -512,6 +522,15 @@ function initWorkspaceDirectory() {
             dialog.close();
         }
     });
+    results.addEventListener('keydown', event => {
+        if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        const visible = entries.filter(entry => !entry.button.hidden);
+        const index = visible.findIndex(entry => entry.button === event.target);
+        if (index < 0) return;
+        event.preventDefault();
+        if (event.key === 'ArrowUp' && index === 0) input.focus();
+        else visible[Math.min(visible.length - 1, index + (event.key === 'ArrowUp' ? -1 : 1))].button.focus();
+    });
     trigger.addEventListener('click', openDirectory);
     input.addEventListener('input', filter);
     input.addEventListener('keydown', event => {
@@ -530,22 +549,32 @@ function initWorkspaceDirectory() {
 }
 
 function initNavigation() {
-    document.querySelectorAll('.nav-item').forEach(item => {
-        item.setAttribute('role', 'button');
-        item.tabIndex = 0;
-        if (item.classList.contains('active')) item.setAttribute('aria-current', 'page');
-        item.addEventListener('click', () => {
-            const view = item.dataset.view;
-            switchView(view);
-            setMobileSidebar(false);
+    const groups = [...document.querySelectorAll('#sidebar .nav-group')];
+    // Keep each group’s disclosure state for the lifetime of the tab.
+    for (const group of groups) {
+        const key = 'agenticsre.nav.' + group.dataset.group;
+        const defaultOpen = group.open;
+        try {
+            const stored = sessionStorage.getItem(key);
+            if (stored === 'open' || stored === 'closed') group.open = stored === 'open';
+        } catch {}
+        group.addEventListener('toggle', () => {
+            try {
+                if (group.open === defaultOpen) sessionStorage.removeItem(key);
+                else sessionStorage.setItem(key, group.open ? 'open' : 'closed');
+            } catch {}
         });
-        item.addEventListener('keydown', event => {
-            if (event.target !== item || !['Enter', ' '].includes(event.key)) return;
-            event.preventDefault();
-            item.click();
+    }
+    document.querySelectorAll('#sidebar .nav-item').forEach(item => {
+        item.addEventListener('click', () => {
+            const wasMobileOpen = document.getElementById('sidebar').classList.contains('open');
+            switchView(item.dataset.view);
+            setMobileSidebar(false);
+            if (wasMobileOpen) document.getElementById('view-title').focus({preventScroll: true});
         });
     });
 
+    document.getElementById('nav-dismiss').addEventListener('click', () => setMobileSidebar(false));
     document.getElementById('toggle-sidebar')?.addEventListener('click', () => {
         const sidebar = document.getElementById('sidebar');
         if (!sidebar) return;
@@ -578,6 +607,7 @@ function syncSidebarExpanded() {
     const mobile = window.matchMedia('(max-width: 768px)').matches;
     const expanded = mobile ? sidebar.classList.contains('open') : !sidebar.classList.contains('collapsed');
     sidebar.inert = !expanded;
+    document.querySelector('main.main-content').inert = mobile && expanded;
     document.getElementById('toggle-sidebar')?.setAttribute('aria-expanded', String(expanded));
 }
 
@@ -585,13 +615,17 @@ function setMobileSidebar(open) {
     const sidebar = document.getElementById('sidebar');
     const backdrop = document.getElementById('sidebar-backdrop');
     if (!sidebar || !backdrop) return;
-    if (!open && sidebar.classList.contains('open') && sidebar.contains(document.activeElement)) {
-        document.getElementById('toggle-sidebar')?.focus();
-    }
+    const restoreFocus = !open && sidebar.classList.contains('open') && sidebar.contains(document.activeElement);
     sidebar.classList.toggle('open', Boolean(open));
     backdrop.classList.toggle('open', Boolean(open));
     document.body.classList.toggle('mobile-sidebar-open', Boolean(open));
     syncSidebarExpanded();
+    if (open) {
+        sidebar.querySelector('#nav-dismiss').focus();
+        const current = sidebar.querySelector('[aria-current="page"]');
+        const group = current?.closest('details');
+        (group && !group.open ? group.querySelector('summary') : current)?.scrollIntoView({block: 'nearest'});
+    } else if (restoreFocus) document.getElementById('toggle-sidebar')?.focus();
 }
 
 function switchView(viewId, options = {}) {

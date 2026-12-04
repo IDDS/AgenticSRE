@@ -11,7 +11,7 @@ from playwright.async_api import async_playwright
 async def open_rca(page):
     item = page.locator('[data-view="rca"]').first
     if not await item.is_visible():
-        await page.locator('summary').filter(has_text='高级工具').click()
+        await item.locator("xpath=ancestor::details/summary").click()
     await item.click()
 
 
