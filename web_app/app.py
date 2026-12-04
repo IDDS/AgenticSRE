@@ -2598,6 +2598,20 @@ app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="stati
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 
 
+def _workspace_route_query(request: Request) -> str:
+    """Carry page coordinates across login while keeping the destination local."""
+    view = request.query_params.get("view", "")
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", view):
+        return ""
+    route = {"view": view}
+    if view == "ontology":
+        for key in ("run", "object", "revision"):
+            value = request.query_params.get(key)
+            if value and len(value) <= 256:
+                route[key] = value
+    return "?" + urllib.parse.urlencode(route)
+
+
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
     if not _auth_enabled() or _is_public_path(request.url.path):
@@ -2606,7 +2620,8 @@ async def auth_middleware(request: Request, call_next):
         return await call_next(request)
     if request.url.path.startswith("/api/"):
         return JSONResponse({"error": "unauthorized"}, status_code=401)
-    return RedirectResponse(url="/login", status_code=303)
+    route = _workspace_route_query(request) if request.url.path == "/" else ""
+    return RedirectResponse(url="/login" + route, status_code=303)
 
 # ── Shared State ──
 _state = {
@@ -9488,14 +9503,16 @@ def _discover_otel_prometheus_url() -> str:
 
 @app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
+    destination = "/" + _workspace_route_query(request)
     if _auth_enabled() and _get_auth_session(request):
-        return RedirectResponse(url="/", status_code=303)
+        return RedirectResponse(url=destination, status_code=303)
     return templates.TemplateResponse(
         request,
         "login.html",
         {
             "auth_enabled": _auth_enabled(),
             "default_username": _auth_username(),
+            "workspace_destination": destination,
         },
     )
 

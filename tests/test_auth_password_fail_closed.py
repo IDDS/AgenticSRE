@@ -102,3 +102,25 @@ def test_auth_disabled_stays_compatible_without_password_or_session(isolated_aut
     assert not web._auth_sessions
     assert client.get('/api/auth/me').json()['authenticated'] is True
     assert client.get('/api/nonexistent-protected-auth-fixture').status_code == 404
+
+
+def test_login_preserves_only_local_workspace_coordinates(isolated_auth, monkeypatch):
+    from secrets import token_urlsafe
+    from urllib.parse import parse_qs, urlsplit
+
+    web, _, client = isolated_auth
+    params = {'view': 'ontology', 'run': 'rca-1', 'object': 'obj-2', 'revision': 'rev-3'}
+    first = client.get('/', params={**params, 'extra': 'ignored'}, follow_redirects=False)
+    target = first.headers['location']
+    assert first.status_code == 303 and urlsplit(target).path == '/login'
+    assert parse_qs(urlsplit(target).query) == {key: [val] for key, val in params.items()}
+    login = client.get(target)
+    assert login.status_code == 200 and login.context['workspace_destination'] == '/?' + urlsplit(target).query
+    password = token_urlsafe()
+    monkeypatch.setenv(web.AUTH_PASSWORD_ENV, password)
+    login_response = client.post('/api/auth/login', json={'username': web._auth_username(), 'password': password})
+    assert login_response.status_code == 200 and web.AUTH_SESSION_COOKIE in login_response.cookies
+    already_signed_in = client.get(target, follow_redirects=False)
+    assert already_signed_in.headers['location'] == login.context['workspace_destination']
+    page_only = client.get('/login', params={**params, 'view': 'knowledge'}, follow_redirects=False)
+    assert page_only.headers['location'] == '/?view=knowledge'

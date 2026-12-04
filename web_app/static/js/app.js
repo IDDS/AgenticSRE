@@ -422,13 +422,13 @@ document.addEventListener('DOMContentLoaded', () => {
     initConfigCenterDirtyTracking();
     initRefresh();
     loadAuthState();
-    const entry = new URLSearchParams(location.search);
-    if (entry.get('view') === 'ontology') {
-        const runId = entry.get('run');
-        switchView('ontology', runId ? {ontologyLocation: {runId}} : {});
-    } else {
-        loadOverview();
-    }
+    restoreWorkspacePage();
+    window.addEventListener('popstate', () => {
+        document.getElementById('workspace-directory')?.close();
+        setMobileSidebar(false);
+        restoreWorkspacePage();
+        document.getElementById('view-title').focus({preventScroll: true});
+    });
     healthCheck();
     setInterval(healthCheck, 30000);
 });
@@ -628,18 +628,48 @@ function setMobileSidebar(open) {
     } else if (restoreFocus) document.getElementById('toggle-sidebar')?.focus();
 }
 
+function syncWorkspaceAddress(view, graph, replace = false) {
+    const url = new URL(window.location.href);
+    if (view === 'overview') url.searchParams.delete('view');
+    else url.searchParams.set('view', view);
+    const fields = {run: graph?.runId, object: graph?.objectId, revision: graph?.revision};
+    for (const [key, value] of Object.entries(fields)) {
+        if (view === 'ontology' && graph?.runId && value) url.searchParams.set(key, value);
+        else url.searchParams.delete(key);
+    }
+    if (url.href === window.location.href) return;
+    if (replace) window.history.replaceState(window.history.state, '', url);
+    else window.history.pushState(null, '', url);
+}
+
+function restoreWorkspacePage() {
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get('view');
+    const view = document.getElementById('view-' + requested)?.classList.contains('view') ? requested : 'overview';
+    const graph = view === 'ontology' && params.get('run') ? {
+        runId: params.get('run'), objectId: params.get('object') || '', revision: params.get('revision') || '',
+    } : null;
+    switchView(view, {restore: true, ontologyLocation: graph});
+}
+
 function switchView(viewId, options = {}) {
-    document.querySelectorAll('.nav-item').forEach(el => {
+    const navItems = document.querySelectorAll('#sidebar .nav-item[data-view]');
+    const activeNav = Array.from(navItems).find(item => item.dataset.view === viewId);
+    const panel = document.getElementById('view-' + viewId);
+    if (!activeNav || !panel) return;
+    if (options.restore || state.currentView !== viewId || options.ontologyLocation) {
+        syncWorkspaceAddress(viewId, options.ontologyLocation, options.restore);
+    }
+    navItems.forEach(el => {
         el.classList.remove('active');
         el.removeAttribute('aria-current');
     });
-    const activeNav = document.querySelector(`.nav-item[data-view="${viewId}"]`);
     activeNav?.classList.add('active');
     activeNav?.setAttribute('aria-current', 'page');
     if (activeNav) activeNav.closest('details')?.setAttribute('open', '');
 
     document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
-    document.getElementById(`view-${viewId}`)?.classList.add('active');
+    panel.classList.add('active');
 
     const titles = {
         overview: '运维概览', metrics: '通算指标', logs: '日志查询', ontology: '本体图谱',
@@ -674,6 +704,7 @@ function switchView(viewId, options = {}) {
         hermes: '面向排障和命令执行的交互式运维助手'
     };
     document.getElementById('view-title').textContent = titles[viewId] || viewId;
+    document.title = (titles[viewId] || viewId) + ' · AgenticSRE';
     const subtitle = document.getElementById('view-subtitle');
     if (subtitle) subtitle.textContent = subtitles[viewId] || '';
 
@@ -692,7 +723,9 @@ function refreshCurrentView(options = {}) {
     }
     const loaders = {
         overview: loadOverview,
-        ontology: () => ontologyExplorer.open(options.ontologyLocation),
+        ontology: () => ontologyExplorer.open(options.ontologyLocation, graph => {
+            if (state.currentView === 'ontology') syncWorkspaceAddress('ontology', graph, true);
+        }),
         metrics: loadMetrics,
         logs: () => loadNamespaces('log-ns'),
         alerts: () => { loadAlertList(); loadDetectionConfig(); },

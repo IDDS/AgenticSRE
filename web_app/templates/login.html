@@ -55,7 +55,7 @@
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(data.detail || data.error || '登录失败');
-                window.location.href = '/';
+                window.location.replace({{ workspace_destination | tojson }});
             } catch (err) {
                 error.textContent = err.message || '登录失败';
             } finally {

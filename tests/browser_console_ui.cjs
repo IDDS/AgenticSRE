@@ -36,6 +36,7 @@ async function checkNavigation(page, width) {
             }
         }
         assert.equal(await entry.getAttribute('aria-current'), 'page', view);
+        assert.equal(new URL(page.url()).searchParams.get('view') || 'overview', view);
         assert((await page.locator('#view-title').innerText()).trim(), view);
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), view + ' horizontal overflow');
     }
@@ -97,6 +98,35 @@ async function checkGroupedNavigation(page, width) {
         assert(await menu.evaluate(el => el === document.activeElement));
         assert(!await page.locator('main').evaluate(el => el.inert));
     }
+    await page.locator('#view-traces.active').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('view'), 'traces');
+    await page.keyboard.press('Control+k');
+    await search.fill('九问');
+    await search.press('Enter');
+    await page.locator('#view-workswarm.active').waitFor();
+    const historyLength = await page.evaluate(() => window.history.length);
+    await page.evaluate(() => switchView('workswarm'));
+    assert.equal(await page.evaluate(() => window.history.length), historyLength);
+    if (mobile) await menu.click();
+    await page.goBack();
+    await page.locator('#view-traces.active').waitFor();
+    if (mobile) assert(await sidebar.evaluate(el => el.inert));
+    await page.goForward();
+    await page.locator('#view-workswarm.active').waitFor();
+    await page.reload({waitUntil: 'domcontentloaded'});
+    await page.locator('#view-workswarm.active').waitFor();
+    assert.equal(await page.title(), 'openJiuwen WorkSwarm 诊断 · AgenticSRE');
+    const link = new URL(page.url());
+    link.searchParams.set('view', 'knowledge');
+    link.searchParams.set('lang', 'zh');
+    await page.goto(link.href);
+    await page.locator('#view-knowledge.active').waitFor();
+    assert.equal(await sidebar.locator('[aria-current="page"]').getAttribute('data-view'), 'knowledge');
+    link.searchParams.set('view', 'unknown-page');
+    await page.goto(link.href);
+    await page.locator('#view-overview.active').waitFor();
+    await page.waitForURL(url => url.search === '?lang=zh');
+
 }
 
 async function checkSkillContrast(page) {

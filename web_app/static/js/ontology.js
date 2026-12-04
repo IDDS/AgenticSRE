@@ -13,6 +13,8 @@ const ontologyExplorer = (() => {
     let run = '', revision = '', cursor = '', historyVersion = 0, graphVersion = 0, evidenceVersion = 0;
     let initialized = false, model = null, query = '', offset = 0, focus = '', edgeOffset = 0;
 
+    let publishLocation;
+
     function el(tag, value, className) {
         const node = document.createElement(tag);
         if (value != null) node.textContent = value;
@@ -101,6 +103,7 @@ const ontologyExplorer = (() => {
         byId('status').textContent = run ? '正在读取调查图谱…' : '';
         model = null;
         if (!run) return;
+        publishLocation?.({runId: run, objectId: focus, revision});
         const params = new URLSearchParams({revision, q: query, offset, focus_id: focus, edge_offset: edgeOffset});
         try {
             const data = await read('/api/rca/' + encodeURIComponent(run) + '/ontology-graph?' + params);
@@ -108,6 +111,7 @@ const ontologyExplorer = (() => {
             model = data;
             revision = data.revision;
             focus = data.focus?.id || '';
+            publishLocation?.({runId: run, objectId: focus, revision});
             render();
             byId('status').textContent = '';
             byId('model').hidden = false;
@@ -539,7 +543,8 @@ const ontologyExplorer = (() => {
                 a.object_types.join('/') + ' · ' + a.id).join('，')));
         } catch (err) { failure(host, err, schema); }
     }
-    function open(location) {
+    function open(location, onLocationChange) {
+        publishLocation = onLocationChange;
         if (!initialized) {
             initialized = true;
             byId('run').addEventListener('change', e => selectRun(e.target.value));
