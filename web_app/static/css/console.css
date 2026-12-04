@@ -109,7 +109,7 @@ body.layout-fixed { font-family: Inter, -apple-system, BlinkMacSystemFont, "Sego
 .view .data-table td { border-bottom-color: #e2e9ef; }
 .btn, .input-sm, .select-sm, .textarea, textarea.input { border-radius: 6px; }
 .btn.btn-primary { background: var(--console-blue); border-color: var(--console-blue); color: #fff; }
-.btn.btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.btn-primary:hover:not(:disabled) { background: #375f67; border-color: #375f67; color: white; }
 .btn:disabled { cursor: not-allowed; }
 .btn.btn-primary:disabled { background: #dbe4eb; border-color: #cbd6df; color: #465c70; }
 .content-wrapper :is(button,select,input,textarea,summary,a):focus-visible, .sidebar :is(summary,.nav-item):focus-visible {
