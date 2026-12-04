@@ -1035,7 +1035,13 @@ function renderTopologyNodes(nodes, pods, deployments, services) {
         podsByNode[key].push(p);
     });
 
-    container.innerHTML = nodes.map(node => {
+    const expanded = new Set([...container.querySelectorAll('details[open]')].map(el => el.dataset.node));
+    const focused = container.contains(document.activeElement) ? document.activeElement.closest('details')?.dataset.node : null;
+    if (!nodes.length) {
+        container.textContent = '当前范围没有节点';
+        return;
+    }
+    container.innerHTML = `<div class="node-columns" aria-hidden="true"><span>节点</span><span>状态</span><span>Pod</span><span>异常</span><span>命名空间</span></div>` + nodes.map(node => {
         const nodePods = podsByNode[node.name] || [];
         const faulty = nodePods.filter(p => p.is_faulty);
         const namespaces = [...new Set(nodePods.map(p => p.namespace))].sort();
@@ -1048,23 +1054,21 @@ function renderTopologyNodes(nodes, pods, deployments, services) {
         const morePods = nodePods.length > 80 ? `<span class="topo-more">+${nodePods.length - 80}</span>` : '';
         const role = node.roles?.includes('control-plane') ? 'control-plane' : 'worker';
 
-        return `<section class="topo-node-card ${node.ready ? '' : 'faulty'}">
-            <div class="topo-node-head">
-                <div>
-                    <h4>${escapeHtml(node.name)}</h4>
-                    <span>${escapeHtml(role)} · CPU ${escapeHtml(node.cpu || '-')} · Mem ${escapeHtml(node.memory || '-')}</span>
-                </div>
-                <span class="badge badge-${node.ready ? 'success' : 'danger'}">${node.ready ? 'Ready' : 'NotReady'}</span>
-            </div>
-            <div class="topo-node-metrics">
-                <div><strong>${nodePods.length}</strong><span>Pod</span></div>
-                <div><strong>${faulty.length}</strong><span>异常</span></div>
-                <div><strong>${namespaces.length}</strong><span>NS</span></div>
-            </div>
-            <div class="topo-namespace-tags">${topNamespaces || '<span>无工作负载</span>'}</div>
-            <div class="topo-pod-dots">${podDots}${morePods}</div>
-        </section>`;
+        return `<details class="node-entry" data-node="${escapeHtmlAttr(node.name)}" ${expanded.has(node.name) ? 'open' : ''}>
+            <summary class="node-columns">
+                <strong>${escapeHtml(node.name)}</strong>
+                <span class="node-state ${node.ready ? 'ready' : 'unready'}">${node.ready ? 'Ready' : 'NotReady'}</span>
+                <span aria-label="Pod 数量">${nodePods.length}</span>
+                <span aria-label="异常数量" class="${faulty.length ? 'node-fault' : ''}">${faulty.length}</span>
+                <span aria-label="命名空间数量">${namespaces.length}</span>
+            </summary>
+            <div class="node-inspection">
+                <p>${escapeHtml(role)} · CPU ${escapeHtml(node.cpu || '-')} · Mem ${escapeHtml(node.memory || '-')}</p>
+                <div class="topo-namespace-tags">${topNamespaces || '<span>无工作负载</span>'}</div>
+                <div class="topo-pod-dots">${podDots}${morePods}</div>
+            </div></details>`;
     }).join('');
+    if (focused) [...container.querySelectorAll('details')].find(el => el.dataset.node === focused)?.querySelector('summary').focus({preventScroll:true});
 }
 
 function renderTopologyDependencyMap(nodes, pods, deployments, services) {
@@ -5394,15 +5398,16 @@ function renderRCAHistoryList() {
     const container = document.getElementById('rca-history');
     if (!container) return;
     container.setAttribute('aria-busy', String(history.busy));
-    container.innerHTML = history.items.map(r => `
+    container.innerHTML = history.items.length ? '<div class="run-columns" aria-hidden="true"><span>调查</span><span>范围</span><span>状态</span><span>开始时间</span></div>' + history.items.map(r => `
         <div class="signal-item" role="button" tabindex="0" data-rca-run-id="${escapeHtmlAttr(r.id || '')}"
              onclick="openRCAHistoryRun(this.dataset.rcaRunId)"
              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openRCAHistoryRun(this.dataset.rcaRunId)}">
-            <span><span class="badge badge-${r.status === 'completed' ? 'success' : r.status === 'running' ? 'warning' : 'danger'}">${escapeHtml(r.workswarm_status === 'partial' ? '证据不全' : statusLabel(r.status))}</span> ${r.diagnosis_runtime === 'workswarm' ? 'WorkSwarm · ' + escapeHtml(r.service) + ' · ' : ''}${escapeZh(r.query?.substring(0, 80) || '')}
-                <small class="text-muted">${escapeHtml(r.id || '')}${r.namespace ? ' · ' + escapeHtml(r.namespace) : ''}${r.cluster_id ? ' · ' + escapeHtml(r.cluster_id) : ''}</small></span>
-            <span class="text-muted">${formatTime(r.started_at ? r.started_at * 1000 : null)}</span>
+            <span class="run-title"><strong>${escapeZh(r.query?.substring(0, 80) || r.id || '调查记录')}</strong><small>${r.diagnosis_runtime === 'workswarm' ? 'WorkSwarm · ' : ''}${escapeHtml(r.id || '')}</small></span>
+            <span class="run-scope">${escapeHtml([r.cluster_id,r.namespace,r.diagnosis_runtime === 'workswarm' ? r.service : ''].filter(Boolean).join(' / ') || '—')}</span>
+            <span><span class="badge badge-${r.status === 'completed' ? 'success' : r.status === 'running' ? 'warning' : 'danger'}">${escapeHtml(r.workswarm_status === 'partial' ? '证据不全' : statusLabel(r.status))}</span></span>
+            <span class="run-time">${formatTime(r.started_at ? r.started_at * 1000 : null)}</span>
         </div>
-    `).join('') || (history.loaded ? `<p class="text-muted">${history.displayedQuery ? '未找到匹配记录' : '暂无历史记录'}</p>` : '');
+    `).join('') : (history.loaded ? `<p class="text-muted">${history.displayedQuery ? '未找到匹配记录' : '暂无历史记录'}</p>` : '');
     const summary = document.getElementById('rca-history-summary');
     if (summary) summary.textContent = (history.busy ? '正在加载历史记录… ' : '') + (history.loaded
         ? `${history.displayedQuery ? '搜索“' + history.displayedQuery + '”：' : ''}已显示 ${history.items.length} 条；当前匹配 ${history.total} 条，服务共保留 ${history.retainedTotal} 条。` : '');

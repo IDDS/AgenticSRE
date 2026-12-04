@@ -101,20 +101,20 @@ const ontologyNetwork = (() => {
         {selector: 'node', style: {
             'background-color': 'data(color)', width: 34, height: 34, label: 'data(label)',
             'font-family': 'sans-serif', 'font-size': 13, 'font-weight': 600,
-            'text-valign': 'bottom', 'text-margin-y': 4, color: '#19344a',
-            'text-outline-width': 2, 'text-outline-color': '#f7fafc',
+            'text-valign': 'bottom', 'text-margin-y': 4, color: '#e3eaf4',
+            'text-outline-width': 2, 'text-outline-color': '#10161e',
             'border-width': 2, 'border-color': '#fff'
         }},
         {selector: 'node.observation', style: {width: 22, height: 22, shape: 'diamond', 'font-size': 11}},
         {selector: 'edge', style: {
             'curve-style': 'bezier', width: 2, 'line-color': '#859bab', 'target-arrow-color': '#667f91',
             'target-arrow-shape': 'triangle', 'arrow-scale': 1.15, label: 'data(label)',
-            'font-family': 'sans-serif', 'font-size': 11, color: '#344e64', 'text-rotation': 'autorotate',
-            'text-background-color': '#f7fafc', 'text-background-opacity': 1, 'text-background-padding': 2
+            'font-family': 'sans-serif', 'font-size': 11, color: '#c6d1df', 'text-rotation': 'autorotate',
+            'text-background-color': '#10161e', 'text-background-opacity': 1, 'text-background-padding': 2
         }},
         {selector: 'edge.observed', style: {'line-style': 'dashed', 'line-color': '#bf947a', 'target-arrow-color': '#ac8067'}},
-        {selector: 'node:selected', style: {'border-width': 4, 'border-color': '#163c56', 'underlay-color': '#6ca6b3', 'underlay-opacity': .22, 'underlay-padding': 5}},
-        {selector: 'edge:selected', style: {width: 4, 'line-color': '#145577', 'target-arrow-color': '#145577', 'font-weight': 700}}
+        {selector: 'node:selected', style: {'border-width': 4, 'border-color': '#b1d0ff', 'underlay-color': '#6ca6b3', 'underlay-opacity': .22, 'underlay-padding': 5}},
+        {selector: 'edge:selected', style: {width: 4, 'line-color': '#9ec6ff', 'target-arrow-color': '#9ec6ff', 'font-weight': 700}}
     ];
 
     // Place small, disconnected resource groups in separate cells. A radial spanning

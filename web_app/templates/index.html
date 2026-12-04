@@ -11,6 +11,7 @@
     <script defer src="/static/vendor/chartjs-plugin-annotation.min.js"></script>
     <link rel="stylesheet" href="/static/css/workswarm.css?v=4">
     <link rel="stylesheet" href="/static/css/console.css?v=4">
+    <link rel="stylesheet" href="/static/css/workspace.css?v=1">
 </head>
 <body class="hold-transition layout-fixed sidebar-mini">
     <!-- Sidebar -->
@@ -18,8 +19,7 @@
         <div class="sidebar-header">
             <div class="brand-mark"><span aria-hidden="true" class="console-icon ci-activity"></span></div>
             <div class="brand-copy">
-                <h1>AgenticSRE</h1>
-                <span>运维控制台</span>
+                <h1>AgenticSRE 工作区</h1>
             </div>
         </div>
         <button id="workspace-find" type="button" aria-haspopup="dialog" aria-controls="workspace-directory">
@@ -103,7 +103,10 @@
         <header class="topbar main-header">
             <div class="topbar-left">
                 <button class="btn-icon" id="toggle-sidebar" type="button" aria-label="切换导航菜单" aria-controls="sidebar" aria-expanded="true"><span aria-hidden="true" class="console-icon ci-list"></span></button>
-                <button class="console-home" type="button" onclick="switchView('overview')">AgenticSRE</button>
+                <div class="workspace-context">
+                <button class="console-home" type="button" onclick="switchView('overview')">运维工作区</button>
+                <p id="view-subtitle">集群健康、工作负载拓扑和近期运维信号</p>
+                </div>
             </div>
             <div class="topbar-right">
                 <span class="badge badge-info" id="cluster-badge">系统连接中...</span>
@@ -122,7 +125,6 @@
         <div class="content-header">
             <div class="page-heading">
                 <h2 id="view-title" tabindex="-1">运维概览</h2>
-                <p id="view-subtitle">集群健康、工作负载拓扑和近期运维信号</p>
             </div>
         </div>
 
@@ -155,7 +157,7 @@
                     </div>
                     <div class="filter-row topo-controls">
                         <div class="topo-view-tabs">
-                            <button class="active" data-topo-view="nodes" onclick="switchTopologyView('nodes')">节点视图</button>
+                            <button class="active" data-topo-view="nodes" onclick="switchTopologyView('nodes')">节点清单</button>
                             <button data-topo-view="dependency" onclick="switchTopologyView('dependency')">依赖图</button>
                         </div>
                         <select id="topo-ns-filter" class="select-sm" onchange="filterTopologyNs()">
@@ -2305,9 +2307,9 @@
         </div>
     </div>
 
-    <script src="/static/js/ontology-network.js?v=1"></script>
+    <script src="/static/js/ontology-network.js?v=2"></script>
     <script src="/static/js/ontology.js?v=7"></script>
     <script src="/static/js/workswarm.js?v=8"></script>
-    <script src="/static/js/app.js?v=168"></script>
+    <script src="/static/js/app.js?v=169"></script>
 </body>
 </html>
