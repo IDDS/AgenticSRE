@@ -417,6 +417,7 @@ const STATIC_REFRESH_VIEWS = new Set([
 // ── Init ──
 document.addEventListener('DOMContentLoaded', () => {
     initNavigation();
+    initWorkspaceDirectory();
     initAIEventActionDelegates();
     initConfigCenterDirtyTracking();
     initRefresh();
@@ -467,6 +468,67 @@ function initAIEventActionDelegates() {
 // Navigation
 // ─────────────────────────────────────────
 
+function initWorkspaceDirectory() {
+    const trigger = document.getElementById('workspace-find');
+    const dialog = document.getElementById('workspace-directory');
+    const input = document.getElementById('directory-query');
+    const results = document.getElementById('directory-results');
+    const empty = document.getElementById('directory-empty');
+    const aliases = {
+        rca: '多智能体诊断 根因分析 RCA', traces: 'Jaeger SkyWalking Span Trace',
+        ontology: 'Semantica 知识图谱', hermes: '运维助手 Hermes',
+    };
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) trigger.querySelector('kbd').textContent = '⌘ K';
+    const entries = [...document.querySelectorAll('#sidebar .nav-item[data-view]')].map(nav => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.append(nav.querySelector('.nav-icon').cloneNode(true), nav.querySelector('.nav-text').textContent);
+        button.addEventListener('click', () => {
+            dialog.close();
+            nav.click();
+            document.getElementById('view-title').focus({preventScroll: true});
+        });
+        results.append(button);
+        return { button, keywords: [button.textContent, nav.dataset.view, aliases[nav.dataset.view] || ''].join(' ').toLowerCase() };
+    });
+
+    function filter() {
+        const query = input.value.trim().toLowerCase();
+        for (const {button, keywords} of entries) button.hidden = !keywords.includes(query);
+        empty.hidden = entries.some(entry => !entry.button.hidden);
+        results.scrollTop = 0;
+    }
+    function openDirectory() {
+        if (dialog.open) return;
+        input.value = '';
+        filter();
+        dialog.showModal();
+        input.focus();
+    }
+    dialog.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.isComposing) {
+            event.preventDefault();
+            event.stopPropagation();
+            dialog.close();
+        }
+    });
+    trigger.addEventListener('click', openDirectory);
+    input.addEventListener('input', filter);
+    input.addEventListener('keydown', event => {
+        if (event.isComposing || !['Enter', 'ArrowDown'].includes(event.key)) return;
+        event.preventDefault();
+        const first = entries.find(entry => !entry.button.hidden)?.button;
+        if (event.key === 'Enter') first?.click();
+        else first?.focus();
+    });
+    document.addEventListener('keydown', event => {
+        if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
+            event.preventDefault();
+            openDirectory();
+        }
+    });
+}
+
 function initNavigation() {
     document.querySelectorAll('.nav-item').forEach(item => {
         item.setAttribute('role', 'button');
@@ -498,7 +560,7 @@ function initNavigation() {
 
     document.getElementById('sidebar-backdrop')?.addEventListener('click', () => setMobileSidebar(false));
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && document.getElementById('sidebar')?.classList.contains('open')) {
+        if (event.key === 'Escape' && !document.getElementById('workspace-directory')?.open && document.getElementById('sidebar')?.classList.contains('open')) {
             setMobileSidebar(false);
             document.getElementById('toggle-sidebar')?.focus();
         }

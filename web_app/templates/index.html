@@ -10,7 +10,7 @@
     <script defer src="/static/vendor/chartjs-adapter-date-fns.bundle.min.js"></script>
     <script defer src="/static/vendor/chartjs-plugin-annotation.min.js"></script>
     <link rel="stylesheet" href="/static/css/workswarm.css?v=4">
-    <link rel="stylesheet" href="/static/css/console.css?v=2">
+    <link rel="stylesheet" href="/static/css/console.css?v=3">
 </head>
 <body class="hold-transition layout-fixed sidebar-mini">
     <!-- Sidebar -->
@@ -22,6 +22,9 @@
                 <span>运维控制台</span>
             </div>
         </div>
+        <button id="workspace-find" type="button" aria-haspopup="dialog" aria-controls="workspace-directory">
+            <span class="find-lens" aria-hidden="true"></span>搜索功能<kbd aria-hidden="true">Ctrl K</kbd>
+        </button>
         <ul class="nav-list">
             <li class="nav-section">生产运维</li>
             <li class="nav-item active nav-primary" data-view="overview"><span aria-hidden="true" class="nav-icon console-icon ci-grid-1x2"></span><span class="nav-text">运维概览</span></li>
@@ -29,20 +32,23 @@
             <li class="nav-item nav-primary" data-view="aievents"><span aria-hidden="true" class="nav-icon console-icon ci-lightning-charge"></span><span class="nav-text">智算事件</span></li>
             <li class="nav-item" data-view="aidashboard"><span aria-hidden="true" class="nav-icon console-icon ci-gpu-card"></span><span class="nav-text">智算观测</span></li>
 
+            <li class="nav-section">智能体与知识</li>
+            <li class="nav-item" data-view="skillops"><span aria-hidden="true" class="nav-icon console-icon ci-sliders"></span><span class="nav-text">Skill 调试</span></li>
+            <li class="nav-item" data-view="hermes"><span aria-hidden="true" class="nav-icon console-icon ci-chat-dots"></span><span class="nav-text">智能助手</span></li>
+            <li class="nav-item" data-view="rca"><span aria-hidden="true" class="nav-icon console-icon ci-diagram-2"></span><span class="nav-text">多智能体根因分析</span></li>
+            <li class="nav-item" data-view="workswarm"><span aria-hidden="true" class="nav-icon console-icon ci-chat-square-text"></span><span class="nav-text">openJiuwen WorkSwarm 诊断</span></li>
+            <li class="nav-item" data-view="ontology"><span aria-hidden="true" class="nav-icon console-icon ci-share"></span><span class="nav-text">本体图谱</span></li>
+
             <li class="nav-section">实验与记录</li>
             <li class="nav-item nav-primary" data-view="loadgen"><span aria-hidden="true" class="nav-icon console-icon ci-speedometer2"></span><span class="nav-text">负载生成</span></li>
             <li class="nav-item nav-primary" data-view="llmfaultlab"><span aria-hidden="true" class="nav-icon console-icon ci-cpu"></span><span class="nav-text">智算故障实验</span></li>
             <li class="nav-item nav-primary" data-view="faultlab"><span aria-hidden="true" class="nav-icon console-icon ci-diagram-3"></span><span class="nav-text">通算故障实验</span></li>
             <li class="nav-item" data-view="reports"><span aria-hidden="true" class="nav-icon console-icon ci-file-earmark-text"></span><span class="nav-text">故障报告</span></li>
-            <li class="nav-item" data-view="workswarm"><span aria-hidden="true" class="nav-icon console-icon ci-chat-square-text"></span><span class="nav-text">openJiuwen WorkSwarm 诊断</span></li>
-            <li class="nav-item" data-view="ontology"><span aria-hidden="true" class="nav-icon console-icon ci-share"></span><span class="nav-text">本体图谱</span></li>
-
             <li class="nav-advanced-group nav-capability-group">
                 <details>
                     <summary class="nav-section nav-section-muted">能力与系统</summary>
                     <div class="nav-advanced-list">
                         <div class="nav-item nav-advanced" data-view="metrics"><span aria-hidden="true" class="nav-icon console-icon ci-graph-up"></span><span class="nav-text">通算指标</span></div>
-                        <div class="nav-item nav-advanced" data-view="skillops"><span aria-hidden="true" class="nav-icon console-icon ci-sliders"></span><span class="nav-text">Skill 调试</span></div>
                         <div class="nav-item nav-advanced" data-view="knowledge"><span aria-hidden="true" class="nav-icon console-icon ci-journal-text"></span><span class="nav-text">故障知识库</span></div>
                         <div class="nav-item nav-advanced" data-view="configcenter"><span aria-hidden="true" class="nav-icon console-icon ci-gear"></span><span class="nav-text">配置中心</span></div>
                         <div class="nav-item nav-advanced" data-view="daemon"><span aria-hidden="true" class="nav-icon console-icon ci-broadcast"></span><span class="nav-text">守护进程</span></div>
@@ -55,12 +61,10 @@
                 <details>
                     <summary class="nav-section nav-section-muted">高级工具</summary>
                     <div class="nav-advanced-list">
-                        <div class="nav-item nav-advanced" data-view="rca"><span aria-hidden="true" class="nav-icon console-icon ci-diagram-2"></span><span class="nav-text">独立根因分析</span></div>
                         <div class="nav-item nav-advanced" data-view="healcenter"><span aria-hidden="true" class="nav-icon console-icon ci-heart-pulse"></span><span class="nav-text">独立自愈中心</span></div>
                         <div class="nav-item nav-advanced" data-view="events"><span aria-hidden="true" class="nav-icon console-icon ci-calendar-event"></span><span class="nav-text">K8s 事件</span></div>
                         <div class="nav-item nav-advanced" data-view="logs"><span aria-hidden="true" class="nav-icon console-icon ci-terminal"></span><span class="nav-text">日志查询</span></div>
                         <div class="nav-item nav-advanced" data-view="traces"><span aria-hidden="true" class="nav-icon console-icon ci-bezier"></span><span class="nav-text">链路追踪</span></div>
-                        <div class="nav-item nav-advanced" data-view="hermes"><span aria-hidden="true" class="nav-icon console-icon ci-chat-dots"></span><span class="nav-text">智能助手</span></div>
                     </div>
                 </details>
             </li>
@@ -73,6 +77,16 @@
         </div>
     </nav>
     <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+    <dialog id="workspace-directory" aria-labelledby="directory-label">
+        <div class="directory-head">
+            <label for="directory-query" id="directory-label">查找工作区功能</label>
+            <form method="dialog"><button type="submit" aria-label="关闭功能搜索">关闭</button></form>
+        </div>
+        <input id="directory-query" type="search" autocomplete="off" placeholder="输入功能名称，如根因分析或 Trace" autofocus>
+        <div id="directory-results" aria-label="功能列表"></div>
+        <p id="directory-empty" role="status" hidden>没有匹配的功能。试试“告警”“诊断”或“图谱”。</p>
+    </dialog>
 
     <!-- Main Content -->
     <main class="main-content content-wrapper">
@@ -107,7 +121,7 @@
 
         <div class="content-header">
             <div class="page-heading">
-                <h2 id="view-title">运维概览</h2>
+                <h2 id="view-title" tabindex="-1">运维概览</h2>
                 <p id="view-subtitle">集群健康、工作负载拓扑和近期运维信号</p>
             </div>
         </div>
@@ -729,7 +743,7 @@
                     </thead>
                     <tbody id="trace-table-body"></tbody>
                 </table>
-                <p class="text-muted" id="trace-empty" style="display:none;padding:20px;text-align:center">选择服务后搜索Trace...</p>
+                <p class="text-muted" id="trace-empty" style="padding:20px;text-align:center">选择服务后点击“搜索”，或输入 Trace ID 查看调用详情。</p>
             </div>
 
             <div class="card" id="trace-detail-card" style="display:none;">
@@ -2285,6 +2299,6 @@
     <script src="/static/js/ontology-network.js?v=1"></script>
     <script src="/static/js/ontology.js?v=7"></script>
     <script src="/static/js/workswarm.js?v=8"></script>
-    <script src="/static/js/app.js?v=166"></script>
+    <script src="/static/js/app.js?v=167"></script>
 </body>
 </html>
