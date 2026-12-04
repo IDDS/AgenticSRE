@@ -215,9 +215,9 @@ body.layout-fixed { font-family: Inter, -apple-system, BlinkMacSystemFont, "Sego
 #directory-empty { padding: 16px 0; color: var(--ws-muted); }
 
 .main-content.content-wrapper, .content-body { background: var(--ws-canvas); }
-.topbar.main-header { background: #202833; border-bottom: 1px solid var(--ws-border); }
+.topbar.main-header { background: var(--ws-panel); border-bottom: 1px solid var(--ws-border); }
 .topbar .console-home, .topbar .btn-icon { color: var(--ws-ink); }
-.topbar .console-home:hover, .topbar .btn-icon:hover { color: var(--ws-highlight); background: #303c4c; }
+.topbar .console-home:hover, .topbar .btn-icon:hover { color: var(--ws-highlight); background: var(--ws-raised); }
 .content-header { background: var(--ws-canvas); border-bottom: 0; }
 .content-header .page-heading h2 { color: var(--ws-ink); }
 .content-header .page-heading h2:focus-visible { outline: none; text-decoration: underline; text-decoration-color: var(--ws-highlight); text-underline-offset: 4px; }
@@ -225,29 +225,29 @@ body.layout-fixed { font-family: Inter, -apple-system, BlinkMacSystemFont, "Sego
 .content-header .page-heading p, .ops-quickbar-label { color: var(--ws-muted); }
 .stat-grid.stat-grid-compact { background: var(--ws-panel); border: 1px solid var(--ws-border); }
 .stat-grid-compact .status-metric + .status-metric { border-inline-start-color: var(--ws-border); }
-.ops-quick-action, .ops-quick-action.primary { background: #232d39; border-color: var(--ws-border); color: var(--ws-ink); }
+.ops-quick-action, .ops-quick-action.primary { background: var(--ws-panel); border-color: var(--ws-border); color: var(--ws-ink); }
 .ops-quick-action .console-icon { color: var(--ws-highlight); }
-.ops-quick-action:hover, .ops-quick-action.primary:hover { background: #314053; color: white; }
+.ops-quick-action:hover, .ops-quick-action.primary:hover { background: #dce8e4; color: var(--ws-ink); }
 #view-traces {
-    --text-primary: var(--ws-ink); --text-secondary: #c9d3df; --text-muted: var(--ws-muted);
-    --bg-primary: #283342; --accent: #85b6fa; color: var(--ws-ink);
+    --text-primary: var(--ws-ink); --text-secondary: var(--ws-muted); --text-muted: var(--ws-muted);
+    --bg-primary: var(--ws-raised); --accent: var(--ws-highlight); color: var(--ws-ink);
 }
 #view-traces .card { background: var(--ws-panel); border-color: var(--ws-border); }
 #view-traces .card-header { background: var(--ws-panel); border-color: var(--ws-border); }
 #view-traces .card-header h3 { color: var(--ws-ink); }
 #view-traces :is(.input-sm,.select-sm,.btn:not(.btn-primary)) {
-    background: #202935; color: var(--ws-ink); border-color: #49586a; color-scheme: dark;
+    background: var(--ws-panel); color: var(--ws-ink); border-color: #8b9991; color-scheme: light;
 }
 #view-traces input::placeholder { color: var(--ws-muted); }
 #view-traces .data-table { background: var(--ws-panel); border-color: var(--ws-border); }
-#view-traces .data-table th { background: #1d2530; color: #becbdc; }
-#view-traces .data-table td { color: var(--ws-ink); border-color: #2b3643; }
-#view-traces .data-table tr:hover td { background: #212e3e; }
-#view-traces .data-table code, #trace-detail-content code { background: #253244; color: #bfd8fc; }
+#view-traces .data-table th { background: var(--ws-raised); color: var(--ws-muted); }
+#view-traces .data-table td { color: var(--ws-ink); border-color: var(--ws-border); }
+#view-traces .data-table tr:hover td { background: #e9eeea; }
+#view-traces .data-table code, #trace-detail-content code { background: #e4ece6; color: var(--ws-highlight); }
 #view-traces .text-muted { color: var(--ws-muted); }
-#rca-evidence-grid .evidence-card { background: #192432; }
+#rca-evidence-grid .evidence-card { background: var(--ws-raised); }
 #rca-evidence-grid .ev-agent { color: var(--ws-ink); }
-#rca-evidence-grid .ev-summary { color: #c7d1df; line-height: 1.65; }
+#rca-evidence-grid .ev-summary { color: var(--ws-ink); line-height: 1.65; }
 
 /* The incident brief and its execution settings form one submission. */
 #view-rca .rca-form { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(230px, 1fr); gap: 14px 22px; }
@@ -266,7 +266,7 @@ body.layout-fixed { font-family: Inter, -apple-system, BlinkMacSystemFont, "Sego
 .rca-evidence-head output { color: var(--console-muted); font-variant-numeric: tabular-nums; }
 #rca-evidence-grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
 #rca-evidence-grid .evidence-card:not([hidden]) { display: grid; grid-template-columns: 2.2em minmax(0,1fr); align-items: baseline; gap: 10px; }
-.ev-seq { color: #abc1db; font: 13px var(--font-mono); text-align: center; }
+.ev-seq { color: var(--ws-muted); font: 13px var(--font-mono); text-align: center; }
 #rca-evidence-grid .ev-summary { overflow-wrap: anywhere; }
 
 .trace-readout { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
@@ -276,13 +276,13 @@ body.layout-fixed { font-family: Inter, -apple-system, BlinkMacSystemFont, "Sego
 .span-inspector summary::before { content: '▸'; color: var(--ws-highlight); }
 .span-inspector[open] summary::before { content: '▾'; }
 .span-inspector summary::-webkit-details-marker { display: none; }
-.span-inspector[open] { background: #1b2531; }
+.span-inspector[open] { background: var(--ws-raised); }
 .span-name { display: grid; min-width: 0; }
 .span-name :is(strong,small) { overflow-wrap: anywhere; }
 .span-name small { color: var(--ws-muted); }
-.span-track { position: relative; overflow: hidden; background: #293544; height: 9px; border-radius: 3px; }
+.span-track { position: relative; overflow: hidden; background: #d6ddd6; height: 9px; border-radius: 3px; }
 .span-track i { position: absolute; height: 100%; min-width: 2px; background: var(--ws-highlight); border-radius: 3px; }
-.span-track i.has-error { background: #ff999d; }
+.span-track i.has-error { background: var(--danger); }
 .span-duration { font-variant-numeric: tabular-nums; text-align: right; }
 .span-inspector dl { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 5px 16px; padding: 10px 24px 14px; }
 .span-inspector dt { color: var(--ws-muted); }

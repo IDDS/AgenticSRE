@@ -17,6 +17,7 @@ async function checkNavigation(page, width) {
         if (await group.count() && !await group.evaluate(el => el.open)) await group.locator('summary').click();
         await entry.click();
         await page.locator('#view-' + view + '.active').waitFor();
+        if (view === 'skillops') await checkSkillContrast(page);
         assert.equal(await entry.getAttribute('aria-current'), 'page', view);
         assert((await page.locator('#view-title').innerText()).trim(), view);
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), view + ' horizontal overflow');
@@ -38,6 +39,30 @@ async function checkNavigation(page, width) {
     await page.locator('.console-home').click();
     await page.locator('#view-overview.active').waitFor();
     return views.length;
+}
+
+async function checkSkillContrast(page) {
+    const selectors = ['.skillops-mode-note span', '.skillops-route-step strong', '.skill-form-grid label'];
+    for (const selector of selectors) {
+        const item = page.locator('#view-skillops ' + selector).first();
+        const ratio = await item.evaluate(el => {
+            const channels = color => color.match(/[\d.]+/g).map(Number);
+            const luminance = rgb => rgb.slice(0, 3).reduce((sum, value, i) => {
+                const c = value / 255;
+                return sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+            }, 0);
+            const foreground = luminance(channels(getComputedStyle(el).color));
+            for (let parent = el; parent; parent = parent.parentElement) {
+                const rgb = channels(getComputedStyle(parent).backgroundColor);
+                if (rgb.length === 3 || rgb[3] === 1) {
+                    const background = luminance(rgb);
+                    return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+                }
+            }
+            throw new Error('No opaque surface for Skill text');
+        });
+        assert(ratio >= 4.5, selector + ' contrast ' + ratio.toFixed(2));
+    }
 }
 
 async function checkOverview(page) {

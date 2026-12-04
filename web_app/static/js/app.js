@@ -5997,8 +5997,8 @@ function renderConfigCenterClusterSummary() {
     const aiClusters = clusters.filter(c => String(c.kind || c.type || '').toLowerCase() === 'ai');
     const generalCount = document.getElementById('cfg-general-count');
     const aiCount = document.getElementById('cfg-ai-count');
-    if (generalCount) generalCount.textContent = String(generalClusters);
-    if (aiCount) aiCount.textContent = String(aiClusters);
+    if (generalCount) generalCount.textContent = String(generalClusters.length);
+    if (aiCount) aiCount.textContent = String(aiClusters.length);
     const statEls = el.querySelectorAll('.config-cluster-stats span strong');
     if (statEls[0]) statEls[0].textContent = String(generalClusters.length);
     if (statEls[1]) statEls[1].textContent = String(aiClusters.length);
