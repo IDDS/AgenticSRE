@@ -46,7 +46,7 @@ body.layout-fixed {
 .sidebar .nav-group:not([open]):has([aria-current="page"]) > summary { color: #b5dcd2; background: #293533; }
 .sidebar .nav-group summary:hover, .sidebar .nav-item:hover { background: #262e30; color: #eef3f2; }
 .sidebar .nav-item {
-    width: 100%; border: 0; text-align: start; background: transparent; font: inherit;
+    text-decoration: none; width: 100%; border: 0; text-align: start; background: transparent; font: inherit;
     padding: 6px 11px; min-height: 34px; font-size: 14px; color: #c0cac9;
 }
 .sidebar .nav-item.active { background: #2c3939; color: #edf4f2; box-shadow: inset 3px 0 #99c8b8; font-weight: 650; }

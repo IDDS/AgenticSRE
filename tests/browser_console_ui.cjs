@@ -59,6 +59,28 @@ async function checkNavigation(page, width) {
     return views.length;
 }
 
+async function checkNativeLinks(page) {
+    const sidebar = page.locator('#sidebar');
+    const entries = await sidebar.locator('a[data-view]').evaluateAll(links =>
+        links.map(link => [link.dataset.view, new URL(link.href).searchParams.get('view') || 'overview']));
+    assert.equal(entries.length, 22);
+    assert(entries.every(([view, destination]) => view === destination));
+    const knowledge = sidebar.getByRole('link', {name: '故障知识库', exact: true});
+    const documentHandle = await page.evaluateHandle(() => document);
+    for (const gesture of [{modifiers: ['ControlOrMeta']}, {button: 'middle'}]) {
+        const [newTab] = await Promise.all([page.context().waitForEvent('page'), knowledge.click(gesture)]);
+        await newTab.locator('#view-knowledge.active').waitFor();
+        assert.equal(new URL(newTab.url()).searchParams.get('view'), 'knowledge');
+        assert(await page.locator('#view-overview.active').isVisible());
+        await newTab.close();
+    }
+    await knowledge.click();
+    await page.locator('#view-knowledge.active').waitFor();
+    assert(await documentHandle.evaluate(original => original === document));
+    await documentHandle.dispose();
+    await page.locator('.console-home').click();
+}
+
 async function checkGroupedNavigation(page, width) {
     const mobile = width <= 768;
     const menu = page.locator('#toggle-sidebar');
@@ -189,6 +211,7 @@ async function checkOverview(page) {
             const errors = [];
             page.on('pageerror', error => errors.push(error.message));
             await page.goto(root, {waitUntil: 'domcontentloaded'});
+            if (width === 1440) await checkNativeLinks(page);
             const count = await checkNavigation(page, width);
             await checkGroupedNavigation(page, width);
             await checkOverview(page);

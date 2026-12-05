@@ -566,7 +566,15 @@ function initNavigation() {
         });
     }
     document.querySelectorAll('#sidebar .nav-item').forEach(item => {
-        item.addEventListener('click', () => {
+        item.addEventListener('keydown', event => {
+            if (event.key === ' ' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                event.preventDefault();
+                if (!event.repeat) item.click();
+            }
+        });
+        item.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
             const wasMobileOpen = document.getElementById('sidebar').classList.contains('open');
             switchView(item.dataset.view);
             setMobileSidebar(false);
@@ -636,6 +644,14 @@ function syncWorkspaceAddress(view, graph, replace = false) {
     for (const [key, value] of Object.entries(fields)) {
         if (view === 'ontology' && graph?.runId && value) url.searchParams.set(key, value);
         else url.searchParams.delete(key);
+    }
+    if (view === 'ontology') {
+        const link = document.querySelector('#sidebar a[data-view="ontology"]');
+        const params = new URLSearchParams({view});
+        for (const key of Object.keys(fields)) {
+            if (url.searchParams.has(key)) params.set(key, url.searchParams.get(key));
+        }
+        link.search = params.toString();
     }
     if (url.href === window.location.href) return;
     if (replace) window.history.replaceState(window.history.state, '', url);
