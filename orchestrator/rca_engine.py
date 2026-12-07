@@ -410,6 +410,7 @@ async def run_rca(
     initial_evidence: Optional[Dict[str, Any]] = None,
     skill_workflow: Optional[Dict[str, Any]] = None,
     analysis_phases: Optional[List[str]] = None,
+    remediation_executor: Optional[Callable] = None,
 ) -> Dict:
     """
     Execute the full hypothesis-driven RCA pipeline.
@@ -655,6 +656,7 @@ async def run_rca(
         session.hypothesis_history.append(generation_record)
         emit(generation_record)
         pending_agents = []
+        metric_target = None
         timeout_s = getattr(cfg.pipeline, "evidence_agent_timeout_s", 45)
         
         for iteration in range(max_iter):
@@ -763,7 +765,7 @@ async def run_rca(
                 if name == "metric_agent":
                     return metric_agent.analyze(_agent_query(
                         analysis_incident_query, agent_context, collaboration_policy, collaboration_optimizer, name
-                    ), namespace)
+                    ), namespace, **({"impact_target": metric_target} if metric_target else {}))
                 if name == "log_agent":
                     return log_agent.analyze(_agent_query(
                         analysis_incident_query, agent_context, collaboration_policy, collaboration_optimizer, name
@@ -860,6 +862,7 @@ async def run_rca(
                 "before":strategy_record["before"],"after":strategy_record["after"]})
             emit(strategy_record)
             pending_agents = strategy_record["decision"]["next_agents"]
+            metric_target = strategy_record["decision"].get("metric_target")
 
             session.iterations.append({
                 "iteration": iteration + 1,
@@ -1403,7 +1406,15 @@ async def run_rca(
             emit({"event": "phase_start", "phase": 9, "name": "RECOVERY"})
             log("\n🛠️ Initiating self-healing...")
             remediation_agent = RemediationAgent(llm, registry, cfg)
-            rem_result = await remediation_agent.remediate(final_result, final_result.get("confidence", 0))
+            from agents.remediation_agent import recovery_service_target
+            remediation_agent.namespace = namespace
+            remediation_agent.verification_target = recovery_service_target(
+                final_result, session.evidence, memory_scope.cluster_id, namespace)
+            if remediation_executor is None:
+                # Standalone callers without a durable execution store return the plan.
+                remediation_agent.require_approval = True
+            rem_result = await remediation_agent.remediate(
+                final_result, final_result.get("confidence", 0), False, remediation_executor)
             session.evidence["remediation"] = rem_result
             log(f"  Remediation status: {rem_result.get('status', 'N/A')}")
             if rem_result.get("status") == "pending_approval":

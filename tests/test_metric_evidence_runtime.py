@@ -49,6 +49,22 @@ def test_namespaced_query_does_not_use_unbound_node_metrics():
     assert all('node_' not in call['query'] for call in prom.calls)
 
 
+def test_endpoint_followup_requests_only_service_http_series_in_observation_window():
+    prom = Prom([{'metric': {'namespace': 'shop', 'service': name},
+                  'values': [[399, '9'], [970, '1'], [1000, '2'], [1001, '10']]}
+                 for name in ('gateway', 'unrelated')])
+    agent = MetricAgent(Model(), SimpleNamespace(get=lambda _: prom))
+    agent.summarize = False
+    target = {'namespace':'shop','service':'gateway','uid':'svc-1','end':1000}
+    result = asyncio.run(agent.analyze('incident', 'shop', impact_target=target))
+    assert len(prom.calls) == len(result['evidence_items']) == 3
+    for call in prom.calls:
+        assert 'service="gateway"' in call['query'] and 'namespace="shop"' in call['query']
+        assert (float(call['start']), float(call['end'])) == (400, 1000)
+    assert all(item['service'] == 'gateway' and item['raw_ref']['samples'] == [[970.,1.],[1000.,2.]]
+               for item in result['evidence_items'])
+
+
 def test_nonfinite_and_invalid_samples_cannot_be_observations():
     series = {'values': [[1, 'NaN'], [2, '+Inf'], [3, 'bad'], [], [4, '2'], ['NaN', '4']]}
     assert MetricAgent._samples(series) == [[4., 2.]]

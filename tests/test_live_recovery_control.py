@@ -6,6 +6,14 @@ from scripts.live_recovery_control import scale_patch, snapshot
 from scripts.validate_live_business_recovery import no_truth, try_approved_recovery
 
 
+def test_application_image_includes_recovery_validation_helper():
+    from pathlib import Path
+    import shlex
+    root = Path(__file__).resolve().parents[1]
+    assert any('scripts/live_recovery_control.py' in shlex.split(line)[1:-1]
+               for line in (root / 'Dockerfile').read_text().splitlines() if line.startswith('COPY '))
+
+
 def deployment():
     return {'kind': 'Deployment', 'metadata': {'name': 'station', 'namespace': 'testbed',
         'uid': 'incarnation-one', 'resourceVersion': '17', 'generation': 2},

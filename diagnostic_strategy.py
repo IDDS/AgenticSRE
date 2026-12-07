@@ -11,6 +11,7 @@ import json
 import math
 import re
 from collections import Counter
+from datetime import datetime
 
 from operational_ontology import observation_id, observation_entity, committed_tool_observations, result_envelopes
 
@@ -108,6 +109,22 @@ def evidence_catalog(evidence, history, *, limit=24):
                     and raw.get('kind') == 'Service' and raw.get('association') == 'selector_matches_workload_template_not_ownership'
                     and _dict(raw.get('related_workload')).get('uid')):
                 group[-1]['endpoint_impact_check'] = True
+                try:
+                    stamp = datetime.fromisoformat(raw['observed_at'].replace('Z', '+00:00'))
+                    if stamp.tzinfo is not None and raw.get('name') and raw.get('namespace'):
+                        group[-1]['impact_target'] = {'service':raw['name'], 'namespace':raw['namespace'],
+                            'uid':raw['uid'], 'end':stamp.timestamp()}
+                except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+                    pass
+            if (agent == 'metric_agent' and saved.get('signal_type') == 'metric_series_observed'
+                    and saved.get('source') == 'prometheus' and raw.get('metric_name') in
+                    ('http_request_rate', 'http_error_rate', 'http_latency_p99')):
+                labels = _dict(raw.get('labels'))
+                samples = _rows(raw.get('samples'))
+                if (labels.get('service') and labels.get('namespace') and samples
+                        and isinstance(samples[-1], list) and len(samples[-1]) == 2):
+                    group[-1]['http_series'] = {'service':labels['service'], 'namespace':labels['namespace'],
+                                                 'latest':samples[-1][0]}
             projection=_dict(raw.get('spec_checks'))
             if (agent in ('event_agent','event_agent_closure') and saved.get('signal_type')=='pod_spec_checks'
                     and saved.get('source')=='kubectl get pods -o json'
@@ -488,13 +505,21 @@ class InvestigationController:
         # impact measurement inside the existing iteration and source budgets.
         impact_refs = [c['id'] for c in catalog if c.get('endpoint_impact_check') is True
                        and c['id'] in support and c['id'] in novelty['novel_observation_ids']]
-        if impact_refs and 'metric_agent' in untried:
+        targets = [c['impact_target'] for c in catalog if c['id'] in impact_refs and c.get('impact_target')]
+        target = targets[0] if len(targets) == len(impact_refs) == 1 else None
+        measured = target and any(series.get('service') == target['service'] and series.get('namespace') == target['namespace']
+                                  and isinstance(series.get('latest'), (int, float))
+                                  and 0 <= target['end'] - series['latest'] <= 60
+                                  for c in catalog if (series := c.get('http_series')))
+        targeted_read = (target and not measured and 'metric_agent' in self.agents
+                         and self.attempts['metric_agent'] < 2)
+        if targeted_read:
             candidates = ['metric_agent', *(a for a in candidates if a != 'metric_agent')]
         next_agents=candidates[:2]
         next_reasons={a:('hypothesis_requested_failed_source_retry' if a in hints and a in retry
             else 'hypothesis_requested_untried_source' if a in hints
             else 'bounded_failed_source_retry' if a in retry else 'untried_source') for a in next_agents}
-        if impact_refs and 'metric_agent' in next_agents and 'metric_agent' in untried:
+        if targeted_read and 'metric_agent' in next_agents:
             next_reasons['metric_agent'] = 'check_service_impact_after_endpoint_read'
         enough=readiness['ready_for_independent_review']
         if model_unavailable:
@@ -524,6 +549,7 @@ class InvestigationController:
                          "novelty_is_information_gain_bits":False,"cross_incident_policy_learned":False}}
         if action == 'continue' and next_reasons.get('metric_agent') == 'check_service_impact_after_endpoint_read':
             record['decision']['endpoint_observation_ids'] = impact_refs
+            record['decision']['metric_target'] = target
         self.rounds.append(record)
         return copy.deepcopy(record)
 

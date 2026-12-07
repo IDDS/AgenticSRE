@@ -175,6 +175,34 @@ async function checkSkillContrast(page) {
     }
 }
 
+async function checkRemediationHistory(page) {
+    const id = 'browser-recovery-fixture';
+    const run = {id, status:'completed', namespace:'shop', events:[{event:'diagnostic_strategy', iteration:1,
+        decision:{metric_target:{namespace:'shop',service:'gateway',end:1796558400}}}],
+        result:{status:'completed', root_cause:'恢复验证界面测试'}, remediation_result:{
+            status:'verification_failed', action_completed:true, business_recovered:false, rollback_available:true,
+            actions:[{description:'恢复副本', status:'executed'}],
+            verification_target:{cluster_id:'qa', namespace:'shop', service:'gateway'},
+            service_verification:{checks:[{ready_endpoints:2}, {type:'business_http', observations:[{status_code:503}]}]},
+        }};
+    await page.route('**/api/rca/' + id + '?*', route => route.fulfill({json:run}));
+    await page.evaluate(id => openRCAHistoryRun(id), id);
+    const panel = page.locator('#rca-remediation-section');
+    const followup = page.locator('#rca-strategy-live').getByText(/指标补证 · shop\/gateway/);
+    assert(await followup.isVisible());
+    assert.match(await followup.textContent(), /2026.*P99/);
+    for (const text of ['已执行 · 恢复副本','恢复验证未通过','qa / shop / gateway','就绪端点 · 2','探测失败（HTTP 503）']) {
+        assert(await panel.getByText(text, {exact:false}).isVisible(), text);
+    }
+    assert(await panel.getByRole('button', {name:'回滚',exact:true}).isVisible());
+    if (process.env.RCA_SCREENSHOT) await panel.screenshot({path:process.env.RCA_SCREENSHOT});
+    run.remediation_result = {status:'running', actions:[{description:'恢复副本',status:'executing'}]};
+    await page.evaluate(id => openRCAHistoryRun(id), id);
+    assert(await panel.getByText('执行结果待核对 · 恢复副本').isVisible());
+    assert(await panel.getByText('业务恢复 · 未验证').isVisible());
+    assert.equal(await panel.getByRole('button', {name:'回滚'}).count(), 0);
+}
+
 async function checkOverview(page) {
     const interval = page.getByLabel('自动刷新间隔');
     if (await interval.isVisible()) await interval.selectOption('0');
@@ -215,6 +243,7 @@ async function checkOverview(page) {
             const count = await checkNavigation(page, width);
             await checkGroupedNavigation(page, width);
             await checkOverview(page);
+            if (width === 1440) await checkRemediationHistory(page);
             assert.deepEqual(errors, []);
             console.log(width, count, 'views, sidebar, focus, refresh, topology and icon font passed');
             await page.close();

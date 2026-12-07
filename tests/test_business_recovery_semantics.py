@@ -112,6 +112,35 @@ def verify(p):
         profiles=[p], cluster_id='test', namespace='test', service='api')
 
 
+@pytest.mark.parametrize("path,expected,status", [
+    ("/status-failed", False, "verification_failed"), ("/ok", True, "executed"),
+    ("", None, "verification_pending"),
+])
+def test_rca_verifies_bound_service_after_successful_write(business_endpoint, monkeypatch, path, expected, status):
+    from agents.remediation_agent import RemediationAgent
+    from tools.base_tool import ToolResult
+    url, calls = business_endpoint
+    cfg = SimpleNamespace(kubernetes=SimpleNamespace(cluster_id="test"), remediation=SimpleNamespace(
+        enabled=True, require_approval=True, confidence_threshold=.8,
+        business_recovery_probes=[profile(url + path)] if path else []))
+    registry = SimpleNamespace(get=lambda key: None)
+    agent = RemediationAgent(None, registry, cfg)
+    agent.namespace = "test"
+    agent.verification_target = {"cluster_id":"test","namespace":"test","service":"api","uid":"service-1"}
+    agent._execute_command = lambda cmd: ToolResult(success=True, data="done")
+    def endpoints(tool, ns, service, uid):
+        assert (ns, service, uid) == ("test", "api", "service-1")
+        return {"status":"healthy","ready_endpoints":2}
+    monkeypatch.setattr("agents.service_endpoint_detector.inspect_service_endpoints", endpoints)
+    record = agent.execute_plan({"actions":[{"command":"scale deployment/api --replicas=2",
+                                            "rollback_command":"scale deployment/api --replicas=1"}]})
+    assert record["action_completed"] and record["rollback_available"]
+    assert record["business_recovered"] is expected and record["status"] == status
+    assert bool(calls) == bool(path)
+    if expected is False:
+        assert record["service_verification"]["checks"][-1]["observations"][0]["status_code"] == 503
+
+
 def test_real_json_contract_passes_all_samples_without_value_disclosure(business_endpoint):
     url, calls = business_endpoint
     p = profile(url + '/ok')

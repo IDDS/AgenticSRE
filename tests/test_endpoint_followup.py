@@ -33,6 +33,17 @@ class EndpointFollowupTests(unittest.TestCase):
         self.assertFalse(raw['atomic_snapshot'])
         self.assertIn('not proof of ownership or causation', out['evidence_items'][0]['observation'])
         inspect.assert_called_once()
+        from agents.remediation_agent import recovery_service_target
+        report = {'root_entity': {**self.target, 'kind': 'Deployment', 'cluster_id': 'qa'},
+                  'root_entity_validation': {'observed': True}}
+        events = {'endpoint_followup': {'status': 'complete'}, 'evidence_items': out['evidence_items']}
+        evidence = {'event_agent': events}
+        self.assertEqual(recovery_service_target(report, evidence, 'qa', 'shop'),
+                         {'cluster_id': 'qa', 'namespace': 'shop', 'service': 'gateway', 'uid': 'svc-uid'})
+        self.assertIsNone(recovery_service_target(report, evidence, 'another-cluster', 'shop'))
+        self.assertIsNone(recovery_service_target(report, {**evidence, 'event_agent_closure': {}}, 'qa', 'shop'))
+        events['evidence_items'] = out['evidence_items'] * 2
+        self.assertIsNone(recovery_service_target(report, evidence, 'qa', 'shop'))
 
     def test_failed_endpoint_read_does_not_prove_empty(self):
         with patch('agents.endpoint_followup.inspect_service_endpoints', return_value={'status': 'unknown'}):

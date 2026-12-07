@@ -124,9 +124,19 @@ def test_failed_rollback_is_not_success_or_blindly_retried(setup):
     assert len(setup.calls)==3
 
 
+def test_undo_invalidates_prior_business_verdict_before_first_rollback_write(setup):
+    agent = setup.agent()
+    execution = agent.execute_plan(PLAN)
+    execution.update(business_recovered=True, service_verification={"recovered": True})
+    records = []
+    assert agent.rollback(execution, checkpoint=lambda r: records.append(copy.deepcopy(r)))["status"] == "rolled_back"
+    assert all(r["business_recovered"] is None and r["verification_scope"] == "rollback_unverified" for r in records)
+    assert records[-1]["forward_service_verification"] == {"recovered":True}
+
+
 def test_checkpoint_failure_prevents_writes(setup, monkeypatch):
     run=pending_run()
-    monkeypatch.setattr(dashboard, '_save_rca_history', lambda: False)
+    monkeypatch.setattr(dashboard, '_save_rca_history', lambda **kwargs: False)
     with pytest.raises(dashboard.HTTPException) as exc:
         asyncio.run(dashboard.rca_remediation_approve(run['id']))
     assert exc.value.status_code==503
@@ -154,8 +164,8 @@ def test_read_only_runtime_failure_still_falls_back(monkeypatch):
 def test_checkpoint_loss_after_write_blocks_further_actions_and_replay(setup, monkeypatch):
     run=pending_run()
     save=dashboard._save_rca_history
-    def fail_after_write():
-        return False if setup.calls else save()
+    def fail_after_write(**kwargs):
+        return False if setup.calls else save(**kwargs)
     monkeypatch.setattr(dashboard, '_save_rca_history', fail_after_write)
     with pytest.raises(dashboard.HTTPException) as exc:
         asyncio.run(dashboard.rca_remediation_approve(run['id']))
@@ -182,6 +192,42 @@ def test_concurrent_operation_is_rejected_before_writes(setup):
         assert setup.calls==[]
     finally:
         dashboard._RCA_REMEDIATION_LOCK.release()
+
+
+def test_automatic_action_process_exit_retains_intent_and_blocks_replay(setup, tmp_path):
+    import multiprocessing
+    import os
+    run = pending_run()
+    marker = tmp_path / "writes"
+    def worker():
+        agent = setup.agent()
+        agent.require_approval = False
+        def interrupt_after_mutation(command):
+            marker.write_text(command)
+            os._exit(29)
+        agent._execute_command = interrupt_after_mutation
+        asyncio.run(agent.remediate({}, 1, execute=lambda obj, plan:
+            dashboard._execute_automatic_rca_plan(run["id"], obj, plan)))
+    child = multiprocessing.get_context("fork").Process(target=worker)
+    child.start()
+    child.join(10)
+    assert child.exitcode == 29
+    assert marker.read_text() == PLAN["actions"][0]["command"]
+    dashboard._state["rca_runs"].clear()
+    dashboard._load_rca_history()
+    record = dashboard._state["rca_runs"][run["id"]]["remediation_result"]
+    assert [a["status"] for a in record["actions"]] == ["executing", "pending"]
+    with pytest.raises(dashboard.HTTPException) as blocked:
+        dashboard._execute_automatic_rca_plan(run["id"], setup.agent(), PLAN)
+    assert blocked.value.status_code == 409
+    assert asyncio.run(dashboard.rca_remediation_rollback(run["id"]))["error"] == "action_outcome_unknown"
+    assert not setup.calls
+
+
+def test_cluster_health_alone_leaves_business_unverified(setup):
+    record = setup.agent().execute_plan(PLAN)
+    assert record["action_completed"] and record["verification_scope"] == "cluster"
+    assert record["business_recovered"] is None and record["status"] == "verification_pending"
 
 
 def test_missing_undo_blocks_entire_plan_before_first_write(setup):

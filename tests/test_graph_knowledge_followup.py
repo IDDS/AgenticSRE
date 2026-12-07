@@ -87,6 +87,19 @@ async def test_observed_relation_drives_read_and_graph_citation(generation, serv
         agents = ['event_agent', 'log_agent', 'trace_agent', 'metric_agent']
         routed = decision([receipt['observation_id']], 10, agents)
         assert routed['next_agents'][0] == 'metric_agent' and routed['endpoint_observation_ids'] == [receipt['observation_id']]
+        target = routed['metric_target']
+        assert (target['service'], target['namespace'], target['uid']) == ('gateway', 'shop', 'svc-uid')
+        def after_metrics(attempts, measured):
+            ctrl = InvestigationController(agents, max_iterations=3, confidence_threshold=.9)
+            ctrl.attempts['metric_agent'] = attempts
+            rows = [*catalog, {'agent':'metric_agent','id':'metric-1','semantic_fingerprint':'http-1',
+                               'http_series':{'service':measured,'namespace':'shop','latest':target['end']}}]
+            return ctrl.decide(iteration=2, before=[], after=[{'id':'H1','supporting_evidence_ids':[receipt['observation_id']]}],
+                               catalog=rows, novelty=ctrl.observe(rows), selected_agents=['event_agent'],
+                               results={'event_agent':result}, plan={}, budget_remaining=10)['decision']
+        assert after_metrics(1, 'unrelated')['metric_target'] == target
+        assert 'metric_target' not in after_metrics(1, 'gateway')
+        assert 'metric_target' not in after_metrics(2, 'unrelated')
         assert decision([], 10, agents).get('endpoint_observation_ids') is None
         assert decision([receipt['observation_id']], 0, agents)['next_agents'] == []
         assert decision([receipt['observation_id']], 10, agents[:-1]).get('endpoint_observation_ids') is None

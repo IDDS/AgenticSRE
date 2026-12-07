@@ -14,6 +14,32 @@ from tools.llm_client import LLMClient
 logger = logging.getLogger(__name__)
 
 
+def recovery_service_target(report, evidence, cluster_id, namespace):
+    """Select the single Service observed for the UID-bound root Deployment."""
+    root = report.get("root_entity") or {}
+    if (not cluster_id or not namespace or not isinstance(root, dict)
+            or root.get("kind") != "Deployment" or root.get("cluster_id") != cluster_id
+            or root.get("namespace") != namespace or not root.get("uid")
+            or not root.get("resource_version")
+            or (report.get("root_entity_validation") or {}).get("observed") is not True):
+        return None
+    events = evidence.get("event_agent_closure", evidence.get("event_agent")) or {}
+    if (events.get("endpoint_followup") or {}).get("status") != "complete" or events.get("collection_errors"):
+        return None
+    facts = [item for item in events.get("evidence_items", []) if isinstance(item, dict)
+             and item.get("signal_type") == "service_endpoint_slice_followup"]
+    if len(facts) != 1 or facts[0].get("source") != "kubectl UID-bound Service and EndpointSlice reads":
+        return None
+    raw = facts[0].get("raw_ref") or {}
+    workload = raw.get("related_workload") or {}
+    if (raw.get("kind") != "Service" or raw.get("namespace") != namespace
+            or raw.get("association") != "selector_matches_workload_template_not_ownership"
+            or not raw.get("name") or not raw.get("uid") or raw.get("stale") or raw.get("previous")
+            or any(workload.get(key) != root.get(key) for key in ("kind", "name", "uid", "resource_version"))):
+        return None
+    return {"cluster_id": cluster_id, "namespace": namespace, "service": raw["name"], "uid": raw["uid"]}
+
+
 class RemediationAgent:
     """
     Self-healing remediation agent.
@@ -60,12 +86,15 @@ Generate a remediation plan:
         
         from configs.config_loader import get_config
         cfg = config or get_config()
+        self.cluster_id = getattr(getattr(cfg, "kubernetes", None), "cluster_id", "")
+        self.verification_target = None
+        self.business_probes = getattr(cfg.remediation, "business_recovery_probes", [])
         self.confidence_threshold = cfg.remediation.confidence_threshold
         self.require_approval = cfg.remediation.require_approval
         self.enabled = cfg.remediation.enabled
 
     async def remediate(self, rca_result: Dict, confidence: float = 0.0,
-                         approved: bool = False) -> Dict:
+                         approved: bool = False, execute=None) -> Dict:
         """Execute remediation based on RCA results."""
         
         if not self.enabled:
@@ -82,10 +111,12 @@ Generate a remediation plan:
             return {
                 "status": "pending_approval",
                 "plan": plan,
+                "verification_target": self.verification_target,
                 "message": "Remediation plan requires approval before execution",
             }
 
-        return self.execute_plan(self._generate_plan(rca_result))
+        plan = self._generate_plan(rca_result)
+        return execute(self, plan) if execute is not None else self.execute_plan(plan)
 
     def execute_plan(self, plan: Dict, checkpoint=None) -> Dict:
         """Execute exactly this plan, checkpointing intent before each write.
@@ -107,7 +138,8 @@ Generate a remediation plan:
              "description": item.get("description", ""),
              "command": item["command"], "rollback_command": item["rollback_command"],
              "status": "pending"} for item in copy.deepcopy(specs)
-        ], "requires_manual_review": False, "rollback_available": False}
+        ], "requires_manual_review": False, "rollback_available": False,
+            "verification_target": copy.deepcopy(self.verification_target), "business_recovered": None}
         self.execution = record
         save = checkpoint or (lambda value: None)
         save(record)
@@ -140,6 +172,27 @@ Generate a remediation plan:
         record.update(verification=verification,
                       status="executed" if known_healthy else "verification_failed",
                       requires_manual_review=not known_healthy)
+        record["action_completed"] = True
+        record["verification_scope"] = "cluster"
+        target = self.verification_target
+        if (isinstance(target, dict) and self.cluster_id and self.namespace
+                and target.get("cluster_id") == self.cluster_id and target.get("namespace") == self.namespace
+                and target.get("service") and target.get("uid")):
+            from agents.service_endpoint_detector import inspect_service_endpoints
+            from recovery_verification import verify_business_recovery
+            endpoint = inspect_service_endpoints(self.registry.get("kubectl"), self.namespace, target["service"], target["uid"])
+            ready = {"healthy": True, "unavailable": False}.get(endpoint["status"])
+            receipt = verify_business_recovery(
+                {"status": "unknown" if ready is None else "verified", "recovered": ready, "checks": [endpoint]},
+                profiles=self.business_probes, cluster_id=self.cluster_id, namespace=self.namespace, service=target["service"])
+            business = receipt["recovered"] if receipt["verification_scope"] == "infrastructure_and_business_http" else None
+            status = ("verification_failed" if ready is False or business is False else
+                      "executed" if business is True else "verification_pending")
+            record.update(service_verification=receipt, business_recovered=business,
+                          verification_scope=receipt["verification_scope"], status=status,
+                          requires_manual_review=status != "executed")
+        elif known_healthy:
+            record.update(status="verification_pending", requires_manual_review=True)
         save(record)
         return record
 
@@ -166,6 +219,11 @@ Generate a remediation plan:
             done = any(a.get("status") == "rolled_back" for a in actions)
             return {"status": "rolled_back" if done else "blocked", "requires_manual_review": not done,
                     "actions": copy.deepcopy(actions)}
+        if "forward_business_recovered" not in record:
+            record["forward_business_recovered"] = record.get("business_recovered")
+            if "service_verification" in record:
+                record["forward_service_verification"] = record.pop("service_verification")
+        record.update(business_recovered=None, verification_scope="rollback_unverified")
         save = checkpoint or (lambda value: None)
         for action in eligible:
             action["status"] = "rolling_back"
@@ -184,7 +242,7 @@ Generate a remediation plan:
                 return {"status": "failed", "requires_manual_review": True,
                         "actions": copy.deepcopy(actions)}
             save(record)
-        record.update(status="rolled_back", rollback_available=False)
+        record.update(status="rolled_back", rollback_available=False, requires_manual_review=False)
         save(record)
         return {"status": "rolled_back", "requires_manual_review": False,
                 "actions": copy.deepcopy(actions),

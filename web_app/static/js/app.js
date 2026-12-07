@@ -4402,6 +4402,8 @@ async function startRCA(alertGroup = null, runtimeOverride = '') {
     if (runtime === 'workswarm') _activeRCAAlertKey = null;
 
     state.rcaRunId = data.run_id;
+    state._pendingRemediation = null;
+    document.getElementById('rca-result-content').replaceChildren();
     const progress = document.getElementById('rca-progress');
     progress.style.display = 'block';
     document.getElementById('rca-result-card').style.display = 'none';
@@ -4568,6 +4570,11 @@ function hypothesisRuntimeLabel(summary) {
     return '初始假设 · ' + runtimes[summary.runtime] + outcome;
 }
 
+function serviceMetricFollowupLabel(target) {
+    if (!target?.service || !Number.isFinite(target.end)) return '';
+    return `指标补证 · ${target.namespace}/${target.service} · ${formatTime((target.end - 600) * 1000)} 至 ${formatTime(target.end * 1000)} · 请求速率、5xx 速率、P99 延迟`;
+}
+
 function renderLiveStrategy(event) {
     const parent=document.getElementById('rca-hypotheses');
     if (!parent) return;
@@ -4579,6 +4586,8 @@ function renderLiveStrategy(event) {
     } else {
         const row=document.createElement('p');
         row.textContent=`第 ${event.iteration} 轮：${STRATEGY_REASONS[event.decision?.reason]||event.decision?.reason||''}；新增差异观测 ${event.novelty?.novel_observation_ids?.length||0} 项。`;
+        const focus = serviceMetricFollowupLabel(event.decision?.metric_target);
+        if (focus) row.textContent += ' ' + focus;
         el.appendChild(row);
     }
 }
@@ -5052,6 +5061,7 @@ function renderStrategyAudit(data) {
             ${(r.branch_proposals||[]).length?`<details><summary>新分支的接受与拒绝</summary><pre>${escapeHtml(JSON.stringify(r.branch_proposals,null,2))}</pre></details>`:''}
             <p>下一步信息源：${(r.decision?.next_agents||[]).map(a=>escapeHtml(rcaAgentLabel(a))).join('、')||'本轮已停止，按最终审核状态继续处理'}。</p>
             ${r.decision?.endpoint_observation_ids?.length ? `<p>触发指标核验的端点观测：${refs(r.decision.endpoint_observation_ids)}</p>` : ''}
+            ${r.decision?.metric_target ? `<p>${escapeHtml(serviceMetricFollowupLabel(r.decision.metric_target))}</p>` : ''}
             ${(r.decision?.next_agents||[]).map(a=>`<p>${escapeHtml(rcaAgentLabel(a))}：${escapeHtml(sourceReasons[r.decision?.next_agent_reasons?.[a]]||'此轮未保存来源选择理由')}。</p>`).join('')}</details>`).join('')}
         <strong>竞争假设的独立角色复核</strong><p>此复核使用现有 Judge 调用，可与生成角色使用同一模型；不是人工审核，也不保证判断必然正确。</p>
         ${(data.independent_reviews||[]).length?(data.independent_reviews||[]).map((review,index)=>`<details class="skill-raw-fold"><summary>复核 ${index+1} · ${review.stage==='closure_quality_review'||(review.stage==='agent_skill_final_review'&&data.followup?.attempted)?'补证后复核':review.stage==='agent_skill_final_review'?'最终质量复核':'初次质量复核'} · ${review.blockers?.length?'仍有确认/排除判断未通过':'按最终诊断门禁判断'}</summary>
@@ -5451,7 +5461,7 @@ function renderRemediation(data) {
         el.innerHTML = `<h4>自愈修复方案</h4><div class="rem-status-badge pending">等待审批</div>${plan.estimated_recovery_time ? `<div class="rem-meta">预计恢复时间: ${escapeHtml(plan.estimated_recovery_time)}</div>` : ''}<div class="rem-actions-list">${actionsHtml}</div><div class="rem-buttons"><button class="btn btn-primary" onclick="approveRemediation()">批准执行</button><button class="btn btn-secondary" onclick="dismissRemediation()">拒绝</button></div>`;
     } else if (status === 'disabled') { el.innerHTML = `<div class="rem-status-badge disabled">自愈已禁用</div>`; }
     else if (status === 'skipped') { el.innerHTML = `<div class="rem-status-badge skipped">置信度不足，跳过自愈</div>`; }
-    else if (status === 'executed') { renderRemediationResult(data); return; }
+    else if (Array.isArray(data.actions)) { renderRemediationResult(data); return; }
 
     state._pendingRemediation = el;
     const content = document.getElementById('rca-result-content');
@@ -5463,28 +5473,50 @@ function renderRemediationResult(data) {
     const target = section || document.getElementById('rca-result-content');
     if (!target) return;
     const actions = data.actions || [];
-    let html = `<div class="rca-remediation-section"><h4>自愈执行结果</h4><div class="rem-status-badge executed">已执行</div>`;
+    const statuses = { executed: '动作已执行', failed: '执行失败', verification_pending: '等待恢复验证',
+        verification_failed: '恢复验证未通过', running: '执行尚未确认', rolled_back: '回滚动作已完成',
+        rolling_back: '回滚尚未确认', rollback_failed: '回滚失败', blocked: '需要人工核对' };
+    const business = data.business_recovered === true ? '探测通过' : data.business_recovered === false ? '探测失败' : '未验证';
+    const scope = data.verification_target;
+    const endpoint = data.service_verification?.checks?.[0];
+    const http = data.service_verification?.checks?.find(check => check.type === 'business_http');
+    const last = http?.observations?.at(-1);
+    let html = `<h4>自愈执行结果</h4><div class="rem-status-badge">${escapeHtml(statuses[data.status] || '需要人工核对')}</div>`;
+    html += `<div class="rem-meta">验证服务 · ${scope ? escapeHtml([scope.cluster_id, scope.namespace, scope.service].join(' / ')) : '未绑定'}</div>`;
+    if (endpoint) html += `<div class="rem-meta">就绪端点 · ${Number.isInteger(endpoint.ready_endpoints) ? endpoint.ready_endpoints : '未知'}</div>`;
+    if (!['rolled_back', 'rolling_back', 'rollback_failed'].includes(data.status))
+        html += `<div class="rem-meta">业务恢复 · ${business}${last?.status_code ? '（HTTP ' + escapeHtml(String(last.status_code)) + '）' : ''}</div>`;
     actions.forEach((a, i) => {
-        const ok = a.status === 'executed';
-        html += `<div class="rem-result-item ${ok ? 'success' : 'failed'}"><span>${ok ? '&#10003;' : '&#10007;'} ${escapeHtml(a.description || `Action ${i+1}`)}</span><span class="rem-result-detail">${escapeHtml((a.result || '').substring(0, 100))}</span></div>`;
+        const ok = ['executed', 'rolled_back'].includes(a.status);
+        const label = {executed:'已执行', rolled_back:'已回滚', pending:'等待执行', executing:'执行结果待核对',
+            rolling_back:'回滚结果待核对', failed:'执行结果待核对', rollback_failed:'回滚结果待核对'}[a.status] || '待核对';
+        html += `<div class="rem-result-item ${ok ? 'success' : ''}"><span>${label} · ${escapeHtml(a.description || `动作 ${i+1}`)}</span><span class="rem-result-detail">${escapeHtml(String(a.rollback_result || a.result || '').substring(0, 100))}</span></div>`;
     });
-    if (data.rollback_available) html += `<div class="rem-buttons"><button class="btn btn-warning" onclick="rollbackRemediation()">回滚</button></div>`;
-    html += `</div>`;
-    if (section) section.outerHTML = html; else target.insertAdjacentHTML('beforeend', html);
+    if (data.rollback_available && !actions.some(a => a.outcome_unknown || ['executing','rolling_back','rollback_failed'].includes(a.status)))
+        html += `<div class="rem-buttons"><button class="btn btn-warning" onclick="rollbackRemediation()">回滚</button></div>`;
+    const panel = document.createElement('div');
+    panel.id = 'rca-remediation-section';
+    panel.className = 'rca-remediation-section';
+    panel.innerHTML = html;
+    state._pendingRemediation = panel;
+    if (section) section.replaceWith(panel); else target.appendChild(panel);
 }
 
 async function approveRemediation() {
     if (!state.rcaRunId) return;
+    const runId = state.rcaRunId;
     const btn = event.target; btn.disabled = true; btn.textContent = '执行中...';
-    try { const result = await api(`/api/rca/${state.rcaRunId}/remediation/approve`, { method: 'POST' }); if (result) renderRemediationResult(result); }
+    try { const result = await api(`/api/rca/${runId}/remediation/approve`, { method: 'POST', throwOnError: true }); if (result && state.rcaRunId === runId) renderRemediationResult(result); }
     catch (e) { alert('执行失败: ' + e.message); }
-    btn.disabled = false;
+    btn.disabled = false; btn.textContent = '批准执行';
 }
 
 async function rollbackRemediation() {
     if (!state.rcaRunId) return;
     if (!confirm('确认回滚所有修复操作？')) return;
-    try { const result = await api(`/api/rca/${state.rcaRunId}/remediation/rollback`, { method: 'POST' }); if (result) alert(`回滚完成: ${(result.actions || []).length} 个操作已撤销`); }
+    try { const runId = state.rcaRunId; const result = await api(`/api/rca/${runId}/remediation/rollback`, { method: 'POST' });
+        if (result && state.rcaRunId === runId) { await openRCAHistoryRun(runId, state.rcaViewMode);
+            showToast(result.status === 'rolled_back' ? '回滚动作已完成' : '回滚需要人工核对', result.status === 'rolled_back' ? 'success' : 'warning'); } }
     catch (e) { alert('回滚失败: ' + e.message); }
 }
 
@@ -5633,6 +5665,7 @@ function replayRCAWorkflowRun(run = {}, mode = '') {
         try { handleRCAEvent(evt); } catch (err) { console.warn('Failed to replay RCA event', evt, err); }
     });
     if (run.result) renderRCAFinalResult(run.result);
+    if (run.remediation_result) renderRemediationResult(run.remediation_result);
     const progress = document.getElementById('rca-progress');
     if (progress && (!run.events || !run.events.length) && !run.result) {
         const phases = document.getElementById('rca-phases');

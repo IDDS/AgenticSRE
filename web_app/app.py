@@ -11785,6 +11785,7 @@ async def rca_run(request: Request):
                     initial_evidence=initial_evidence,
                     skill_workflow=skill_workflow,
                     analysis_phases=analysis_phases,
+                    remediation_executor=lambda agent, plan: _execute_automatic_rca_plan(run_id, agent, plan),
                 )
             )
             result_dict = result.to_dict()
@@ -12139,6 +12140,29 @@ async def rca_compare_lineage(run_id: str, before_id: str = "", after_id: str = 
 _RCA_REMEDIATION_LOCK = threading.Lock()
 
 
+def _checkpoint_rca_remediation(run, record):
+    with _RCA_HISTORY_LOCK:
+        previous = run.get("remediation_result")
+        run["remediation_result"] = copy.deepcopy(record)
+        if not _save_rca_history(required_run_id=run["id"]):
+            # Keep the last confirmed intent visible if the post-write save failed.
+            run["remediation_result"] = previous
+            run["persistence_error"] = True
+            raise HTTPException(503, "Cannot checkpoint remediation; stop and reconcile recorded actions")
+
+
+def _execute_automatic_rca_plan(run_id, agent, plan):
+    if not _RCA_REMEDIATION_LOCK.acquire(blocking=False):
+        raise HTTPException(409, "A remediation operation is already running")
+    try:
+        run = _state["rca_runs"][run_id]
+        if run.get("remediation_result") is not None:
+            raise HTTPException(409, "Remediation already attempted; inspect recorded outcome")
+        return agent.execute_plan(plan, checkpoint=lambda record: _checkpoint_rca_remediation(run, record))
+    finally:
+        _RCA_REMEDIATION_LOCK.release()
+
+
 def _run_recorded_rca_remediation(run_id: str, *, rollback: bool = False):
     # Keep the lock in the worker: HTTP cancellation must not release it while
     # a write is still running. This serializes this single-process JSON store.
@@ -12177,16 +12201,14 @@ def _run_recorded_rca_remediation(run_id: str, *, rollback: bool = False):
         agent.namespace = run.get("namespace") or ""
 
         def checkpoint(record):
-            run["remediation_result"] = copy.deepcopy(record)
-            if not _save_rca_history():
-                run["persistence_error"] = True
-                raise HTTPException(503, "Cannot checkpoint remediation; stop and reconcile recorded actions")
+            _checkpoint_rca_remediation(run, record)
 
         if rollback:
             response = agent.rollback(copy.deepcopy(execution), checkpoint=checkpoint)
             run["remediation_rollback"] = copy.deepcopy(response)
             event = "remediation_rollback"
         else:
+            agent.verification_target = rem_data.get("verification_target")
             response = agent.execute_plan(plan, checkpoint=checkpoint)
             checkpoint(response)
             event = "remediation_executed"

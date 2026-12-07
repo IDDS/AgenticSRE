@@ -99,6 +99,7 @@ class Pipeline:
         skill_workflow: Optional[Dict[str, Any]] = None,
         analysis_phases: Optional[List[str]] = None,
         trigger_source: str = "manual",
+        remediation_executor: Optional[Callable] = None,
     ) -> PipelineResult:
         """
         Execute the full 5-phase pipeline for a given trigger (incident description).
@@ -160,6 +161,7 @@ class Pipeline:
                 initial_evidence=initial_evidence,
                 skill_workflow=skill_workflow,
                 analysis_phases=analysis_phases,
+                remediation_executor=remediation_executor,
             )
             result.result = rca_result
             result.status = rca_result.get("status", "unknown")

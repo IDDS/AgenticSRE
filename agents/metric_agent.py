@@ -77,9 +77,15 @@ State missing evidence explicitly; original samples remain available separately.
         self.summarize = True
 
     async def analyze(self, query: str, namespace: str = "",
-                      categories: Optional[List[str]] = None) -> Dict:
+                      categories: Optional[List[str]] = None, *, impact_target: Optional[Dict] = None) -> Dict:
         """Run metric analysis for the given incident query."""
         categories = categories or ["infrastructure", "application", "workload"]
+        if impact_target:
+            if (not namespace or impact_target.get("namespace") != namespace or not impact_target.get("uid")
+                    or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", str(impact_target.get("service", "")))
+                    or not isinstance(impact_target.get("end"), (int, float)) or not math.isfinite(impact_target["end"])):
+                return {"agent": "metric_agent", "error": True, "evidence_items": [], "summary": "服务指标取证范围无效"}
+            categories = ["workload"]
         
         all_results = {}
         all_anomalies = {}
@@ -93,7 +99,8 @@ State missing evidence explicitly; original samples remain available separately.
                 continue
             queries = self.METRIC_QUERIES.get(category, [])
             for metric_name, promql in queries:
-                result = await run_sync_in_daemon_thread(self._fetch_metric, promql, namespace)
+                scope = (impact_target,) if impact_target else ()
+                result = await run_sync_in_daemon_thread(self._fetch_metric, promql, namespace, *scope)
                 if result and result.get("collection_error"):
                     query_errors.append({"metric": metric_name, "error": result["collection_error"]})
                 if result and result.get("results"):
@@ -170,7 +177,7 @@ State missing evidence explicitly; original samples remain available separately.
             "observations_truncated": any(data.get("truncated", False) for data in all_results.values()),
         }
 
-    def _fetch_metric(self, promql: str, namespace: str = "") -> Optional[Dict]:
+    def _fetch_metric(self, promql: str, namespace: str = "", impact_target=None) -> Optional[Dict]:
         """Fetch metric from Prometheus."""
         prom = self.registry.get("prometheus")
         if prom is None:
@@ -180,17 +187,26 @@ State missing evidence explicitly; original samples remain available separately.
                 return {"collection_error": "invalid_namespace"}
             def scoped(match):
                 labels = match.group(2)
-                return match.group(1) + '{' + (labels + ',' if labels else '') + 'namespace=' + json.dumps(namespace) + '}'
+                matchers = [labels] if labels else []
+                matchers.append('namespace=' + json.dumps(namespace))
+                if impact_target:
+                    matchers.append('service=' + json.dumps(impact_target['service']))
+                return match.group(1) + '{' + ','.join(matchers) + '}'
             promql = re.sub(r"\b((?:container|kube|http)_[a-zA-Z0-9_:]+)(?:\{([^}]*)\})?", scoped, promql)
-        end = time.time()
+        end = impact_target["end"] if impact_target else time.time()
         result = prom.execute(query=promql, query_type="range", start=str(end-600),
                               end=str(end), step="30s", max_results=32)
         if not result.success:
             return {"collection_error": result.error or "query_failed"}
         data = dict(result.data or {})
+        data["query"] = promql
         data["results"] = [row for row in data.get("results", [])
                            if isinstance(row, dict) and (not namespace or
                               row.get("metric", {}).get("namespace") == namespace)]
+        if impact_target:
+            data["results"] = [{"metric": row["metric"], "values": [sample for sample in self._samples(row)
+                                if end - 600 <= sample[0] <= end]}
+                               for row in data["results"] if row.get("metric", {}).get("service") == impact_target["service"]]
         return data
 
     @staticmethod
