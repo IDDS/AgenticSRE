@@ -7879,7 +7879,7 @@ def _heal_content_digest(value):
 def _qa_recipe_receipts():
     """Index the small, shipped QA evidence set. It never grants execution eligibility."""
     receipts = {}
-    for path in sorted((APP_DIR / "static" / "recipe-validation").glob("*.json")):
+    for path in sorted((APP_DIR / "static" / "recipe-validation").glob("[!.]*.json")):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             key = (data["recipe"], data["recipe_sha256"], data["template_sha256"])
@@ -8576,8 +8576,8 @@ def _build_heal_suggestions(body: Dict[str, Any]) -> Dict[str, Any]:
             item["executable"] = True
             executable.append(item)
     suggestions = executable
-    if fault_type == "PodCrashLoop":
-        # Deleting the Pod, restarting and undoing a release are alternatives.
+    if fault_type in {"PodCrashLoop", "ImagePullError"}:
+        # Restarting, deleting a Pod, and undoing a release require an explicit choice.
         for item in suggestions:
             item["default_selected"] = diagnostic_command(item["command"]) and (
                 not item.get("rollback_command") or diagnostic_command(item["rollback_command"]))

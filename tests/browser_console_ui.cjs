@@ -51,18 +51,32 @@ async function checkNavigation(page, width) {
             }
             assert.equal(await crash.getByRole('link').count(), 2);
             if (width === 1440 && process.env.CRASH_SCREENSHOT) await crash.screenshot({path:process.env.CRASH_SCREENSHOT});
-            const request = {fault_type:'PodCrashLoop', namespace:'qa', deployment:'shop', pod:'shop-one'};
-            const plan = await (await page.request.post(new URL('/api/heal/suggest', page.url()).href, {data:request})).json();
-            await page.evaluate(({plan,request}) => openHealPlanModal(plan,request), {plan,request});
-            const modal = page.locator('#heal-plan-modal');
-            assert(await modal.isVisible());
-            const defaults = plan.suggestions.filter(s => s.default_selected).map(s => s.command);
-            assert.deepEqual(await page.evaluate(() => collectHealPlanActions().map(s => s.command)), defaults);
-            assert(await page.locator('#heal-plan-select-all').evaluate(el => el.indeterminate));
-            const undo = modal.locator('.heal-plan-action').filter({has:page.locator('.heal-plan-command', {hasText:'rollout undo'})});
-            await undo.locator('input[type="checkbox"]').check();
-            assert(await page.evaluate(() => collectHealPlanActions().some(s => s.command.includes('rollout undo'))));
-            await page.evaluate(() => closeHealPlanModal());
+            const image = page.locator('#heal-recipes .heal-recipe-card').filter({has:page.getByText('ImagePullError', {exact:true})});
+            const images = image.locator('xpath=ancestor::details').last();
+            if (!await images.evaluate(el => el.open)) await images.locator('summary').first().click();
+            assert(await image.getByText('3/4 个动作有 QA 实测', {exact:true}).isVisible());
+            await image.locator('.heal-recipe-actions-fold > summary').click();
+            assert.equal(await image.getByRole('link').count(), 3);
+            for (const link of await image.getByRole('link').all()) {
+                const receipt = await (await page.request.get(new URL(await link.getAttribute('href'), page.url()).href)).json();
+                assert.equal(receipt.recipe, 'ImagePullError');
+                assert(await image.getByText(receipt.summary_zh, {exact:true}).isVisible());
+            }
+            if (width === 1440 && process.env.IMAGE_PULL_SCREENSHOT) await image.screenshot({path:process.env.IMAGE_PULL_SCREENSHOT});
+            for (const fault_type of ['PodCrashLoop', 'ImagePullError']) {
+                const request = {fault_type, namespace:'qa', deployment:'shop', pod:'shop-one'};
+                const plan = await (await page.request.post(new URL('/api/heal/suggest', page.url()).href, {data:request})).json();
+                await page.evaluate(({plan,request}) => openHealPlanModal(plan,request), {plan,request});
+                const modal = page.locator('#heal-plan-modal');
+                assert(await modal.isVisible());
+                const defaults = plan.suggestions.filter(s => s.default_selected).map(s => s.command);
+                assert.deepEqual(await page.evaluate(() => collectHealPlanActions().map(s => s.command)), defaults);
+                assert(await page.locator('#heal-plan-select-all').evaluate(el => el.indeterminate));
+                const undo = modal.locator('.heal-plan-action').filter({has:page.locator('.heal-plan-command', {hasText:'rollout undo'})});
+                await undo.locator('input[type="checkbox"]').check();
+                assert(await page.evaluate(() => collectHealPlanActions().some(s => s.command.includes('rollout undo'))));
+                await page.evaluate(() => closeHealPlanModal());
+            }
             const filter = page.locator('#heal-run-filter');
             const [filtered] = await Promise.all([
                 page.waitForResponse(res => new URL(res.url()).pathname === '/api/heal/runs' &&

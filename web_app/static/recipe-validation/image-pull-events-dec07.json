@@ -1,0 +1,47 @@
+{
+  "recipe": "ImagePullError",
+  "recipe_sha256": "b8e4fa92fc1956dd6cdbf4ecafc4af082a0556a153c6859e8ca0451fa709ce33",
+  "library_revision": "715549ef7e87368567353a3a98c17930b3081c54a0bc4446fd743bb3d9033a20",
+  "action": {
+    "step": "查看镜像拉取事件",
+    "command": "kubectl describe pod <pod> -n <namespace>",
+    "rollback_command": "",
+    "risk": "low"
+  },
+  "template_sha256": "2520d366ac99a439c5d0652692fe47ac949ea02f93e081e13636ac3ffb6b9c1c",
+  "outcome": "passed",
+  "summary_zh": "两轮均从故障 Pod 的事件读到拉取目标镜像时连接被拒绝。查询后车站请求仍然失败。",
+  "evidence_kind": "diagnostic_observation",
+  "trials": [
+    {
+      "started": "2026-12-07T07:50:21.913598+00:00",
+      "namespace": "sre-station-ad81a78ef955",
+      "namespace_removed": true,
+      "skill": "k8s.image_pull_error",
+      "confidence": 0.85,
+      "waiting_reason": "ErrImagePull",
+      "deployment_image": "127.0.0.1:1/qa/catalogue:ad81a78ef9554335abb894849ce61606",
+      "fault_http": 502,
+      "run_id": "heal-3b402af65e",
+      "status": "diagnostic_completed",
+      "event_reason": "Failed",
+      "registry_error": "connection refused",
+      "station_http_after_query": 502
+    },
+    {
+      "started": "2026-12-07T07:50:21.903634+00:00",
+      "namespace": "sre-station-a28f05f3cde4",
+      "namespace_removed": true,
+      "skill": "k8s.image_pull_error",
+      "confidence": 0.85,
+      "waiting_reason": "ErrImagePull",
+      "deployment_image": "127.0.0.1:1/qa/catalogue:a28f05f3cde44687b3810c37ea134689",
+      "fault_http": 502,
+      "run_id": "heal-cbf98f71d0",
+      "status": "diagnostic_completed",
+      "event_reason": "Failed",
+      "registry_error": "connection refused",
+      "station_http_after_query": 502
+    }
+  ]
+}

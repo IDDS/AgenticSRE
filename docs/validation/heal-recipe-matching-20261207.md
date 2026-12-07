@@ -90,3 +90,20 @@ python3 deploy/remote/qa-station/gateway/accept.py \
 ```
 
 [PodCrashLoop 知识卡及逐动作实测摘要](evidence/heal-recipes-20261207/crashloop-actions.png)
+
+### 镜像拉取失败后的诊断与发布回滚
+
+两次演练各自创建单副本车站目录和独立路由对照，先确认原版本能够返回车站名称，再将目录镜像改为仅指向节点回环地址的不可用引用。两个 Pod 均出现 `ErrImagePull`。车站请求返回 502，同一入口的路由查询继续通过。演练按 Deployment、ReplicaSet 和 Pod 的 UID 核对归属，使用 Agent 的只读 kubectl 执行器运行 `k8s.image_pull_error` 的检测和诊断阶段。
+
+自愈方案默认勾选只读检查。两轮均从 Pod 事件读到目标镜像的连接拒绝错误，Deployment 上配置的镜像引用与出错容器一致。执行这两个动作后仍返回 502，执行记录均为「查询完成」。显式选择回滚动作后，未审批的请求被拒绝。经审批回滚后，原 Deployment 的 UID 和 Pod 模板哈希均与健康基线相同；每轮连续三次查询返回 HTTP 200、业务状态数值 1，首条车站名称非空。临时命名空间均已删除。[Pod 拉取事件](../../web_app/static/recipe-validation/image-pull-events-dec07.json) · [Deployment 镜像引用](../../web_app/static/recipe-validation/image-deployment-image-dec07.json) · [回滚与业务响应](../../web_app/static/recipe-validation/image-rollout-undo-dec07.json)
+
+这组记录覆盖该配方四个动作中的三个。剩余的滚动重启没有本场景的实测记录。镜像仓库拒绝认证、标签不存在以及上一版本本身不可拉取，均需单独验证。
+
+在已配置车站演练环境的 QA 主机执行下列命令，输出路径须为新文件。
+
+```sh
+python3 deploy/remote/qa-station/gateway/accept.py \
+  --image-pull-image agenticsre-qa:imagepull-dec07 --output image-pull-run.json
+```
+
+[镜像拉取失败知识卡及逐动作实测摘要](evidence/heal-recipes-20261207/image-pull-actions.png)

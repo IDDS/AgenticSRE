@@ -88,8 +88,10 @@ def request_api(path, data=None):
         return json.load(response)
 
 
-def run(receipt, save, diagnose, approval_image=None, recipe_image=None, restart_image=None, crashloop_image=None):
-    replicas = 1 if recipe_image or restart_image or crashloop_image else 2
+def run(receipt, save, diagnose, approval_image=None, recipe_image=None, restart_image=None, crashloop_image=None, image_pull_image=None):
+    release_image = crashloop_image or image_pull_image
+    exercise_image = recipe_image or restart_image or release_image
+    replicas = 1 if exercise_image else 2
     token = uuid.uuid4().hex
     ns = "sre-station-" + token[:12]
     receipt["namespace"] = ns
@@ -135,7 +137,7 @@ def run(receipt, save, diagnose, approval_image=None, recipe_image=None, restart
                                          "spec":{"selector":{"app":"catalogue"},"ports":[{"port":8080}]}})
         for role in ("catalogue", "entry"):
             deployment = workload(role, node, replicas)
-            if role == "catalogue" and crashloop_image:
+            if role == "catalogue" and release_image:
                 deployment["spec"]["strategy"] = {"type": "Recreate"}
             if role == "catalogue" and restart_image:
                 # Keep the injected Pod fault until the selected recipe replaces it.
@@ -192,15 +194,19 @@ def run(receipt, save, diagnose, approval_image=None, recipe_image=None, restart
             return now if ready == pods and all(now[p] > n for p,n in counts.items()) else None
 
         window("baseline", pods)
-        if approval_image or recipe_image or restart_image or crashloop_image:
+        if approval_image or exercise_image:
             phase = "readiness_failure" if restart_image else "scale_zero"
-            if crashloop_image:
-                phase = "crashloop"
+            if release_image:
+                phase = "crashloop" if crashloop_image else "image_pull"
                 previous = json.loads(local("get", "deploy/catalogue", "-o", "json"))
                 baseline = hashlib.sha256(json.dumps(previous["spec"]["template"], sort_keys=True).encode()).hexdigest()
-                command = ["sh", "-c", "echo QA_CATALOGUE_CONFIG_INVALID >&2; exit 42"]
-                patch = [{"op":"test", "path":"/metadata/uid", "value":previous["metadata"]["uid"]},
-                         {"op":"replace", "path":"/spec/template/spec/containers/0/command", "value":command}]
+                patch = [{"op":"test", "path":"/metadata/uid", "value":previous["metadata"]["uid"]}]
+                container_path = "/spec/template/spec/containers/0/"
+                if crashloop_image:
+                    changes = {"command":["sh", "-c", "echo QA_CATALOGUE_CONFIG_INVALID >&2; exit 42"]}
+                else:
+                    changes = {"image":f"127.0.0.1:1/qa/catalogue:{token}", "imagePullPolicy":"IfNotPresent"}
+                patch.extend({"op":"replace", "path":container_path + key, "value":value} for key, value in changes.items())
                 local("patch", "deploy/catalogue", "--type=json", "-p", json.dumps(patch))
             elif restart_image:
                 fail(next(iter(pods)))
@@ -222,15 +228,15 @@ def run(receipt, save, diagnose, approval_image=None, recipe_image=None, restart
                 save()
             args = ["docker", "run", "--rm", "--pull=never", "--network=host", "--tmpfs", "/app/data",
                     "--tmpfs", "/app/logs", "-v", f"{Path.home()}/.kube/config:/root/.kube/config:ro",
-                    "-e", "PYTHONPATH=/app", "-i", approval_image or recipe_image or restart_image or crashloop_image, "python", "-", ns, uid, token, port]
+                    "-e", "PYTHONPATH=/app", "-i", approval_image or exercise_image, "python", "-", ns, uid, token, port]
             if restart_image:
                 args.append("restart")
-            if crashloop_image:
-                args.extend(["crashloop", baseline, previous["metadata"]["uid"]])
-            script = "recipe_recovery.py" if recipe_image or restart_image or crashloop_image else "approved_recovery.py"
+            if release_image:
+                args.extend([phase, baseline, previous["metadata"]["uid"]])
+            script = "recipe_recovery.py" if exercise_image else "approved_recovery.py"
             with (HERE / script).open() as source:
                 output = subprocess.run(args, stdin=source, stdout=subprocess.PIPE, text=True, timeout=240, check=True)
-            receipt["recipe_execution" if recipe_image or restart_image or crashloop_image else "approved_execution"] = json.loads(output.stdout)
+            receipt["recipe_execution" if exercise_image else "approved_execution"] = json.loads(output.stdout)
             save()
             local("rollout", "status", "deploy/catalogue", "--timeout=75s", timeout=85)
             def restored():
@@ -279,6 +285,7 @@ if __name__ == "__main__":
     mode.add_argument("--recipe-image", help="run the ServiceUnavailable recipe against the temporary single-replica deployment")
     mode.add_argument("--restart-image", help="exercise the selected rollout restart and undo against an unready QA Pod")
     mode.add_argument("--crashloop-image", help="exercise previous-container logs and undo a broken QA release")
+    mode.add_argument("--image-pull-image", help="observe a real kubelet pull failure and undo the broken QA release")
     mode.add_argument("--approval-image", help="locally built QA image for the isolated approved-execution case")
     args = parser.parse_args()
     with args.output.open("x") as stream:
@@ -291,4 +298,4 @@ if __name__ == "__main__":
         def terminate(signum, frame):
             raise SystemExit(128 + signum)
         signal.signal(signal.SIGTERM, terminate)
-        run(receipt, save, args.diagnose, args.approval_image, args.recipe_image, args.restart_image, args.crashloop_image)
+        run(receipt, save, args.diagnose, args.approval_image, args.recipe_image, args.restart_image, args.crashloop_image, args.image_pull_image)

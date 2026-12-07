@@ -7971,9 +7971,13 @@ function openHealPlanModal(result, sourcePayload = {}, options = {}) {
     document.getElementById('heal-plan-dryrun').checked = true;
     document.getElementById('heal-plan-approved').checked = false;
     document.getElementById('heal-plan-riskack').checked = false;
-    const explicitSelection = _currentHealPlan.fault_type === 'PodCrashLoop';
+    const selectionHints = {
+        PodCrashLoop: '容器反复退出时先查看上次日志。若要回滚，请确认上一发布版本曾正常服务，并勾选对应动作。',
+        ImagePullError: '先查看 Pod 拉取事件和 Deployment 的镜像引用。若要回滚，请确认上一版本的镜像可用，再勾选回滚动作。',
+    };
+    const selectionHint = selectionHints[_currentHealPlan.fault_type];
     document.getElementById('heal-plan-actions').innerHTML = suggestions.length
-        ? suggestions.map((s, i) => renderHealPlanActionEditor(s, i, s.default_selected ?? !explicitSelection)).join('')
+        ? suggestions.map((s, i) => renderHealPlanActionEditor(s, i, s.default_selected ?? !selectionHint)).join('')
         : '<p class="text-muted">未生成可执行动作。请补齐 namespace/pod/deployment/node 后重新生成。</p>';
     syncHealPlanSelection();
     document.getElementById('heal-plan-blocked').innerHTML = blocked.length
@@ -7981,7 +7985,7 @@ function openHealPlanModal(result, sourcePayload = {}, options = {}) {
         : '';
     const out = document.getElementById('heal-plan-output');
     if (out) out.textContent = suggestions.length
-        ? (explicitSelection ? '容器反复退出时先查看上次日志。若要回滚，请确认上一发布版本曾正常服务，并勾选对应动作。\n' : '') + healPlanGateMessage(capability, policy)
+        ? (selectionHint ? selectionHint + '\n' : '') + healPlanGateMessage(capability, policy)
         : '当前没有可执行命令。';
     modal.style.display = 'flex';
 }

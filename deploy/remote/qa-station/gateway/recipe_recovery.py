@@ -20,6 +20,8 @@ def recipe_api(scope, url):
     cfg.kubernetes.cluster_id = "default"
     cfg.kubernetes.use_ssh = False
     cfg.kubernetes.use_dry_run = False
+    cfg.fault_targets.k8s_clusters = [{"id":scope["cluster_id"], "context":cfg.kubernetes.context,
+                                       "kubeconfig":cfg.kubernetes.kubeconfig}]
     cfg.remediation.require_approval = True
     cfg.remediation.business_recovery_probes = [{**{k:scope[k] for k in ("cluster_id","namespace","service")},
         "url":url, "samples":3, "interval_seconds":1, "json_assertions":[
@@ -35,36 +37,73 @@ def recipe_api(scope, url):
     return cfg, client, post
 
 
-def exercise_crashloop(scope, resources, read, http, url, fault_http, baseline, deployment_uid):
+def observe_release(read, deployment_uid, bad_image):
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        pods = json.loads(read("get", "pods", "-l", "app=catalogue", "-o", "json"))["items"]
+        for pod in pods:
+            if pod["metadata"].get("deletionTimestamp"):
+                continue
+            for container in pod["status"].get("containerStatuses", []):
+                reason = container.get("state", {}).get("waiting", {}).get("reason")
+                if bad_image:
+                    matches = reason in {"ErrImagePull", "ImagePullBackOff"} and container["image"] == bad_image
+                else:
+                    matches = reason == "CrashLoopBackOff" and container.get("lastState", {}).get("terminated", {}).get("exitCode") == 42
+                if matches:
+                    owner, = [o for o in pod["metadata"]["ownerReferences"] if o.get("controller") and o["kind"] == "ReplicaSet"]
+                    rs = json.loads(read("get", "rs", owner["name"], "-o", "json"))
+                    assert rs["metadata"]["uid"] == owner["uid"]
+                    assert any(o.get("controller") and o["uid"] == deployment_uid for o in rs["metadata"]["ownerReferences"])
+                    return pod["metadata"]["name"], container, reason
+        time.sleep(1)
+    raise RuntimeError("Kubelet did not report the injected release fault")
+
+
+def exercise_release(scope, resources, read, http, url, fault_http, baseline, deployment_uid, bad_image=None):
     namespace = scope["namespace"]
     dep = resources()
     assert dep["metadata"]["uid"] == deployment_uid and dep["spec"]["replicas"] == 1
     assert dep["metadata"]["annotations"]["deployment.kubernetes.io/revision"] == "2"
-    deadline = time.monotonic() + 80
-    while time.monotonic() < deadline:
-        pods = json.loads(read("get", "pods", "-l", "app=catalogue", "-o", "json"))["items"]
-        crashed = [(p, c) for p in pods for c in p["status"].get("containerStatuses", [])
-                   if c.get("state", {}).get("waiting", {}).get("reason") == "CrashLoopBackOff"
-                   and c.get("lastState", {}).get("terminated", {}).get("exitCode") == 42]
-        if len(crashed) == 1:
-            break
-        time.sleep(1)
+    pod_name, container, reason = observe_release(read, deployment_uid, bad_image)
+    fault = "ImagePullError" if bad_image else "PodCrashLoop"
+    skill = "k8s.image_pull_error" if bad_image else "k8s.pod_crashloop"
+    evidence = {"waiting_reason":reason}
+    if bad_image:
+        assert dep["spec"]["template"]["spec"]["containers"][0]["image"] == bad_image
+        evidence["deployment_image"] = bad_image
     else:
-        raise RuntimeError("Kubelet did not report the injected crash")
-    pod, container = crashed[0]
-    pod_name = pod["metadata"]["name"]
-    reason = container["state"]["waiting"]["reason"]
-    exit_code = container["lastState"]["terminated"]["exitCode"]
-    payload = {**scope, "pod":pod_name, "message":f"{pod_name}: {reason}, exit code {exit_code}; HTTP {fault_http}"}
-    result = http.post("http://127.0.0.1:19542/api/skills/k8s.pod_crashloop/run",
+        evidence.update(last_exit_code=42, restart_count=container["restartCount"])
+    message = f"{pod_name}: {reason}; HTTP {fault_http}"
+    if not bad_image:
+        message += ", exit code 42"
+    payload = {**scope, "pod":pod_name, "message":message}
+    cfg, client, post = recipe_api(scope, url)
+    if bad_image:
+        # The standalone debug endpoint has no cluster runner. Use the agent's
+        # scoped read-only host runner for the Skill's live Pod observation.
+        from skill_runtime.executor import SkillExecutor
+
+        def run_tool(tool, args, target):
+            assert tool == "kubectl" and args["namespace"] == namespace and target["cluster_id"] == scope["cluster_id"]
+            result = dashboard._agent_skill_kubectl_runner(args["command"], namespace, target)
+            if not result["ok"]:
+                raise RuntimeError(f"QA Pod read failed (exit {result['returncode']})")
+            return result
+
+        stages = SkillExecutor.from_dir(dashboard.SKILL_RUNTIME_SKILLS_DIR).run(
+            skill, payload, stages=["detect", "diagnose"], dry_run=True, tool_runner=run_tool).to_dict()["stages"]
+    else:
+        result = http.post(f"http://127.0.0.1:19542/api/skills/{skill}/run",
                        json={"payload":payload, "stages":["detect","diagnose"], "dry_run":True}, timeout=45)
-    result.raise_for_status()
-    stages = result.json()["stages"]
+        result.raise_for_status()
+        stages = result.json()["stages"]
     diagnosis = dict(stages["diagnose"]["output"])
-    assert stages["detect"]["status"] == "matched" and diagnosis["fault_type"] == "PodCrashLoop"
+    assert stages["detect"]["status"] == "matched" and diagnosis["fault_type"] == fault, stages["detect"]["summary"]
+    if bad_image:
+        assert diagnosis["observation_source"] == "kubectl" and bad_image in diagnosis["root_cause"]
     diagnosis["confidence"] = stages["diagnose"]["confidence"]
     body = {**payload, "diagnosis":diagnosis}
-    cfg, client, post = recipe_api(scope, url)
     plan = post("/api/heal/suggest", body)
     assert plan["diagnosis_gate"]["ready"]
     selected = [s["command"] for s in plan["suggestions"] if s["default_selected"]]
@@ -72,9 +111,14 @@ def exercise_crashloop(scope, resources, read, http, url, fault_http, baseline, 
     default_preview = post("/api/heal/execute", {**body, "dry_run":True})
     assert default_preview["commands"] == selected and not default_preview["rollback_commands"]
     library = client.get("/api/heal/recipes").json()
-    raw = next(r for r in dashboard._load_heal_recipes() if r["fault_type"] == "PodCrashLoop")
-    commands = [f"kubectl logs {pod_name} -n {namespace} --tail=120 --previous",
-                f"kubectl rollout undo deployment/catalogue -n {namespace}"]
+    raw = next(r for r in dashboard._load_heal_recipes() if r["fault_type"] == fault)
+    if bad_image:
+        commands = [f"kubectl describe pod {pod_name} -n {namespace}",
+                    f"kubectl get deployment catalogue -n {namespace} -o jsonpath='{{.spec.template.spec.containers[*].image}}'"]
+    else:
+        commands = [f"kubectl logs {pod_name} -n {namespace} --tail=120 --previous"]
+    undo = f"kubectl rollout undo deployment/catalogue -n {namespace}"
+    commands.append(undo)
     runs = []
     cfg.remediation.enabled = True
     cfg.remediation.recommend_only = False
@@ -91,11 +135,21 @@ def exercise_crashloop(scope, resources, read, http, url, fault_http, baseline, 
         assert client.get(f"/api/heal/runs/{run['id']}").json() == run and run["action_success"] is True
         summary = {"action":template, "template_sha256":dashboard._heal_content_digest(template),
                    "run_id":run["id"], "status":run["status"]}
-        if command == commands[0]:
+        if command != undo:
             assert run["status"] == "diagnostic_completed" and run["verification"]["recovered"] is None
-            assert run["results"][0]["stdout"].strip() == "QA_CATALOGUE_CONFIG_INVALID"
+            stdout = run["results"][0]["stdout"].strip()
+            if not bad_image:
+                assert stdout == "QA_CATALOGUE_CONFIG_INVALID"
+                summary["previous_log_marker"] = stdout
+            elif command.startswith("kubectl describe"):
+                events = stdout.partition("Events:")[2]
+                assert any("Failed" in line and bad_image in line and "connection refused" in line for line in events.splitlines())
+                summary["event_reason"] = "Failed"
+                summary["registry_error"] = "connection refused"
+            else:
+                assert stdout == bad_image
+                summary["observed_image"] = stdout
             assert resources()["spec"] == dep["spec"]
-            summary["previous_log_marker"] = "QA_CATALOGUE_CONFIG_INVALID"
             summary["station_http_after_query"] = http.get(url, timeout=6).status_code
             assert summary["station_http_after_query"] in (502, 503, 504)
         else:
@@ -107,9 +161,9 @@ def exercise_crashloop(scope, resources, read, http, url, fault_http, baseline, 
     restored = resources()
     digest = hashlib.sha256(json.dumps(restored["spec"]["template"], sort_keys=True).encode()).hexdigest()
     assert digest == baseline and restored["metadata"]["uid"] == deployment_uid and restored["spec"]["replicas"] == 1
-    print(json.dumps({"recipe":"PodCrashLoop", "recipe_sha256":dashboard._heal_content_digest(raw),
-                      "library_revision":library["revision"], "skill":"k8s.pod_crashloop", "confidence":diagnosis["confidence"],
-                      "waiting_reason":reason, "last_exit_code":exit_code, "restart_count":container["restartCount"],
+    print(json.dumps({"recipe":fault, "recipe_sha256":dashboard._heal_content_digest(raw),
+                      "library_revision":library["revision"], "skill":skill, "confidence":diagnosis["confidence"],
+                      **evidence,
                       "fault_http":fault_http, "baseline_template_sha256":baseline, "restored_template_sha256":digest,
                       "actions":runs}))
 
@@ -132,8 +186,9 @@ def main(namespace, uid, token, port, mode="scale", baseline=None, deployment_ui
     http.trust_env = False
     fault_http = http.get(url, timeout=6).status_code
     assert fault_http in (502, 503, 504)
-    if mode == "crashloop":
-        exercise_crashloop(scope, resources, read, http, url, fault_http, baseline, deployment_uid)
+    if mode in {"crashloop", "image_pull"}:
+        bad_image = f"127.0.0.1:1/qa/catalogue:{token}" if mode == "image_pull" else None
+        exercise_release(scope, resources, read, http, url, fault_http, baseline, deployment_uid, bad_image)
         return
     dep = resources()
     assert mode in ("scale", "restart")
@@ -210,7 +265,7 @@ def main(namespace, uid, token, port, mode="scale", baseline=None, deployment_ui
         assert resources()["metadata"]["generation"] == restarted["metadata"]["generation"]
         cfg.remediation.recommend_only = False
         rolled_back = post(path, approval)
-        assert rolled_back["success"] and rolled_back["results"][0]["command"] == undo
+        assert rolled_back["success"] and rolled_back["results"][0]["command"] == dashboard._apply_cluster_to_cmd(undo, scope["cluster_id"])
         read("rollout", "status", "deployment/catalogue", "--timeout=60s")
         restored = resources()
         assert restored["metadata"]["uid"] == dep["metadata"]["uid"] and restored["spec"] == dep["spec"]
@@ -345,7 +400,8 @@ def main(namespace, uid, token, port, mode="scale", baseline=None, deployment_ui
     assert resources()["spec"]["replicas"] == 1
     cfg.remediation.recommend_only = False
     undo = post(rollback_path, rollback_body)
-    assert undo["success"] and undo["results"][0]["command"].endswith("--replicas=0")
+    expected_undo = dashboard._apply_cluster_to_cmd(action["rollback_command"], scope["cluster_id"])
+    assert undo["success"] and undo["results"][0]["command"] == expected_undo
     down = resources()
     assert down["metadata"]["uid"] == dep["metadata"]["uid"] and down["spec"]["replicas"] == 0
     rollback_samples = sample_window(False)

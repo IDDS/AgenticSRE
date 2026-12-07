@@ -1,0 +1,45 @@
+{
+  "recipe": "ImagePullError",
+  "recipe_sha256": "b8e4fa92fc1956dd6cdbf4ecafc4af082a0556a153c6859e8ca0451fa709ce33",
+  "library_revision": "715549ef7e87368567353a3a98c17930b3081c54a0bc4446fd743bb3d9033a20",
+  "action": {
+    "step": "查看 Deployment 当前镜像并记录回滚信息",
+    "command": "kubectl get deployment <deployment> -n <namespace> -o jsonpath='{.spec.template.spec.containers[*].image}'",
+    "rollback_command": "",
+    "risk": "low"
+  },
+  "template_sha256": "db403f12b2544239f2c785b91d74e5e3fda570573f05b2ef1ea373b0271ccb9d",
+  "outcome": "passed",
+  "summary_zh": "两轮均读到 Deployment 配置的故障镜像引用，并与出错容器核对一致。查询未改变工作负载。",
+  "evidence_kind": "diagnostic_observation",
+  "trials": [
+    {
+      "started": "2026-12-07T07:50:21.913598+00:00",
+      "namespace": "sre-station-ad81a78ef955",
+      "namespace_removed": true,
+      "skill": "k8s.image_pull_error",
+      "confidence": 0.85,
+      "waiting_reason": "ErrImagePull",
+      "deployment_image": "127.0.0.1:1/qa/catalogue:ad81a78ef9554335abb894849ce61606",
+      "fault_http": 502,
+      "run_id": "heal-6774f0c578",
+      "status": "diagnostic_completed",
+      "observed_image": "127.0.0.1:1/qa/catalogue:ad81a78ef9554335abb894849ce61606",
+      "station_http_after_query": 502
+    },
+    {
+      "started": "2026-12-07T07:50:21.903634+00:00",
+      "namespace": "sre-station-a28f05f3cde4",
+      "namespace_removed": true,
+      "skill": "k8s.image_pull_error",
+      "confidence": 0.85,
+      "waiting_reason": "ErrImagePull",
+      "deployment_image": "127.0.0.1:1/qa/catalogue:a28f05f3cde44687b3810c37ea134689",
+      "fault_http": 502,
+      "run_id": "heal-e036c9d031",
+      "status": "diagnostic_completed",
+      "observed_image": "127.0.0.1:1/qa/catalogue:a28f05f3cde44687b3810c37ea134689",
+      "station_http_after_query": 502
+    }
+  ]
+}

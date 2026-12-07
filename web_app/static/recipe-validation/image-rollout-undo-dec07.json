@@ -1,0 +1,181 @@
+{
+  "recipe": "ImagePullError",
+  "recipe_sha256": "b8e4fa92fc1956dd6cdbf4ecafc4af082a0556a153c6859e8ca0451fa709ce33",
+  "library_revision": "715549ef7e87368567353a3a98c17930b3081c54a0bc4446fd743bb3d9033a20",
+  "action": {
+    "step": "恢复到已验证镜像",
+    "command": "kubectl rollout undo deployment/<deployment> -n <namespace>",
+    "rollback_command": "",
+    "risk": "medium"
+  },
+  "template_sha256": "bd3301e187052ddaa42db7653470efc255ba8f0dc4ad2515ddb2b7f48a1073b7",
+  "outcome": "passed",
+  "summary_zh": "上一版本在故障注入前已通过业务校验。两轮审批回滚后均恢复原 Pod 模板，每轮连续三次车站查询通过业务校验。",
+  "evidence_kind": "approved_recovery",
+  "trials": [
+    {
+      "started": "2026-12-07T07:50:21.913598+00:00",
+      "namespace": "sre-station-ad81a78ef955",
+      "namespace_removed": true,
+      "skill": "k8s.image_pull_error",
+      "confidence": 0.85,
+      "waiting_reason": "ErrImagePull",
+      "deployment_image": "127.0.0.1:1/qa/catalogue:ad81a78ef9554335abb894849ce61606",
+      "fault_http": 502,
+      "run_id": "heal-6be92c20ea",
+      "status": "succeeded",
+      "samples": [
+        {
+          "sample": 1,
+          "at": 1796629850.9811425,
+          "status_code": 200,
+          "header_latency_ms": 29.161,
+          "passed": true,
+          "assertions_passed": true,
+          "assertion_results": [
+            {
+              "index": 1,
+              "op": "equals",
+              "passed": true
+            },
+            {
+              "index": 2,
+              "op": "non_empty",
+              "passed": true
+            }
+          ],
+          "body_bytes": 1051,
+          "response_latency_ms": 29.47
+        },
+        {
+          "sample": 2,
+          "at": 1796629852.0034888,
+          "status_code": 200,
+          "header_latency_ms": 21.57,
+          "passed": true,
+          "assertions_passed": true,
+          "assertion_results": [
+            {
+              "index": 1,
+              "op": "equals",
+              "passed": true
+            },
+            {
+              "index": 2,
+              "op": "non_empty",
+              "passed": true
+            }
+          ],
+          "body_bytes": 1051,
+          "response_latency_ms": 21.768
+        },
+        {
+          "sample": 3,
+          "at": 1796629853.0396657,
+          "status_code": 200,
+          "header_latency_ms": 35.605,
+          "passed": true,
+          "assertions_passed": true,
+          "assertion_results": [
+            {
+              "index": 1,
+              "op": "equals",
+              "passed": true
+            },
+            {
+              "index": 2,
+              "op": "non_empty",
+              "passed": true
+            }
+          ],
+          "body_bytes": 1051,
+          "response_latency_ms": 35.821
+        }
+      ],
+      "baseline_template_sha256": "669967426bbca8afd12e8071792c103afc0227e47b57e02ed6515c261d30c02c",
+      "restored_template_sha256": "669967426bbca8afd12e8071792c103afc0227e47b57e02ed6515c261d30c02c"
+    },
+    {
+      "started": "2026-12-07T07:50:21.903634+00:00",
+      "namespace": "sre-station-a28f05f3cde4",
+      "namespace_removed": true,
+      "skill": "k8s.image_pull_error",
+      "confidence": 0.85,
+      "waiting_reason": "ErrImagePull",
+      "deployment_image": "127.0.0.1:1/qa/catalogue:a28f05f3cde44687b3810c37ea134689",
+      "fault_http": 502,
+      "run_id": "heal-84f9124a28",
+      "status": "succeeded",
+      "samples": [
+        {
+          "sample": 1,
+          "at": 1796629850.9867904,
+          "status_code": 200,
+          "header_latency_ms": 27.863,
+          "passed": true,
+          "assertions_passed": true,
+          "assertion_results": [
+            {
+              "index": 1,
+              "op": "equals",
+              "passed": true
+            },
+            {
+              "index": 2,
+              "op": "non_empty",
+              "passed": true
+            }
+          ],
+          "body_bytes": 1051,
+          "response_latency_ms": 28.19
+        },
+        {
+          "sample": 2,
+          "at": 1796629852.0049431,
+          "status_code": 200,
+          "header_latency_ms": 17.301,
+          "passed": true,
+          "assertions_passed": true,
+          "assertion_results": [
+            {
+              "index": 1,
+              "op": "equals",
+              "passed": true
+            },
+            {
+              "index": 2,
+              "op": "non_empty",
+              "passed": true
+            }
+          ],
+          "body_bytes": 1051,
+          "response_latency_ms": 17.567
+        },
+        {
+          "sample": 3,
+          "at": 1796629853.04019,
+          "status_code": 200,
+          "header_latency_ms": 34.505,
+          "passed": true,
+          "assertions_passed": true,
+          "assertion_results": [
+            {
+              "index": 1,
+              "op": "equals",
+              "passed": true
+            },
+            {
+              "index": 2,
+              "op": "non_empty",
+              "passed": true
+            }
+          ],
+          "body_bytes": 1051,
+          "response_latency_ms": 34.801
+        }
+      ],
+      "baseline_template_sha256": "669967426bbca8afd12e8071792c103afc0227e47b57e02ed6515c261d30c02c",
+      "restored_template_sha256": "669967426bbca8afd12e8071792c103afc0227e47b57e02ed6515c261d30c02c"
+    }
+  ]
+}

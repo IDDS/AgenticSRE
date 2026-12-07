@@ -365,7 +365,8 @@ def test_zero_replica_suggestion_requires_scaling_evidence(client, message, expe
 def test_shipped_qa_receipt_is_bound_to_current_action_and_recipe(client):
     library = client.get('/api/heal/recipes').json()
     covered = [r for r in library['recipes'] if r['qa_action_receipts']]
-    expected = {'ServiceUnavailable': {'0', '1', '2', '3'}, 'PodCrashLoop': {'0', '1'}}
+    expected = {'ServiceUnavailable': {'0', '1', '2', '3'}, 'PodCrashLoop': {'0', '1'},
+                'ImagePullError': {'0', '1', '2'}}
     assert {r['fault_type'] for r in covered} == set(expected)
     for recipe in covered:
         assert recipe['coverage'] == 'unverified'
@@ -383,9 +384,10 @@ def test_shipped_qa_receipt_is_bound_to_current_action_and_recipe(client):
         assert not dashboard._public_heal_recipe(changed)['qa_action_receipts']
         assert not dashboard._public_heal_recipe({**raw,'signals':['new symptom']})['qa_action_receipts']
 
-def test_crashloop_default_plan_only_reads_until_an_action_is_selected(client):
+@pytest.mark.parametrize("fault_type", ["PodCrashLoop", "ImagePullError"])
+def test_release_default_plan_only_reads_until_an_action_is_selected(client, fault_type):
     from skill_runtime.adapters.heal_recipes import diagnostic_command
-    body = {'fault_type':'PodCrashLoop', 'namespace':'qa', 'deployment':'shop', 'pod':'shop-one'}
+    body = {'fault_type':fault_type, 'namespace':'qa', 'deployment':'shop', 'pod':'shop-one'}
     plan = client.post('/api/heal/suggest', json=body).json()
     selected = [s['command'] for s in plan['suggestions'] if s['default_selected']]
     assert selected and all(diagnostic_command(cmd) for cmd in selected)
