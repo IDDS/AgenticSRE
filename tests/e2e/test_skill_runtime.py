@@ -4653,8 +4653,17 @@ def test_legacy_adapter_fallback_is_usable_without_web_app() -> None:
     commands = [item["command"] for item in result["suggestions"]]
     assert result["fault_type"] == "ServiceUnavailable"
     assert "kubectl get endpoints frontend -n default -o wide" in commands
-    assert "kubectl scale deployment/frontend -n default --replicas=1" in commands
+    assert not any(cmd.startswith("kubectl scale ") for cmd in commands)
     assert len(commands) == len(set(commands))
+
+
+def test_shared_signal_cannot_trigger_a_bridge_skill():
+    result = executor.run("k8s.legacy_recipe_bridge", {"message":"container_cpu","pod":"web"},
+                          dry_run=True).to_dict()
+    stages = result["stages"]
+    assert stages["detect"]["status"] == stages["diagnose"]["status"] == "skipped"
+    assert stages["heal"]["status"] == "blocked" and not stages["heal"]["output"].get("suggestions")
+    assert stages["verify"]["status"] == "skipped"
 
 
 def test_legacy_adapter_fallback_materializes_image_recovery() -> None:

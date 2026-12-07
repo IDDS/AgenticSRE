@@ -21,41 +21,24 @@ def _legacy(context: Dict[str, Any]) -> Any:
     return (context.get("adapters") or {}).get("legacy")
 
 
-def _text(payload: Dict[str, Any]) -> str:
-    diagnosis = payload.get("diagnosis") if isinstance(payload.get("diagnosis"), dict) else {}
-    parts = [
-        payload.get("fault_type"),
-        payload.get("message"),
-        payload.get("root_cause"),
-        payload.get("root_cause_component"),
-        diagnosis.get("fault_type"),
-        diagnosis.get("root_cause"),
-        diagnosis.get("remediation_suggestion"),
-    ]
-    return " ".join(str(item or "") for item in parts)
-
-
-def _fault_type(context: Dict[str, Any]) -> str:
-    payload = _payload(context)
-    explicit = str(payload.get("fault_type") or (payload.get("diagnosis") or {}).get("fault_type") or "").strip()
-    if explicit:
-        return explicit
-    legacy = _legacy(context)
-    if legacy:
-        return str(legacy.normalize_heal_fault_type(_text(payload)))
-    return "Unknown"
-
-
 def _legacy_heal(context: Dict[str, Any]) -> Dict[str, Any]:
     cached = context.get("legacy_heal")
     if isinstance(cached, dict):
         return cached
     legacy = _legacy(context)
     if not legacy:
-        return {"status": "unavailable", "suggestions": [], "fault_type": _fault_type(context)}
+        return {"status": "unavailable", "suggestions": [], "fault_type": "UnknownFault"}
     result = legacy.build_heal_suggestions(_payload(context))
     context["legacy_heal"] = result
     return result
+
+
+def _bridge_recipe(context: Dict[str, Any]) -> str:
+    plan = _legacy_heal(context)
+    name = (plan.get("recipe") or {}).get("fault_type")
+    if name and name == plan.get("fault_type") and name not in DEDICATED_FAULT_TYPES:
+        return str(name)
+    return ""
 
 
 def _evidence_from_payload(payload: Dict[str, Any]) -> List[str]:
@@ -74,8 +57,8 @@ def _evidence_from_payload(payload: Dict[str, Any]) -> List[str]:
 
 def detect(context: Dict[str, Any]) -> Dict[str, Any]:
     payload = _payload(context)
-    fault_type = _fault_type(context)
-    matched = bool(fault_type and fault_type not in {"Unknown", *DEDICATED_FAULT_TYPES})
+    fault_type = _bridge_recipe(context)
+    matched = bool(fault_type)
     evidence = _evidence_from_payload(payload)
     if matched:
         evidence.append(f"旧自愈知识库识别故障类型 {fault_type}")
@@ -91,7 +74,9 @@ def detect(context: Dict[str, Any]) -> Dict[str, Any]:
 def diagnose(context: Dict[str, Any]) -> Dict[str, Any]:
     payload = _payload(context)
     diagnosis = payload.get("diagnosis") if isinstance(payload.get("diagnosis"), dict) else {}
-    fault_type = _fault_type(context)
+    fault_type = _bridge_recipe(context)
+    if not fault_type:
+        return {"status": "skipped", "confidence": 0.0, "summary": "未匹配到可桥接的知识库策略"}
     confidence = max(float(diagnosis.get("confidence") or 0.0), 0.8)
     evidence = list((context.get("detect") or {}).get("evidence") or []) or _evidence_from_payload(payload)
     return {
@@ -107,6 +92,8 @@ def diagnose(context: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def heal(context: Dict[str, Any]) -> Dict[str, Any]:
+    if not _bridge_recipe(context):
+        return {"status": "blocked", "confidence": 0.0, "summary": "请先确认适用的故障策略", "suggestions": []}
     result = _legacy_heal(context)
     suggestions = []
     for item in result.get("suggestions") or []:
@@ -135,6 +122,8 @@ def heal(context: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def verify(context: Dict[str, Any]) -> Dict[str, Any]:
+    if not _bridge_recipe(context):
+        return {"status": "skipped", "confidence": 0.0, "summary": "未匹配到可复验的桥接策略", "checks": []}
     result = _legacy_heal(context)
     plan = result.get("verification_plan") if isinstance(result.get("verification_plan"), dict) else {}
     checks = [str(item) for item in plan.get("checks") or [] if str(item).strip()]

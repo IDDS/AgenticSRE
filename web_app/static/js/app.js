@@ -6957,7 +6957,7 @@ const SKILL_DISPLAY_OVERRIDES = {
     'k8s.dns_resolution': ['K8s DNS 解析异常', '诊断 CoreDNS 或 kube-dns 解析失败，并生成受控恢复建议。'],
     'k8s.hpa_scaling_failed': ['K8s HPA 扩缩容失败', '检测 HPA 扩缩容异常、指标缺失和副本数不达预期问题。'],
     'k8s.image_pull_error': ['K8s 镜像拉取失败', '诊断 ImagePullBackOff 和 ErrImagePull，并给出镜像仓库、凭据和镜像名排查建议。'],
-    'k8s.legacy_recipe_bridge': ['旧版自愈知识桥接', '将旧版 Kubernetes 故障类型映射到已验证自愈知识库，保证迁移期间能力连续。'],
+    'k8s.legacy_recipe_bridge': ['旧版自愈知识桥接', '将旧版 Kubernetes 故障类型映射到自愈知识库中的对应策略。'],
     'k8s.network_policy_deny': ['K8s 网络策略阻断', '诊断 NetworkPolicy 或 NetworkChaos 流量阻断问题。'],
     'k8s.node_not_ready': ['K8s 节点 NotReady', '诊断 NodeNotReady 和节点条件异常，并给出受控恢复建议。'],
     'k8s.observability_signal': ['K8s 观测信号诊断', '基于指标异常、TargetDown、时延和错误率生成只读调查计划。'],
@@ -7715,13 +7715,13 @@ function renderHealRecipesMeta(data) {
     const el = document.getElementById('heal-recipes-meta');
     if (!el) return;
     const validation = data.validation || {};
-    const ok = validation.ok !== false;
+    const ok = validation.ok;
     const issues = validation.issues || [];
     el.innerHTML = `
         <div class="heal-recipes-meta-row">
             <span class="badge badge-info">version ${escapeHtml(data.version || '-')}</span>
             <span class="badge badge-info">${escapeHtml(data.total || 0)} 条策略</span>
-            <span class="badge badge-${ok ? 'success' : 'danger'}">${ok ? '校验通过' : '校验失败'}</span>
+            <span class="badge badge-${ok === true ? 'success' : 'warning'}">${ok === true ? '结构校验通过' : ok === false ? '结构校验失败' : '结构校验未记录'}</span>
             ${validation.warning_count ? `<span class="badge badge-warning">${validation.warning_count} warnings</span>` : ''}
             ${validation.error_count ? `<span class="badge badge-danger">${validation.error_count} errors</span>` : ''}
         </div>
@@ -7764,8 +7764,8 @@ function renderHealRecipes(recipes, grouped = null) {
                 ${items.map(r => `<div class="fault-card heal-recipe-card">
                     <div><span class="badge badge-info">${escapeHtml(r.category || '')}</span>
                     <span class="badge badge-${r.risk === 'high' ? 'danger' : r.risk === 'medium' ? 'warning' : 'success'}">${escapeHtml(r.risk || '')}</span>
-                    <span class="badge badge-info">${escapeHtml(r.tier || 'kubectl')}</span>
-                    <span class="badge badge-success">${escapeHtml(r.coverage || 'tested')}</span>
+                    <span class="badge badge-info">${escapeHtml(r.tier === 'diagnostic' ? '只读诊断' : r.tier || 'kubectl')}</span>
+                    <span class="badge badge-info">${r.coverage === 'tested' ? '策略标记为已测试' : !r.coverage || r.coverage === 'unverified' ? '缺少逐条验证记录' : escapeHtml(r.coverage)}</span>
                     ${r.requires_approval ? '<span class="badge badge-warning">审批</span>' : '<span class="badge badge-success">可预演</span>'}</div>
                     <strong>${escapeHtml(r.fault_type || '')}</strong>
                     <button class="btn btn-sm" onclick="editHealRecipe(${(_healRecipeLibrary?.recipes || []).findIndex(item => item.fault_type === r.fault_type)})">编辑策略</button>
@@ -7943,7 +7943,7 @@ function openHealPlanModal(result, sourcePayload = {}, options = {}) {
         `${_currentHealPlan.fault_type || sourcePayload.fault_type || 'unknown'} · namespace ${_currentHealPlan.namespace || sourcePayload.namespace || 'default'}`;
     document.getElementById('heal-plan-summary').innerHTML = `
         <div>
-            <span class="badge badge-${suggestions.length ? 'success' : 'warning'}">${suggestions.length ? '可执行方案' : '无可执行动作'}</span>
+            <span class="badge badge-${suggestions.length ? 'success' : 'warning'}">${_currentHealPlan.fault_type === 'UnknownFault' ? '故障类型待确认' : _currentHealPlan.recipe?.tier === 'diagnostic' ? '只读诊断方案' : suggestions.length ? '可执行方案' : '无可执行动作'}</span>
             <span class="badge badge-${diagnosis ? 'success' : 'warning'}">${diagnosisMode}</span>
             <span class="badge badge-info">pod=${escapeHtml(target.pod || sourcePayload.pod || '-')}</span>
             <span class="badge badge-info">deployment=${escapeHtml(target.deployment || sourcePayload.deployment || '-')}</span>

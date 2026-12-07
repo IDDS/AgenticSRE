@@ -29,7 +29,7 @@ if str(ROOT) not in sys.path:
 
 from fastapi.testclient import TestClient  # noqa: E402
 import web_app.app as app_module  # noqa: E402
-from web_app.app import HEAL_RECIPES, _normalize_heal_fault_type, app  # noqa: E402
+from web_app.app import app  # noqa: E402
 
 
 NAMESPACE = "test-social-network"
@@ -71,7 +71,7 @@ FAULT_PAYLOADS: Dict[str, Dict[str, Any]] = {
     "DeploymentUnhealthy": {"message": "Deployment frontend unhealthy readiness probe failed replicas unavailable"},
     "NetworkPolicyDeny": {"message": "NetworkPolicy egress denied ingress denied for frontend"},
     "HighLatency": {"message": "p99 latency timeout slow service response"},
-    "ServiceUnavailable": {"message": "ServiceUnavailable 5xx no endpoints connection refused"},
+    "ServiceUnavailable": {"message": "ServiceUnavailable 5xx no endpoints connection refused; Deployment replicas=0"},
     "TargetDown": {"message": "[TargetDown] scrape failed target disappeared from Prometheus"},
     "LogErrorSpike": {"message": "log error spike ERROR rate increased after release"},
     "KubeDeploymentReplicasMismatch": {"message": "KubeDeploymentReplicasMismatch expected number of replicas unavailable"},
@@ -130,12 +130,6 @@ def _assert_ok(condition: bool, detail: str) -> None:
 
 def _exercise_fault_type(client: TestClient, fault_type: str) -> Tuple[str, int, int]:
     payload = _base_payload(fault_type)
-    normalized = _normalize_heal_fault_type(payload["message"])
-    _assert_ok(
-        normalized == fault_type or payload["fault_type"] == fault_type,
-        f"diagnosis normalization mismatch: expected={fault_type}, normalized={normalized}",
-    )
-
     capability = client.post("/api/heal/capability", json=payload).json()
     _assert_ok(capability.get("fault_type") == fault_type, f"capability fault_type mismatch: {capability}")
     suggestions = capability.get("suggestions") or []
@@ -177,8 +171,8 @@ def main() -> int:
     created_run_ids: List[str] = []
     failures: List[Tuple[str, str]] = []
     recipes = client.get("/api/heal/recipes").json()
-    fault_types = [r["fault_type"] for r in HEAL_RECIPES]
-    _assert_ok(recipes.get("total") >= len(set(fault_types)), f"recipe api total mismatch: {recipes}")
+    fault_types = [r["fault_type"] for r in recipes["recipes"]]
+    _assert_ok(fault_types and recipes.get("total") == len(set(fault_types)) == len(fault_types), f"recipe api total mismatch: {recipes}")
     _assert_ok(bool(recipes.get("source")), f"recipe api missing source: {recipes}")
     _assert_ok(bool(recipes.get("version")), f"recipe api missing version: {recipes}")
     _assert_ok((recipes.get("validation") or {}).get("ok") is True, f"recipe validation failed: {recipes.get('validation')}")

@@ -13,6 +13,8 @@ from typing import Any, Dict
 
 import yaml
 
+from .heal_recipes import declared_signal_match, recipe_action_allowed, recipe_tier, reports_zero_desired_replicas
+
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 HEAL_RECIPES_FILE = ROOT_DIR / "configs" / "heal_recipes.yaml"
@@ -59,13 +61,11 @@ def _load_recipes() -> list[Dict[str, Any]]:
 def _fallback_normalize_heal_fault_type(text: str) -> str:
     raw = str(text or "")
     lower = raw.lower()
-    for recipe in _load_recipes():
-        fault_type = str(recipe.get("fault_type") or "")
-        if fault_type and fault_type.lower() in lower:
-            return fault_type
-        for signal in recipe.get("signals") or []:
-            if str(signal).lower() in lower:
-                return fault_type
+    recipes = _load_recipes()
+    named = next((r["fault_type"] for r in recipes if r["fault_type"].casefold() == raw.strip().casefold()), None)
+    matched = declared_signal_match(raw, recipes)
+    if matched or named:
+        return matched or named
     if any(token in lower for token in ("503", "service unavailable", "no endpoints", "endpoint")):
         return "ServiceUnavailable"
     if any(token in lower for token in ("crashloop", "back-off restarting")):
@@ -115,7 +115,11 @@ def _fallback_build_heal_suggestions(payload: Dict[str, Any], adapter_error: str
         str(payload.get(key, ""))
         for key in ("fault_type", "message", "root_cause", "root_cause_component", "service", "deployment", "pod", "node")
     )
-    fault_type = _fallback_normalize_heal_fault_type(text)
+    recipes = _load_recipes()
+    named = str(payload.get("fault_type") or (payload.get("diagnosis") or {}).get("fault_type") or "").casefold()
+    fault_type = next((r["fault_type"] for r in recipes if r["fault_type"].casefold() == named), None)
+    if not fault_type:
+        fault_type = _fallback_normalize_heal_fault_type(payload.get("message") or text)
     namespace = _extract_name(payload.get("namespace")) or "default"
     pod = _extract_name(payload.get("pod"))
     deployment = _extract_name(payload.get("deployment") or payload.get("root_cause_component"))
@@ -125,7 +129,6 @@ def _fallback_build_heal_suggestions(payload: Dict[str, Any], adapter_error: str
     current_image = str(payload.get("current_image") or payload.get("bad_image") or "").strip()
     last_good_image = str(payload.get("last_good_image") or payload.get("expected_image") or "").strip()
 
-    recipes = _load_recipes()
     recipe = next((item for item in recipes if item.get("fault_type") == fault_type), None)
     suggestions: list[Dict[str, Any]] = []
     seen_commands: set[str] = set()
@@ -173,7 +176,8 @@ def _fallback_build_heal_suggestions(payload: Dict[str, Any], adapter_error: str
                 }
             )
 
-    if fault_type == "ServiceUnavailable" and deployment:
+    zero_desired = reports_zero_desired_replicas(text)
+    if fault_type == "ServiceUnavailable" and deployment and zero_desired:
         add_suggestion(
             {
                 "step": f"恢复 Deployment {deployment} 至 1 个副本",
@@ -210,6 +214,9 @@ def _fallback_build_heal_suggestions(payload: Dict[str, Any], adapter_error: str
         if endpoint_check["command"] not in seen_commands:
             suggestions.insert(0, endpoint_check)
             seen_commands.add(endpoint_check["command"])
+
+    tier = recipe_tier(recipe) if recipe else None
+    suggestions = [a for a in suggestions if recipe_action_allowed(a, tier, fault_type, zero_desired)]
 
     return {
         "fault_type": fault_type,

@@ -1,0 +1,210 @@
+{
+  "version": "2026-08-06",
+  "revision": "715549ef7e87368567353a3a98c17930b3081c54a0bc4446fd743bb3d9033a20",
+  "validation": {
+    "ok": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "issues": []
+  },
+  "coverage": {
+    "unverified": 34
+  },
+  "counts": {
+    "classes": 34,
+    "exact_matches": 34,
+    "auto_eligible": 0,
+    "actions": 95,
+    "manual_only": 7,
+    "signals": 115,
+    "signal_exact": 93
+  },
+  "different": [
+    [
+      "ProbeFailure",
+      "readiness probe failed",
+      "UnknownFault"
+    ],
+    [
+      "ProbeFailure",
+      "liveness probe failed",
+      "UnknownFault"
+    ],
+    [
+      "PendingScheduling",
+      "FailedScheduling",
+      "UnknownFault"
+    ],
+    [
+      "PendingScheduling",
+      "Insufficient cpu",
+      "UnknownFault"
+    ],
+    [
+      "PendingScheduling",
+      "Insufficient memory",
+      "UnknownFault"
+    ],
+    [
+      "HighCpu",
+      "node_cpu_usage",
+      "UnknownFault"
+    ],
+    [
+      "HighCpu",
+      "container_cpu",
+      "UnknownFault"
+    ],
+    [
+      "HighMemory",
+      "node_memory_usage",
+      "UnknownFault"
+    ],
+    [
+      "HighMemory",
+      "container_memory",
+      "UnknownFault"
+    ],
+    [
+      "HighCPUUsage",
+      "container_cpu",
+      "UnknownFault"
+    ],
+    [
+      "HighCPUUsage",
+      "node_cpu_usage",
+      "UnknownFault"
+    ],
+    [
+      "HighMemoryUsage",
+      "container_memory",
+      "UnknownFault"
+    ],
+    [
+      "HighMemoryUsage",
+      "node_memory_usage",
+      "UnknownFault"
+    ],
+    [
+      "ApiServerUnhealthy",
+      "TargetDown",
+      "UnknownFault"
+    ],
+    [
+      "SchedulingFailed",
+      "FailedScheduling",
+      "UnknownFault"
+    ],
+    [
+      "SchedulingFailed",
+      "Insufficient cpu",
+      "UnknownFault"
+    ],
+    [
+      "SchedulingFailed",
+      "Insufficient memory",
+      "UnknownFault"
+    ],
+    [
+      "DeploymentUnhealthy",
+      "readiness probe failed",
+      "UnknownFault"
+    ],
+    [
+      "DeploymentUnhealthy",
+      "liveness probe failed",
+      "UnknownFault"
+    ],
+    [
+      "HighLatency",
+      "latency",
+      "UnknownFault"
+    ],
+    [
+      "LLMBusinessSLODegraded",
+      "latency",
+      "UnknownFault"
+    ],
+    [
+      "TargetDown",
+      "TargetDown",
+      "UnknownFault"
+    ]
+  ],
+  "examples": {
+    "KubeletUnhealthy": [
+      [
+        "describe",
+        "node"
+      ],
+      [
+        "cordon",
+        "qa-node"
+      ],
+      [
+        "drain",
+        "qa-node"
+      ],
+      [
+        "describe",
+        "pod"
+      ],
+      [
+        "uncordon",
+        "qa-node"
+      ]
+    ],
+    "HighLatency": [
+      [
+        "get",
+        "endpoints"
+      ],
+      [
+        "top",
+        "pod"
+      ],
+      [
+        "rollout",
+        "restart"
+      ],
+      [
+        "scale",
+        "deployment/qa-app"
+      ],
+      [
+        "describe",
+        "pod"
+      ],
+      [
+        "rollout",
+        "status"
+      ],
+      [
+        "rollout",
+        "undo"
+      ]
+    ],
+    "TargetDown": [
+      [
+        "get",
+        "svc,endpoints"
+      ],
+      [
+        "get",
+        "pods"
+      ],
+      [
+        "describe",
+        "pod"
+      ],
+      [
+        "get",
+        "endpoints"
+      ],
+      [
+        "logs",
+        "qa-pod"
+      ]
+    ]
+  }
+}

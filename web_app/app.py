@@ -55,6 +55,8 @@ from integrations.hermes_skill_runtime import HERMES_SKILL_TOOL_NAMES, HERMES_SK
 from skill_runtime.detail import skill_catalog_item_from_definition, skill_detail_from_definition
 from pydantic import ValidationError
 from web_app.workswarm import WorkSwarmRuntime, Turn as WorkSwarmTurn, build_router as build_workswarm_router
+from skill_runtime.adapters.heal_recipes import (declared_signal_match, diagnostic_command, recipe_action_allowed,
+                                               recipe_tier, reports_zero_desired_replicas)
 from skill_runtime.kubectl_safety import readonly_kubectl_args
 from skill_runtime.runtime_evidence import cuda_runtime_evidence, has_abnormal_container_termination
 from vllm_fault_injector.k8s_utils import build_label_selector
@@ -7491,17 +7493,9 @@ def _finalize_ai_event_agent_skill_run(
     _upsert_ai_event(event)
 
 
-def _normalize_heal_fault_type(text: str) -> str:
-    raw = str(text or "")
+def _normalize_heal_fault_type(text: str, recipes=None, primary_signal="") -> str:
+    raw = str(text or "").strip()
     lower = raw.lower()
-    if HEAL_RECIPES_STATE.exists():
-        matches = {r["fault_type"] for r in _load_heal_recipes()
-                   if r.get("updated_at") and any(str(s).lower() in lower for s in r.get("signals", []) if s)}
-        if len(matches) == 1:
-            return matches.pop()
-        # Ambiguous learned signals must not silently select the first strategy.
-        if len(matches) > 1:
-            return "UnknownFault"
     bracket_alert = re.search(r"\[([A-Za-z0-9_.:-]+)\]", raw)
     if bracket_alert:
         alert_name = bracket_alert.group(1).lower()
@@ -7525,6 +7519,10 @@ def _normalize_heal_fault_type(text: str) -> str:
             return "KubeletUnhealthy"
         if "nodeclocknotsynchronising" in alert_name or "nodeclocknotsynchronizing" in alert_name:
             return "NodeClockNotSynchronising"
+    recipes = _load_heal_recipes() if recipes is None else recipes
+    declared = declared_signal_match(primary_signal or raw, recipes)
+    if declared:
+        return declared
     if any(x in lower for x in ("non-existent config key", "non-existent configmap key", "references non-existent key")):
         return "ConfigKeyMissing"
     if any(x in lower for x in ("oomkilled", "out of memory", "exit code 137", "oom")):
@@ -7875,13 +7873,10 @@ def _heal_risk_impact(risk: str, step: str) -> str:
 def _public_heal_recipe(recipe: Dict[str, Any]) -> Dict[str, Any]:
     """Expose recipes in an agenticSnail-compatible shape while keeping actions."""
     actions = list(recipe.get("actions") or recipe.get("example_commands") or [])
-    tier = recipe.get("tier")
-    if not tier:
-        tier = "diagnostic" if all(str(a.get("risk", "low")).lower() == "low" for a in actions) else "kubectl"
     return {
         **recipe,
-        "tier": tier,
-        "coverage": recipe.get("coverage") or "tested",
+        "tier": recipe_tier(recipe),
+        "coverage": recipe.get("coverage") or "unverified",
         "how_fixed": recipe.get("how_fixed") or recipe.get("description") or "",
         "actions": actions,
         "example_commands": actions,
@@ -8211,9 +8206,9 @@ def _score_heal_action(action: Dict[str, Any], context_text: str) -> Dict[str, A
     else:
         score += 10
         reasons.append("命中内置安全规则")
-    if any(x in text for x in ("scaled to zero", "scale to zero", "replicas=0", "0 replicas", "no ready endpoints", "no endpoints")) and "scale deployment" in joined and "--replicas=1" in joined:
+    if any(x in text for x in ("scaled to zero", "scale to zero", "replicas=0", "0 replicas")) and "scale deployment" in joined and "--replicas=1" in joined:
         score += 40
-        reasons.append("RCA 指向副本为 0 或无可用端点，优先恢复副本")
+        reasons.append("RCA 报告期望副本为 0，优先核对副本恢复动作")
     if "no endpoints" in text and "endpoints" in joined:
         score += 12
         reasons.append("检查诊断中提到的 Service Endpoints")
@@ -8316,7 +8311,7 @@ def _build_dynamic_heal_actions(
             _append_heal_action(suggestions, step=f"检查 Service/Endpoints {svc}", command=f"kubectl get endpoints {svc} -n {namespace} -o wide", risk="low")
         if deploy:
             _append_heal_action(suggestions, step=f"检查 Deployment {deploy} 发布状态", command=f"kubectl rollout status deployment/{deploy} -n {namespace}", risk="low")
-            if any(x in diag_lower for x in ("scaled to zero", "scale to zero", "replicas=0", "0 replicas", "no ready endpoints", "no endpoints")):
+            if reports_zero_desired_replicas(diag_lower):
                 _append_heal_action(suggestions, step=f"恢复 Deployment {deploy} 至 1 个副本", command=f"kubectl scale deployment/{deploy} -n {namespace} --replicas=1", rollback_command=f"kubectl scale deployment/{deploy} -n {namespace} --replicas=0", risk="medium")
             _append_heal_action(suggestions, step=f"滚动重启 Deployment {deploy}", command=f"kubectl rollout restart deployment/{deploy} -n {namespace}", rollback_command=f"kubectl rollout undo deployment/{deploy} -n {namespace}", risk="medium")
             _append_heal_action(suggestions, step=f"回滚 Deployment {deploy}", command=f"kubectl rollout undo deployment/{deploy} -n {namespace}", risk="medium")
@@ -8455,7 +8450,8 @@ def _build_heal_suggestions(body: Dict[str, Any]) -> Dict[str, Any]:
                            if re.sub(r"[^a-z0-9]", "", name.lower()) == normalized_type), "") if normalized_type else ""
     if normalized_type == "servicedisruption":
         canonical_type = "ServiceUnavailable"
-    fault_type = canonical_type or _normalize_heal_fault_type(text)
+    primary_signal = body.get("message") or raw.get("reason") or alert.get("title")
+    fault_type = canonical_type or _normalize_heal_fault_type(text, recipes, primary_signal)
     alert_object = _extract_alert_object(alert)
     primary_diagnosis_service = next((str(s) for s in diagnosis_services if s), "")
     involved_kind = str(involved.get("kind") or "").lower()
@@ -8521,6 +8517,10 @@ def _build_heal_suggestions(body: Dict[str, Any]) -> Dict[str, Any]:
             }
             candidate_actions.append(item)
 
+    tier = recipe_tier(recipe) if recipe else None
+    zero_desired = reports_zero_desired_replicas(text)
+    candidate_actions = [a for a in candidate_actions if recipe_action_allowed(a, tier, fault_type, zero_desired)]
+
     for action in sorted(
         (_score_heal_action(item, text) for item in candidate_actions),
         key=lambda x: x.get("selection_score", 0),
@@ -8547,6 +8547,7 @@ def _build_heal_suggestions(body: Dict[str, Any]) -> Dict[str, Any]:
     recipe_public = None
     if recipe:
         recipe_public = {
+            "tier": tier,
             "fault_type": recipe.get("fault_type"),
             "category": recipe.get("category"),
             "risk": recipe.get("risk"),
@@ -13146,6 +13147,9 @@ async def heal_execute(request: Request):
         rollback_commands = [s.get("rollback_command", "") for s in suggestion.get("suggestions", []) if s.get("rollback_command")]
     if not commands:
         raise HTTPException(400, "No executable healing commands")
+    if (suggestion.get("recipe") or {}).get("tier") == "diagnostic" and any(
+            not diagnostic_command(cmd) for cmd in commands + rollback_commands):
+        raise HTTPException(400, "只读诊断策略只接受查询命令")
     max_steps = max(1, int(getattr(cfg.remediation, "max_steps", 5) or 5))
     if not dry_run and len(commands) > max_steps:
         raise HTTPException(400, f"Self-healing command count {len(commands)} exceeds max_steps={max_steps}")

@@ -311,3 +311,52 @@ def test_approval_uses_authenticated_identity_not_client_label(client, monkeypat
     event = client.get('/api/heal/recipes/ImagePullError/history').json()['history'][0]
     assert event['approval']['reviewer'] == 'authenticated-reviewer'
     assert event['approval']['identity_source'] == 'authenticated_session'
+
+
+def test_declared_signal_lookup_and_ambiguous_ownership(client):
+    recipes = client.get('/api/heal/recipes').json()['recipes']
+    owners = {}
+    for recipe in recipes:
+        for signal in recipe['signals']:
+            owners.setdefault(signal.casefold(), set()).add(recipe['fault_type'])
+    for signal, names in owners.items():
+        expected = next(iter(names)) if len(names) == 1 else 'UnknownFault'
+        assert dashboard._normalize_heal_fault_type(signal, recipes) == expected, signal
+        assert legacy._fallback_normalize_heal_fault_type(signal) == expected, signal
+    for text, expected in [('worker reports CUDA out of memory', 'LLMGPUResourcePressure'),
+                           ('[TargetDown] kube-apiserver unavailable', 'ApiServerUnhealthy')]:
+        assert dashboard._normalize_heal_fault_type(text, recipes) == expected
+
+
+def test_coverage_is_reported_only_when_declared(client):
+    assert dashboard._public_heal_recipe({'actions':[]})['coverage'] == 'unverified'
+    assert dashboard._public_heal_recipe({'coverage':'tested'})['coverage'] == 'tested'
+
+
+def test_diagnostic_recipes_never_offer_writes(client):
+    from skill_runtime.adapters.heal_recipes import diagnostic_command
+    diagnostic = [r for r in client.get('/api/heal/recipes').json()['recipes'] if r['tier'] == 'diagnostic']
+    assert {'TargetDown','MetricAnomaly','HighCpu','PendingScheduling'} <= {r['fault_type'] for r in diagnostic}
+    for r in diagnostic:
+        data = {'fault_type':r['fault_type'], 'pod':'web-pod', 'deployment':'web',
+                'service':'web', 'namespace':'shop', 'network_policy':'demo', 'message':'agenticsre-demo'}
+        for plan in (client.post('/api/heal/suggest', json=data).json(), legacy._fallback_build_heal_suggestions(data)):
+            assert plan['suggestions']
+            for action in plan['suggestions']:
+                assert diagnostic_command(action['command'])
+                assert not action.get('rollback_command') or diagnostic_command(action['rollback_command'])
+
+
+@pytest.mark.parametrize('field', ['commands','rollback_commands'])
+def test_override_cannot_write_through_a_diagnostic_recipe(client, field):
+    payload = {'fault_type':'TargetDown', 'commands':['kubectl get pod web'], 'dry_run':True}
+    payload[field] = ['kubectl rollout restart deployment/web']
+    response = client.post('/api/heal/execute', json=payload)
+    assert response.status_code == 400 and '只读诊断' in response.json()['detail']
+
+
+@pytest.mark.parametrize('message,expected', [('no endpoints', False), ('readyReplicas=0', False), ('10 replicas', False), ('Deployment replicas=0', True)])
+def test_zero_replica_suggestion_requires_scaling_evidence(client, message, expected):
+    data = {'fault_type':'ServiceUnavailable', 'deployment':'web', 'service':'web', 'message':message}
+    for plan in (client.post('/api/heal/suggest', json=data).json(), legacy._fallback_build_heal_suggestions(data)):
+        assert any(a['command'].startswith('kubectl scale ') for a in plan['suggestions']) is expected

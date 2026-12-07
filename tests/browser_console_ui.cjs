@@ -17,6 +17,16 @@ async function checkNavigation(page, width) {
         if (await group.count() && !await group.evaluate(el => el.open)) await group.locator('summary').click();
         await entry.click();
         await page.locator('#view-' + view + '.active').waitFor();
+        if (view === 'healcenter') {
+            const card = page.locator('#heal-recipes .heal-recipe-card').filter({has: page.locator('strong').filter({hasText:/^TargetDown$/})});
+            await card.waitFor({state:'attached'});
+            assert(await page.getByText('结构校验通过', {exact:true}).isVisible());
+            const group = card.locator('xpath=ancestor::details').last();
+            if (!await group.evaluate(el => el.open)) await group.locator('summary').first().click();
+            assert(await card.getByText('只读诊断', {exact:true}).isVisible());
+            assert(await card.getByText('缺少逐条验证记录', {exact:true}).isVisible());
+            if (width === 1440 && process.env.KB_SCREENSHOT) await card.screenshot({path:process.env.KB_SCREENSHOT});
+        }
         if (view === 'skillops') {
             await checkSkillContrast(page);
             await page.getByRole('button', {name: '运行调试', exact: true}).click();
