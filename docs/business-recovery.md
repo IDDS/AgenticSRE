@@ -63,6 +63,20 @@ docker exec -i -e PYTHONPATH=/app sre-native7-dashboard python - \
 
 2026-12-07 远端 QA 实测有 1 个就绪端点，目录返回 13 条记录。重载 Dashboard 后三次响应均为 HTTP 200 且断言通过。对照请求同样得到 HTTP 200，但错误的业务断言得到 `business_probe_failed`。另一次短暂停止 QA 转发时端点保持就绪，验证器返回 `business_probe_unavailable` 和 `recovered=null`，转发恢复后复验通过。此次验收未执行集群修复动作。
 
+### 双副本网关验收
+
+在远端 QA 主机执行下列命令可复验入口路由。脚本创建独立命名空间，通过回环转发访问入口 Pod，由入口通过 ClusterIP 将车站查询送往两个网关 Pod，再读取既有车站服务。路由目录走同一入口并绕过网关，作为独立对照。运行依赖 QA 当前的集群 context、缓存的 Nginx 镜像和两个 Train Ticket 只读接口；`--diagnose` 会把实测失败时间窗和状态码提交给该主机上的 AgenticSRE。
+
+```sh
+python3 deploy/remote/qa-station/gateway/accept.py --diagnose --output station-gateway-run.json
+```
+
+脚本先让一个网关副本无法通过就绪与存活检查，观察另一个副本是否承接请求。待 Kubernetes 重启故障容器后，再让两个副本同时失效。收据记录每次业务请求和对照请求的结果、回复的网关实例、各阶段容器重启计数及 RCA 调查编号。连续三次符合预期且命中所有预期副本才结束采样；双副本故障阶段还要求收到入口生成的错误，以识别端点摘除后的路由状态。
+
+结束后按本轮 Namespace UID 清理临时资源。实验覆盖同一节点上的两个**网关**副本，原车站应用保持单副本。恢复动作由 kubelet 的存活探针触发；公网 Ingress、跨节点切换和 AgenticSRE 执行修复应分别验收。
+
+2026-12-07 两轮远端实测均完成故障注入、容器重启、业务复验及资源清理。首轮 `rca-3d127e00` 在故障期间取得两个副本均未就绪的证据，后续观测为 2/2 就绪；具体失效机制保留人工复核。复测 `rca-79307741` 的调查主要取得恢复后的拓扑，无法仅凭该快照判定此前 502 的根因。复测五个阶段的车站 HTTP 状态依次为 200、200、200、502、200，每阶段采样三次，十五次独立路由查询均成功。详见[逐请求记录与容器重启计数](validation/evidence/station-gateway-20261207/observations.json)。
+
 ## 结果与资源边界
 
 | 观测 | 判定 |
