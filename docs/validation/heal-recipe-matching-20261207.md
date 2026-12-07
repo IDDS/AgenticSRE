@@ -41,3 +41,20 @@ python3 deploy/remote/qa-station/gateway/accept.py \
 在随后一次独立的 QA 演练中，车站服务从零副本恢复时首次业务探测仍返回 502。自愈中心先保存这次观察，等待 8 秒，再按原业务验收条件检查一次。审批恢复、回滚至零、再次审批恢复共生成两条正向运行记录。每条都保留了首次 502、复验的三次 200 和最终状态 `succeeded`。每次成功采样还检查了业务状态为数值 1、首条车站名称非空。测试从详情接口重新读取并比对了两条记录，随后确认演练命名空间已删除。[两条运行的实测回执](evidence/heal-recipes-20261207/gateway-recheck.json)
 
 这项自动复验用于动作已执行成功、业务探针返回 502、503 或 504 的情况，每次执行最多自动复验一次。若网关仍报上述错误，可在「自愈中心 → 运行记录」手动复验。已发生真实回滚的运行会关闭复验入口。延迟观察用于更新运行状态，不计入动作成功经验。
+
+## 有期望副本、无就绪端点时的滚动重启
+
+另两轮独立 QA 演练保持期望副本为 1，在正在服务的 Pod 内触发就绪探针失败。为检验知识库动作的效果，演练工作负载关闭了存活探针的自动重启。车站查询出现网关错误时，同入口的路由查询仍然正常。Skill 使用目标 Endpoints 的结构化地址和 Deployment 的就绪读数进行诊断。Dashboard 的建议包含滚动重启，未出现从零扩容的建议。
+
+两轮均通过正常预演和审批入口。新就绪 Pod 的 UID 与故障 Pod 不同，每轮车站查询连续三次返回 200，业务状态为数值 1，首条车站名称非空。仅建议模式拦截了真实回滚，批准回滚后 Deployment 的完整 spec 恢复至演练前状态，重复提交回滚没有增加 generation。回滚后又验证了车站和路由查询。Pod 内的临时故障会随替换消失。此项证据适用于该故障机制，其他原因造成的端点不可用仍需单独诊断。[逐次回执与业务采样](../../web_app/static/recipe-validation/station-restart-dec07.json)
+
+可在同一远端 QA 环境运行以下命令复现。自愈中心在「服务不可用」的两个对应动作下分别提供零副本和有副本场景的实测摘要。
+
+```sh
+python3 deploy/remote/qa-station/gateway/accept.py \
+  --restart-image agenticsre-qa:recipe-restart-dec07 --output restart-run.json
+```
+
+同轮也复测了原有零副本场景。两次审批恢复中，一次首次检查就连续三次返回 200，另一次首次返回 502，自动复验连续三次返回 200。两条运行都成功，首次已恢复的记录没有产生额外复验。[零副本复验时序回执](evidence/heal-recipes-20261207/scale-verification-timing.json)
+
+[展开两个已实测动作的知识卡截图](evidence/heal-recipes-20261207/station-actions-card.png)

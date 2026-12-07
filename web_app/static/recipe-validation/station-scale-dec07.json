@@ -10,6 +10,7 @@
   "recipe_sha256": "90f99b75d49b71ec3bb8e20d9561f97d77aed9f992e30c6cde5994ef3f1b618b",
   "library_revision": "715549ef7e87368567353a3a98c17930b3081c54a0bc4446fd743bb3d9033a20",
   "outcome": "passed",
+  "summary_zh": "期望副本为 0。审批扩至 1 个副本后，车站查询连续三次返回 200；回滚至 0 后再次观测到故障。",
   "scope": "Temporary QA gateway, known baseline of one desired catalogue replica. Manual approval of the selected library action. Independent station and route queries.",
   "acceptance": "After the write, three consecutive station HTTP 200 responses with numeric status 1 and a nonempty first station name, while the route control passes. The execution-time business verdict is retained separately.",
   "trials": [

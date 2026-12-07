@@ -26,13 +26,18 @@ async function checkNavigation(page, width) {
             assert(await card.getByText('只读诊断', {exact:true}).isVisible());
             assert(await card.getByText('缺少逐条验证记录', {exact:true}).isVisible());
             const service = page.locator('#heal-recipes .heal-recipe-card').filter({has:page.locator('strong').filter({hasText:/^ServiceUnavailable$/})});
-            assert(await service.getByText('1/4 个动作有 QA 实测', {exact:true}).isVisible());
+            assert(await service.getByText('2/4 个动作有 QA 实测', {exact:true}).isVisible());
             await service.locator('.heal-recipe-actions-fold > summary').click();
-            const receipt = service.getByRole('link', {name:'查看 QA 故障与业务复验记录'});
-            assert(await receipt.isVisible());
-            const data = await (await page.request.get(new URL(await receipt.getAttribute('href'), page.url()).href)).json();
-            assert.equal(data.recipe, 'ServiceUnavailable');
-            assert.equal(data.outcome, 'passed');
+            for (const step of ['恢复 Deployment 至 1 个副本', '滚动重启 Deployment']) {
+                const action = service.locator('.heal-recipe-action').filter({has:page.getByText(step, {exact:true})});
+                const receipt = action.getByRole('link', {name:step + '的 QA 实测记录', exact:true});
+                assert(await receipt.isVisible());
+                const data = await (await page.request.get(new URL(await receipt.getAttribute('href'), page.url()).href)).json();
+                assert.equal(data.recipe, 'ServiceUnavailable');
+                assert.equal(data.action.step, step);
+                assert.equal(data.outcome, 'passed');
+                assert(await action.getByText(data.summary_zh, {exact:true}).isVisible());
+            }
             if (width === 1440 && process.env.RECIPE_SCREENSHOT) {
                 await service.evaluate(el => el.scrollIntoView({block:'start', behavior:'instant'}));
                 await service.screenshot({path:process.env.RECIPE_SCREENSHOT});

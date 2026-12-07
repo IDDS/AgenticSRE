@@ -7776,7 +7776,7 @@ function renderHealRecipes(recipes, grouped = null) {
                     <details class="heal-recipe-actions-fold">
                         <summary>动作模板 ${(r.actions || []).length} 条</summary>
                         <div class="heal-recipe-actions">
-                            ${(r.actions || []).map((a, i) => renderHealRecipeAction(a, i, r.qa_action_receipts?.[i])).join('') || '<p class="text-muted">暂无动作模板</p>'}
+                            ${(r.actions || []).map((a, i) => renderHealRecipeAction(a, i, r.qa_action_receipts?.[i], r.qa_action_summaries?.[i])).join('') || '<p class="text-muted">暂无动作模板</p>'}
                         </div>
                     </details>
                 </div>`).join('')}
@@ -7785,7 +7785,7 @@ function renderHealRecipes(recipes, grouped = null) {
     `).join('');
 }
 
-function renderHealRecipeAction(action, index, receipt) {
+function renderHealRecipeAction(action, index, receipt, summary) {
     const risk = (action.risk || 'low').toLowerCase();
     const riskClass = risk === 'high' ? 'danger' : risk === 'medium' ? 'warning' : 'success';
     return `<div class="heal-recipe-action">
@@ -7795,7 +7795,7 @@ function renderHealRecipeAction(action, index, receipt) {
             <strong>${escapeHtml(action.step || '')}</strong>
         </div>
         <div class="rem-action-cmd"><code>${escapeHtml(action.command || '')}</code></div>
-        ${receipt && /^\/static\/recipe-validation\/[a-z0-9-]+\.json$/.test(receipt) ? `<a href="${escapeHtml(receipt)}" target="_blank" rel="noopener">查看 QA 故障与业务复验记录</a>` : ''}
+        ${receipt && /^\/static\/recipe-validation\/[a-z0-9-]+\.json$/.test(receipt) ? `<div class="heal-recipe-proof">${summary ? `<p>${escapeHtml(summary)}</p>` : ''}<a href="${escapeHtml(receipt)}" aria-label="${escapeHtml(action.step || '动作')}的 QA 实测记录" target="_blank" rel="noopener">查看实测记录</a></div>` : ''}
         ${action.rollback_command ? `<div class="rem-action-rollback">回滚命令: ${escapeHtml(action.rollback_command)}</div>` : ''}
     </div>`;
 }

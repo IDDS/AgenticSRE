@@ -13,7 +13,7 @@ from configs.config_loader import AppConfig
 from web_app import app as dashboard
 
 
-def main(namespace, uid, token, port):
+def main(namespace, uid, token, port, mode="scale"):
     if not re.fullmatch(r"sre-station-[0-9a-f]{12}", namespace) or namespace != "sre-station-" + token[:12]:
         raise ValueError("Unexpected QA namespace")
     kube = ["kubectl", "--context=kubernetes-admin@kubernetes", "-n", namespace]
@@ -26,10 +26,15 @@ def main(namespace, uid, token, port):
         return json.loads(read("get", "deploy", "catalogue", "-o", "json"))
 
     dep = resources()
-    assert dep["spec"]["replicas"] == 0
-    endpoint_command = "get endpoints catalogue"
+    assert mode in ("scale", "restart")
+    assert dep["spec"]["replicas"] == (1 if mode == "restart" else 0)
+    endpoint_command = "get endpoints catalogue -o json" if mode == "restart" else "get endpoints catalogue"
     endpoints = read(*endpoint_command.split())
-    assert "<none>" in endpoints.lower()
+    if mode == "restart":
+        subsets = json.loads(endpoints)["subsets"]
+        assert not any(s.get("addresses") for s in subsets) and any(s.get("notReadyAddresses") for s in subsets)
+    else:
+        assert "<none>" in endpoints.lower()
     scope = {"namespace": namespace, "service": "catalogue", "deployment": "catalogue", "cluster_id": "default"}
     url = f"http://127.0.0.1:{int(port)}/api/v1/stationservice/stations"
     http = requests.Session()
@@ -38,8 +43,12 @@ def main(namespace, uid, token, port):
     assert fault_http in (502, 503, 504)
     observation = {"namespace": namespace, "cluster_id": "default", "command": endpoint_command,
                    "executed": True, "success": True, "sample": endpoints}
+    observations = [observation]
+    if mode == "restart":
+        deployment_command = "get deployment catalogue"
+        observations.append({**observation, "command":deployment_command, "sample":read(*deployment_command.split())})
     payload = {**scope, "message": f"Station query HTTP {fault_http}",
-               "agent_evidence": {"agent_evidence_collection": {"commands": [observation]}}}
+               "agent_evidence": {"agent_evidence_collection": {"commands": observations}}}
     result = http.post("http://127.0.0.1:19542/api/skills/k8s.service_unavailable/run",
                        json={"payload": payload, "stages": ["detect", "diagnose"], "dry_run": True}, timeout=45)
     result.raise_for_status()
@@ -71,6 +80,64 @@ def main(namespace, uid, token, port):
     recipe = next(r for r in library["recipes"] if r["fault_type"] == diagnosis["fault_type"])
     before = post("/api/heal/suggest", body)
     assert not any(a["command"].startswith("kubectl scale ") for a in before["suggestions"])
+    if mode == "restart":
+        def pods():
+            return json.loads(read("get", "pods", "-l", "app=catalogue", "-o", "json"))["items"]
+
+        def ready_uid():
+            candidates = [pod for pod in pods() if not pod["metadata"].get("deletionTimestamp")
+                          and any(c["type"] == "Ready" and c["status"] == "True" for c in pod["status"]["conditions"])]
+            assert len(candidates) == 1
+            return candidates[0]["metadata"]["uid"]
+
+        original_pod, = pods()
+        assert any(c["type"] == "Ready" and c["status"] == "False" for c in original_pod["status"]["conditions"])
+        command = f"kubectl rollout restart deployment/catalogue -n {namespace}"
+        undo = f"kubectl rollout undo deployment/catalogue -n {namespace}"
+        action, = [a for a in before["suggestions"] if a["source"] == "kb" and a["command"] == command]
+        assert action["executable"] and action["rollback_command"] == undo and before["diagnosis_gate"]["ready"]
+        template, = [a for a in recipe["actions"] if a["step"] == action["step"]
+                     and a["command"].replace("<deployment>", "catalogue").replace("<namespace>", namespace) == command]
+        execution = {**body, "commands": [command], "rollback_commands": [undo]}
+        preview = post("/api/heal/execute", {**execution, "dry_run": True})
+        assert preview["status"] == "dry_run"
+        cfg.remediation.enabled = True
+        cfg.remediation.recommend_only = False
+        post("/api/heal/execute", {**execution, "dry_run": False, "approved": False}, 400)
+        assert resources()["metadata"]["generation"] == dep["metadata"]["generation"]
+        run = post("/api/heal/execute", {**execution, "dry_run": False, "approved": True})
+        stored = client.get(f"/api/heal/runs/{run['id']}").json()
+        assert stored == run and run["success"] is True and run["action_success"] is True
+        assert run["status"] == "succeeded" and run["commands"] == [command] and len(run["results"]) == 1
+        checked, = [c for c in run["verification"]["checks"] if c["type"] == "business_http"]
+        observations = checked["observations"]
+        assert len(observations) == 3 and all(o["status_code"] == 200 and o["assertions_passed"] for o in observations)
+        restarted = resources()
+        assert restarted["metadata"]["uid"] == dep["metadata"]["uid"] and restarted["spec"]["replicas"] == 1
+        assert restarted["spec"]["template"] != dep["spec"]["template"]
+        assert ready_uid() != original_pod["metadata"]["uid"]
+        path = f"/api/heal/runs/{run['id']}/rollback"
+        approval = {"dry_run": False, "approved": True}
+        cfg.remediation.recommend_only = True
+        post(path, approval, 409)
+        assert resources()["metadata"]["generation"] == restarted["metadata"]["generation"]
+        cfg.remediation.recommend_only = False
+        rolled_back = post(path, approval)
+        assert rolled_back["success"] and rolled_back["results"][0]["command"] == undo
+        read("rollout", "status", "deployment/catalogue", "--timeout=60s")
+        restored = resources()
+        assert restored["metadata"]["uid"] == dep["metadata"]["uid"] and restored["spec"] == dep["spec"]
+        assert post(path, approval) == rolled_back
+        assert resources()["metadata"]["generation"] == restored["metadata"]["generation"]
+        raw = next(r for r in dashboard._load_heal_recipes() if r["fault_type"] == recipe["fault_type"])
+        print(json.dumps({"recipe":recipe["fault_type"], "action":template, "library_revision":library["revision"],
+            "recipe_sha256":dashboard._heal_content_digest(raw), "template_sha256":dashboard._heal_content_digest(template),
+            "skill":"k8s.service_unavailable", "confidence":diagnosis["confidence"], "fault_http":fault_http,
+            "desired_replicas":1, "action_source":action["source"], "preview":preview["status"], "unapproved_http":400,
+            "run_id":run["id"], "business_samples":observations, "ready_pod_replaced":True,
+            "policy_blocked_rollback_http":409, "original_spec_restored":True, "duplicate_rollback_unchanged":True,
+            "generations":[obj["metadata"]["generation"] for obj in (dep,restarted,restored)]}))
+        return
     body["evidence"] = [f"Deployment/catalogue spec.replicas={dep['spec']['replicas']}"]
     plan = post("/api/heal/suggest", body)
     assert plan["diagnosis_gate"]["ready"]
@@ -95,20 +162,24 @@ def main(namespace, uid, token, port):
     def require_recovery(record):
         stored = client.get(f"/api/heal/runs/{record['id']}").json()
         assert stored == record and record["success"] is True and record["status"] == "succeeded"
-        initial = record["initial_verification"]
-        assert initial == record["verification_history"][0]["verification"]
+        history = record.get("verification_history") or []
+        initial = record.get("initial_verification") or record["verification"]
         def business_codes(check):
             probe, = [item for item in check["checks"] if item["type"] == "business_http"]
             return [obs["status_code"] for obs in probe["observations"]]
         first, latest = business_codes(initial), business_codes(record["verification"])
-        assert first[-1] in (502, 503, 504) and latest == [200] * 3
+        assert latest == [200] * 3
+        if history:
+            assert len(history) == 1 and initial == history[0]["verification"]
+            assert first[-1] in (502, 503, 504) and not record["recovery_history_record"]["recorded"]
+        else:
+            assert first == latest
         assert record["verification"]["business_validation"] == "json_assertions"
-        assert len(record["results"]) == 1 and len(record["verification_history"]) == 1
-        assert not record["recovery_history_record"]["recorded"]
-        return {"run_id": record["id"], "initial": first, "recheck": latest, "status": record["status"]}
+        assert len(record["results"]) == 1
+        return {"run_id": record["id"], "initial": first, "recheck": latest if history else [], "status": record["status"]}
 
     first_receipt = require_recovery(run)
-    verification = run["initial_verification"]
+    verification = run.get("initial_verification") or run["verification"]
     business = next((c for c in verification["checks"] if c["type"] == "business_http"), {})
     def sample_window(healthy):
         control_url = f"http://127.0.0.1:{int(port)}/api/v1/routeservice/routes"
@@ -163,8 +234,8 @@ def main(namespace, uid, token, port):
         "recorded_rollback_completed":True, "rollback_samples":rollback_samples,
         "duplicate_rollback_generation_unchanged":True, "final_run":final["id"],
         "rechecks":[first_receipt, require_recovery(final)],
-        "final_initial_verification_status":"failed",
-        "initial_verification_status":"failed","initial_business_reason":verification.get("reason"),
+        "final_initial_verification_status":"failed" if final.get("verification_history") else final["status"],
+        "initial_verification_status":"failed" if run.get("verification_history") else run["status"],"initial_business_reason":verification.get("reason"),
         "initial_business_samples":[{"http":s.get("status_code"),"assertions":s.get("assertions_passed")}
                                     for s in business.get("observations", [])]}))
 

@@ -1,0 +1,415 @@
+{
+  "recipe": "ServiceUnavailable",
+  "action": {
+    "step": "滚动重启 Deployment",
+    "command": "kubectl rollout restart deployment/<deployment> -n <namespace>",
+    "rollback_command": "kubectl rollout undo deployment/<deployment> -n <namespace>",
+    "risk": "medium"
+  },
+  "recipe_sha256": "90f99b75d49b71ec3bb8e20d9561f97d77aed9f992e30c6cde5994ef3f1b618b",
+  "template_sha256": "ac8b809ac7c93db2eaaff9990b3c47ece021debeff93130f816023e9fe1a8dee",
+  "library_revision": "715549ef7e87368567353a3a98c17930b3081c54a0bc4446fd743bb3d9033a20",
+  "outcome": "passed",
+  "summary_zh": "期望副本为 1，但没有就绪端点。重启替换故障 Pod 后，车站查询连续三次通过；回滚还原了原 Deployment 配置。",
+  "scope": "Isolated one-replica QA gateway. A Pod-local readiness fault persists until replacement; liveness restart disabled for the trial.",
+  "trials": [
+    {
+      "started": "2026-12-07T05:24:37.721123+00:00",
+      "namespace": "sre-station-8955e18f1cec",
+      "baseline": {
+        "started": "2026-12-07T05:24:45.491612+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T05:24:45.567904+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-7899b74b8f-626f4",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T05:24:45.834526+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-7899b74b8f-626f4",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T05:24:46.089513+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-7899b74b8f-626f4",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T05:24:46.089864+00:00",
+        "serving_replicas": [
+          "catalogue-7899b74b8f-626f4"
+        ]
+      },
+      "readiness_failure": {
+        "started": "2026-12-07T05:24:48.679711+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T05:24:48.733366+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T05:24:48.976655+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T05:24:49.228072+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T05:24:49.228548+00:00",
+        "serving_replicas": []
+      },
+      "recipe_execution": {
+        "recipe": "ServiceUnavailable",
+        "action": {
+          "step": "滚动重启 Deployment",
+          "command": "kubectl rollout restart deployment/<deployment> -n <namespace>",
+          "rollback_command": "kubectl rollout undo deployment/<deployment> -n <namespace>",
+          "risk": "medium"
+        },
+        "library_revision": "715549ef7e87368567353a3a98c17930b3081c54a0bc4446fd743bb3d9033a20",
+        "recipe_sha256": "90f99b75d49b71ec3bb8e20d9561f97d77aed9f992e30c6cde5994ef3f1b618b",
+        "template_sha256": "ac8b809ac7c93db2eaaff9990b3c47ece021debeff93130f816023e9fe1a8dee",
+        "skill": "k8s.service_unavailable",
+        "confidence": 0.92,
+        "fault_http": 502,
+        "desired_replicas": 1,
+        "action_source": "kb",
+        "preview": "dry_run",
+        "unapproved_http": 400,
+        "run_id": "heal-14bd0ec139",
+        "business_samples": [
+          {
+            "sample": 1,
+            "at": 1796621105.7271225,
+            "status_code": 200,
+            "header_latency_ms": 40.237,
+            "passed": true,
+            "assertions_passed": true,
+            "assertion_results": [
+              {
+                "index": 1,
+                "op": "equals",
+                "passed": true
+              },
+              {
+                "index": 2,
+                "op": "non_empty",
+                "passed": true
+              }
+            ],
+            "body_bytes": 1051,
+            "response_latency_ms": 40.543
+          },
+          {
+            "sample": 2,
+            "at": 1796621106.7498996,
+            "status_code": 200,
+            "header_latency_ms": 21.922,
+            "passed": true,
+            "assertions_passed": true,
+            "assertion_results": [
+              {
+                "index": 1,
+                "op": "equals",
+                "passed": true
+              },
+              {
+                "index": 2,
+                "op": "non_empty",
+                "passed": true
+              }
+            ],
+            "body_bytes": 1051,
+            "response_latency_ms": 22.302
+          },
+          {
+            "sample": 3,
+            "at": 1796621107.7707899,
+            "status_code": 200,
+            "header_latency_ms": 19.878,
+            "passed": true,
+            "assertions_passed": true,
+            "assertion_results": [
+              {
+                "index": 1,
+                "op": "equals",
+                "passed": true
+              },
+              {
+                "index": 2,
+                "op": "non_empty",
+                "passed": true
+              }
+            ],
+            "body_bytes": 1051,
+            "response_latency_ms": 20.101
+          }
+        ],
+        "ready_pod_replaced": true,
+        "policy_blocked_rollback_http": 409,
+        "original_spec_restored": true,
+        "duplicate_rollback_unchanged": true,
+        "generations": [
+          1,
+          2,
+          3
+        ]
+      },
+      "approved_recovery": {
+        "started": "2026-12-07T05:25:13.234640+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T05:25:13.314276+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-7899b74b8f-5bn9c",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T05:25:13.581163+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-7899b74b8f-5bn9c",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T05:25:13.844654+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-7899b74b8f-5bn9c",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T05:25:13.845755+00:00",
+        "serving_replicas": [
+          "catalogue-7899b74b8f-5bn9c"
+        ]
+      },
+      "namespace_removed": true
+    },
+    {
+      "started": "2026-12-07T05:25:53.595149+00:00",
+      "namespace": "sre-station-68e0e3ae4270",
+      "baseline": {
+        "started": "2026-12-07T05:26:00.530068+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T05:26:00.610690+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-7899b74b8f-lshwc",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T05:26:00.874108+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-7899b74b8f-lshwc",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T05:26:01.138335+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-7899b74b8f-lshwc",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T05:26:01.138694+00:00",
+        "serving_replicas": [
+          "catalogue-7899b74b8f-lshwc"
+        ]
+      },
+      "readiness_failure": {
+        "started": "2026-12-07T05:26:03.687289+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T05:26:03.735996+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T05:26:03.984267+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T05:26:04.234669+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T05:26:04.235244+00:00",
+        "serving_replicas": []
+      },
+      "recipe_execution": {
+        "recipe": "ServiceUnavailable",
+        "action": {
+          "step": "滚动重启 Deployment",
+          "command": "kubectl rollout restart deployment/<deployment> -n <namespace>",
+          "rollback_command": "kubectl rollout undo deployment/<deployment> -n <namespace>",
+          "risk": "medium"
+        },
+        "library_revision": "715549ef7e87368567353a3a98c17930b3081c54a0bc4446fd743bb3d9033a20",
+        "recipe_sha256": "90f99b75d49b71ec3bb8e20d9561f97d77aed9f992e30c6cde5994ef3f1b618b",
+        "template_sha256": "ac8b809ac7c93db2eaaff9990b3c47ece021debeff93130f816023e9fe1a8dee",
+        "skill": "k8s.service_unavailable",
+        "confidence": 0.92,
+        "fault_http": 502,
+        "desired_replicas": 1,
+        "action_source": "kb",
+        "preview": "dry_run",
+        "unapproved_http": 400,
+        "run_id": "heal-d37218bbbc",
+        "business_samples": [
+          {
+            "sample": 1,
+            "at": 1796621179.7822492,
+            "status_code": 200,
+            "header_latency_ms": 28.431,
+            "passed": true,
+            "assertions_passed": true,
+            "assertion_results": [
+              {
+                "index": 1,
+                "op": "equals",
+                "passed": true
+              },
+              {
+                "index": 2,
+                "op": "non_empty",
+                "passed": true
+              }
+            ],
+            "body_bytes": 1051,
+            "response_latency_ms": 28.732
+          },
+          {
+            "sample": 2,
+            "at": 1796621180.8087187,
+            "status_code": 200,
+            "header_latency_ms": 25.632,
+            "passed": true,
+            "assertions_passed": true,
+            "assertion_results": [
+              {
+                "index": 1,
+                "op": "equals",
+                "passed": true
+              },
+              {
+                "index": 2,
+                "op": "non_empty",
+                "passed": true
+              }
+            ],
+            "body_bytes": 1051,
+            "response_latency_ms": 25.86
+          },
+          {
+            "sample": 3,
+            "at": 1796621181.832678,
+            "status_code": 200,
+            "header_latency_ms": 23.145,
+            "passed": true,
+            "assertions_passed": true,
+            "assertion_results": [
+              {
+                "index": 1,
+                "op": "equals",
+                "passed": true
+              },
+              {
+                "index": 2,
+                "op": "non_empty",
+                "passed": true
+              }
+            ],
+            "body_bytes": 1051,
+            "response_latency_ms": 23.359
+          }
+        ],
+        "ready_pod_replaced": true,
+        "policy_blocked_rollback_http": 409,
+        "original_spec_restored": true,
+        "duplicate_rollback_unchanged": true,
+        "generations": [
+          1,
+          2,
+          3
+        ]
+      },
+      "approved_recovery": {
+        "started": "2026-12-07T05:26:27.251880+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T05:26:27.321245+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-7899b74b8f-x5mhw",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T05:26:27.584947+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-7899b74b8f-x5mhw",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T05:26:27.851250+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-7899b74b8f-x5mhw",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T05:26:27.852253+00:00",
+        "serving_replicas": [
+          "catalogue-7899b74b8f-x5mhw"
+        ]
+      },
+      "namespace_removed": true
+    }
+  ]
+}

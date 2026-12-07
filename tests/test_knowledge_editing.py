@@ -368,12 +368,16 @@ def test_shipped_qa_receipt_is_bound_to_current_action_and_recipe(client):
     assert [r['fault_type'] for r in covered] == ['ServiceUnavailable']
     recipe = covered[0]
     assert recipe['coverage'] == 'unverified'
-    (index, link), = recipe['qa_action_receipts'].items()
-    receipt = client.get(link).json()
-    assert receipt['action'] == recipe['actions'][int(index)]
-    assert all(t['namespace_removed'] for t in receipt['trials'])
     raw = next(r for r in dashboard._load_heal_recipes() if r['fault_type'] == recipe['fault_type'])
+    assert set(recipe['qa_action_receipts']) == {'2', '3'}
+    assert set(recipe['qa_action_summaries']) == set(recipe['qa_action_receipts'])
+    for index, link in recipe['qa_action_receipts'].items():
+        receipt = client.get(link).json()
+        assert receipt['action'] == recipe['actions'][int(index)]
+        assert receipt['summary_zh'] == recipe['qa_action_summaries'][index]
+        assert receipt['outcome'] == 'passed' and receipt['trials']
+        assert all(t['namespace_removed'] for t in receipt['trials'])
     changed = copy.deepcopy(raw)
-    changed['actions'][int(index)]['rollback_command'] = ''
+    changed['actions'][2]['rollback_command'] = ''
     assert not dashboard._public_heal_recipe(changed)['qa_action_receipts']
     assert not dashboard._public_heal_recipe({**raw,'signals':['new symptom']})['qa_action_receipts']

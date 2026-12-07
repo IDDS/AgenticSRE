@@ -7884,7 +7884,7 @@ def _qa_recipe_receipts():
             data = json.loads(path.read_text(encoding="utf-8"))
             key = (data["recipe"], data["recipe_sha256"], data["template_sha256"])
             if data["outcome"] == "passed" and _heal_content_digest(data["action"]) == key[2]:
-                receipts[key] = "/static/recipe-validation/" + path.name
+                receipts[key] = ("/static/recipe-validation/" + path.name, str(data.get("summary_zh") or ""))
         except (OSError, ValueError, KeyError, TypeError):
             logger.warning("Skipping invalid packaged QA receipt %s", path.name)
     return receipts
@@ -7896,14 +7896,19 @@ def _public_heal_recipe(recipe: Dict[str, Any]) -> Dict[str, Any]:
     digest = _heal_content_digest(recipe)
     receipts = _qa_recipe_receipts()
     verified = {}
+    summaries = {}
     for index, action in enumerate(actions):
-        link = receipts.get((recipe.get("fault_type"), digest, _heal_content_digest(action)))
-        if link:
+        receipt = receipts.get((recipe.get("fault_type"), digest, _heal_content_digest(action)))
+        if receipt:
+            link, summary = receipt
             verified[str(index)] = link
+            if summary:
+                summaries[str(index)] = summary
     return {
         **recipe,
         "tier": recipe_tier(recipe),
         "qa_action_receipts": verified,
+        "qa_action_summaries": summaries,
         "coverage": recipe.get("coverage") or "unverified",
         "how_fixed": recipe.get("how_fixed") or recipe.get("description") or "",
         "actions": actions,
