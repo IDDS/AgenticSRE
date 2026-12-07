@@ -32,7 +32,7 @@ def kube(*args, body=None, timeout=35):
     return output.stdout
 
 
-def workload(role, node):
+def workload(role, node, catalogue_replicas=2):
     container = {"name": "gateway", "image": "nginx:1.27-alpine", "imagePullPolicy": "Never",
                  "command": ["nginx", "-c", "/config/" + role + ".conf", "-g", "daemon off;"],
                  "resources": {"requests": {"cpu": "10m", "memory": "12Mi"}, "limits": {"cpu": "250m", "memory": "64Mi"}},
@@ -50,7 +50,7 @@ def workload(role, node):
             "volumes": [{"name": "config", "configMap": {"name": "gateway"}}]}
     labels = {"app": role}
     return {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": role},
-            "spec": {"replicas": 2 if role == "catalogue" else 1, "selector": {"matchLabels": labels},
+            "spec": {"replicas": catalogue_replicas if role == "catalogue" else 1, "selector": {"matchLabels": labels},
                      "template": {"metadata": {"labels": labels}, "spec": spec}}}
 
 
@@ -87,7 +87,8 @@ def request_api(path, data=None):
         return json.load(response)
 
 
-def run(receipt, save, diagnose, approval_image=None):
+def run(receipt, save, diagnose, approval_image=None, recipe_image=None):
+    replicas = 1 if recipe_image else 2
     token = uuid.uuid4().hex
     ns = "sre-station-" + token[:12]
     receipt["namespace"] = ns
@@ -129,7 +130,7 @@ def run(receipt, save, diagnose, approval_image=None):
         local("create", "-f", "-", body={"apiVersion":"v1","kind":"Service","metadata":{"name":"catalogue"},
                                          "spec":{"selector":{"app":"catalogue"},"ports":[{"port":8080}]}})
         for role in ("catalogue", "entry"):
-            local("create", "-f", "-", body=workload(role, node))
+            local("create", "-f", "-", body=workload(role, node, replicas))
             local("rollout", "status", "deploy/" + role, "--timeout=75s", timeout=85)
         log = stack.enter_context(tempfile.TemporaryFile())
         forward = subprocess.Popen([*KUBE, "-n", ns, "port-forward", "--address=127.0.0.1", "deployment/entry", ":8080"],
@@ -145,8 +146,8 @@ def run(receipt, save, diagnose, approval_image=None):
         port = until("entry port", bound_port, 20).group(1).decode()
         base = "http://127.0.0.1:" + port
         pods, initial = status()
-        if len(pods) != 2 or set(initial) != pods:
-            raise RuntimeError("Expected two ready catalogue replicas")
+        if len(pods) != replicas or set(initial) != pods:
+            raise RuntimeError(f"Expected {replicas} ready catalogue replicas")
         def window(label, expected, healthy=True):
             seen, samples, streak = set(), [], 0
             measurement = {"started": utc_now(), "samples": samples}
@@ -181,8 +182,8 @@ def run(receipt, save, diagnose, approval_image=None):
             return now if ready == pods and all(now[p] > n for p,n in counts.items()) else None
 
         window("baseline", pods)
-        if approval_image:
-            local("scale", "deployment/catalogue", "--current-replicas=2", "--replicas=0")
+        if approval_image or recipe_image:
+            local("scale", "deployment/catalogue", f"--current-replicas={replicas}", "--replicas=0")
             until("scale-down removed service endpoints", lambda: not status()[0])
             window("scale_zero", set(), healthy=False)
             if diagnose:
@@ -199,16 +200,17 @@ def run(receipt, save, diagnose, approval_image=None):
                 save()
             args = ["docker", "run", "--rm", "--pull=never", "--network=host", "--tmpfs", "/app/data",
                     "--tmpfs", "/app/logs", "-v", f"{Path.home()}/.kube/config:/root/.kube/config:ro",
-                    "-e", "PYTHONPATH=/app", "-i", approval_image, "python", "-", ns, uid, token, port]
-            with (HERE / "approved_recovery.py").open() as source:
+                    "-e", "PYTHONPATH=/app", "-i", approval_image or recipe_image, "python", "-", ns, uid, token, port]
+            script = "recipe_recovery.py" if recipe_image else "approved_recovery.py"
+            with (HERE / script).open() as source:
                 output = subprocess.run(args, stdin=source, stdout=subprocess.PIPE, text=True, timeout=240, check=True)
-            receipt["approved_execution"] = json.loads(output.stdout)
+            receipt["recipe_execution" if recipe_image else "approved_execution"] = json.loads(output.stdout)
             save()
             local("rollout", "status", "deploy/catalogue", "--timeout=75s", timeout=85)
-            def both_ready():
+            def restored():
                 ready, _ = status()
-                return ready if len(ready) == 2 else None
-            window("approved_recovery", until("two restored endpoints", both_ready))
+                return ready if len(ready) == replicas else None
+            window("approved_recovery", until("restored endpoints", restored))
             return
         one = sorted(pods)[0]
         fail(one)
@@ -247,7 +249,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--diagnose", action="store_true", help="submit the measured outage to the QA RCA API")
-    parser.add_argument("--approval-image", help="locally built QA image for the isolated approved-execution case")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--recipe-image", help="run the ServiceUnavailable recipe against the temporary single-replica deployment")
+    mode.add_argument("--approval-image", help="locally built QA image for the isolated approved-execution case")
     args = parser.parse_args()
     with args.output.open("x") as stream:
         receipt = {"started":utc_now()}
@@ -259,4 +263,4 @@ if __name__ == "__main__":
         def terminate(signum, frame):
             raise SystemExit(128 + signum)
         signal.signal(signal.SIGTERM, terminate)
-        run(receipt, save, args.diagnose, args.approval_image)
+        run(receipt, save, args.diagnose, args.approval_image, args.recipe_image)

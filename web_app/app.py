@@ -29,6 +29,7 @@ import urllib.parse
 from collections import Counter, defaultdict, deque
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -7870,12 +7871,39 @@ def _heal_risk_impact(risk: str, step: str) -> str:
     return "低风险动作，主要用于只读确认或轻量恢复。"
 
 
+def _heal_content_digest(value):
+    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+@lru_cache(maxsize=1)
+def _qa_recipe_receipts():
+    """Index the small, shipped QA evidence set. It never grants execution eligibility."""
+    receipts = {}
+    for path in sorted((APP_DIR / "static" / "recipe-validation").glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            key = (data["recipe"], data["recipe_sha256"], data["template_sha256"])
+            if data["outcome"] == "passed" and _heal_content_digest(data["action"]) == key[2]:
+                receipts[key] = "/static/recipe-validation/" + path.name
+        except (OSError, ValueError, KeyError, TypeError):
+            logger.warning("Skipping invalid packaged QA receipt %s", path.name)
+    return receipts
+
+
 def _public_heal_recipe(recipe: Dict[str, Any]) -> Dict[str, Any]:
     """Expose recipes in an agenticSnail-compatible shape while keeping actions."""
     actions = list(recipe.get("actions") or recipe.get("example_commands") or [])
+    digest = _heal_content_digest(recipe)
+    receipts = _qa_recipe_receipts()
+    verified = {}
+    for index, action in enumerate(actions):
+        link = receipts.get((recipe.get("fault_type"), digest, _heal_content_digest(action)))
+        if link:
+            verified[str(index)] = link
     return {
         **recipe,
         "tier": recipe_tier(recipe),
+        "qa_action_receipts": verified,
         "coverage": recipe.get("coverage") or "unverified",
         "how_fixed": recipe.get("how_fixed") or recipe.get("description") or "",
         "actions": actions,
@@ -13718,6 +13746,10 @@ def _heal_run_rollback_sync(run_id: str, body: Dict[str, Any]):
                        or step.get("dry_run") or step.get("outcome_unknown") or step.get("executed") is False
                        or step.get("index", index) != index for index, step in enumerate(results))):
             raise HTTPException(409, "完整动作和对应的执行成功记录缺失，请人工核对后回退。")
+        from agents.remediation_agent import remediation_write_blocker
+        blocker = remediation_write_blocker(_get_config())
+        if blocker:
+            raise HTTPException(409, blocker)
         run["rollback"] = {"status": "running", "dry_run": False,
                            "started_at": time.time(), "results": [], "success": None}
         _save_heal_run(run)  # Fail closed before the first remote write.

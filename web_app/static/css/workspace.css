@@ -288,3 +288,8 @@ body.layout-fixed :is(button,a,input,select,textarea,summary,[tabindex="0"]):foc
 .kb-guide ol { margin: 10px 0; padding-inline-start: 1.6em; }
 .kb-guide li + li { margin-top: 5px; }
 .kb-guide small { display: block; border-top: 1px solid var(--ws-border); padding-top: 8px; }
+
+.heal-recipe-card { scroll-margin-top: calc(var(--topbar-height) + 12px); }
+.heal-recipe-action .rem-action-cmd { background: var(--ws-panel); border: 1px solid var(--ws-border); }
+.heal-recipe-action .rem-action-cmd code { color: var(--ws-ink); overflow-wrap: anywhere; }
+.heal-recipe-action a { color: var(--console-blue); }

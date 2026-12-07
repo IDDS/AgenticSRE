@@ -14,7 +14,8 @@ import web_app.app as appmod
 def setup(monkeypatch, tmp_path):
     monkeypatch.setattr(appmod, '_HEAL_RUNS_FILE', tmp_path / 'runs.json')
     monkeypatch.setattr(appmod, '_HEAL_ARTIFACT_DIR', tmp_path / 'runs')
-    monkeypatch.setattr(appmod, '_get_config', lambda: SimpleNamespace(remediation=SimpleNamespace(business_recovery_probes=[])))
+    monkeypatch.setattr(appmod, '_get_config', lambda: SimpleNamespace(remediation=SimpleNamespace(business_recovery_probes=[], enabled=True, recommend_only=False),
+                                                                     kubernetes=SimpleNamespace(use_dry_run=False)))
     monkeypatch.setattr(appmod, '_shell_sync', lambda *a, **k: pytest.fail('must not replay action'))
     monkeypatch.setattr(appmod, '_build_heal_suggestions', lambda *a, **k: pytest.fail('must not regenerate plan'))
     monkeypatch.setattr(appmod, '_get_fault_store', lambda: pytest.fail('late observation must not train knowledge'))
@@ -303,3 +304,17 @@ def test_infrastructure_recheck_requires_original_matching_scope(setup, monkeypa
             assert result['verification']['verification_fingerprint'] == contract['verification_fingerprint']
         else:
             assert result['status'] == 'verification_pending' and result['success'] is None
+
+@pytest.mark.parametrize(("section","field","value"), [
+    ("remediation","enabled",False), ("remediation","recommend_only",True), ("kubernetes","use_dry_run",True),
+])
+def test_current_policy_blocks_recorded_knowledge_rollback(setup, monkeypatch, section, field, value):
+    client, run = setup
+    cfg = appmod._get_config()
+    setattr(getattr(cfg, section), field, value)
+    monkeypatch.setattr(appmod, "_get_config", lambda: cfg)
+    run["rollback_commands"] = ["kubectl scale deployment/api --replicas=0"]
+    appmod._save_heal_run(run)
+    reply = client.post("/api/heal/runs/heal-recheck/rollback", json={"dry_run": False, "approved": True})
+    assert reply.status_code == 409
+    assert "rollback" not in client.get("/api/heal/runs/heal-recheck").json()

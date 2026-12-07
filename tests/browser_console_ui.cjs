@@ -25,6 +25,18 @@ async function checkNavigation(page, width) {
             if (!await group.evaluate(el => el.open)) await group.locator('summary').first().click();
             assert(await card.getByText('只读诊断', {exact:true}).isVisible());
             assert(await card.getByText('缺少逐条验证记录', {exact:true}).isVisible());
+            const service = page.locator('#heal-recipes .heal-recipe-card').filter({has:page.locator('strong').filter({hasText:/^ServiceUnavailable$/})});
+            assert(await service.getByText('1/4 个动作有 QA 实测', {exact:true}).isVisible());
+            await service.locator('.heal-recipe-actions-fold > summary').click();
+            const receipt = service.getByRole('link', {name:'查看 QA 故障与业务复验记录'});
+            assert(await receipt.isVisible());
+            const data = await (await page.request.get(new URL(await receipt.getAttribute('href'), page.url()).href)).json();
+            assert.equal(data.recipe, 'ServiceUnavailable');
+            assert.equal(data.outcome, 'passed');
+            if (width === 1440 && process.env.RECIPE_SCREENSHOT) {
+                await service.evaluate(el => el.scrollIntoView({block:'start', behavior:'instant'}));
+                await service.screenshot({path:process.env.RECIPE_SCREENSHOT});
+            }
             if (width === 1440 && process.env.KB_SCREENSHOT) await card.screenshot({path:process.env.KB_SCREENSHOT});
         }
         if (view === 'skillops') {

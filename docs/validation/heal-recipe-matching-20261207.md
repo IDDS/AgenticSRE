@@ -18,3 +18,20 @@
 复现时先读取 `GET /api/heal/recipes`，再对每条策略的每个 `signals` 值调用 `POST /api/heal/suggest`，仅传 `message` 和测试命名空间。单独提供 `fault_type` 可核对已知分类的建议路径。专项覆盖位于 `tests/test_knowledge_editing.py`、`tests/e2e/test_self_healing_flow.py` 和 `tests/e2e/test_skill_runtime.py`。
 
 发布后已在 QA Skill Runtime 的桥接接口复测。`container_cpu` 的检测结果为 `skipped`，处置结果为 `blocked`；`CUDA out of memory` 匹配 `LLMGPUResourcePressure` 并生成候选建议。Dashboard 发布后的逐条审计与候选服务一致。[QA 审计明细](evidence/heal-recipes-20261207/qa-audit.json) · [知识卡片截图](evidence/heal-recipes-20261207/targetdown-card.png)
+
+## 单动作真实故障补验
+
+12 月 7 日随后在两个独立临时命名空间复测了 `ServiceUnavailable` 的“恢复 Deployment 至 1 个副本”动作。每次先验证单副本 QA 车站入口正常，再缩至零并观测故障。只读 Skill 根据实际 Endpoints 读数诊断。知识库在取得目标 Deployment 的期望副本数后给出缩放建议，预演及未批准请求均保持零副本。测试通过隔离 Dashboard 的审批入口执行所选库内动作，原 Deployment UID 保持一致。
+
+两轮首次业务探针都返回 502，执行记录保留失败。稍后的独立车站查询连续三次返回 200、业务状态为数值 1、首条车站名称非空，同入口的路由对照持续正常。第二轮还覆盖仅建议策略拒绝回滚、批准回滚至零、重复回滚不再次写入和最后恢复单副本。两轮均确认临时命名空间已清理。
+
+自愈中心只为与实测策略内容及动作模板指纹同时匹配的动作展示凭据。四个动作中仅此动作获得这项 QA 记录；这次观察针对已知单副本基线，未检验其他容量目标或无人值守执行。[逐阶段采样和审批回执](../../web_app/static/recipe-validation/station-scale-dec07.json)
+
+在已配置车站演练依赖的远端 QA 主机使用已构建的 Dashboard 镜像复测，输出文件应为新路径。运行时使用本机 19542 端口的 QA Skill Runtime。
+
+```sh
+python3 deploy/remote/qa-station/gateway/accept.py \
+  --recipe-image agenticsre-qa:recipe-evidence-dec07 --output recipe-run.json
+```
+
+[自愈中心动作卡片截图](evidence/heal-recipes-20261207/station-scale-card.png)

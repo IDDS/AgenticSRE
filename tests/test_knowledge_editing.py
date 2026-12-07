@@ -360,3 +360,20 @@ def test_zero_replica_suggestion_requires_scaling_evidence(client, message, expe
     data = {'fault_type':'ServiceUnavailable', 'deployment':'web', 'service':'web', 'message':message}
     for plan in (client.post('/api/heal/suggest', json=data).json(), legacy._fallback_build_heal_suggestions(data)):
         assert any(a['command'].startswith('kubectl scale ') for a in plan['suggestions']) is expected
+
+
+def test_shipped_qa_receipt_is_bound_to_current_action_and_recipe(client):
+    library = client.get('/api/heal/recipes').json()
+    covered = [r for r in library['recipes'] if r['qa_action_receipts']]
+    assert [r['fault_type'] for r in covered] == ['ServiceUnavailable']
+    recipe = covered[0]
+    assert recipe['coverage'] == 'unverified'
+    (index, link), = recipe['qa_action_receipts'].items()
+    receipt = client.get(link).json()
+    assert receipt['action'] == recipe['actions'][int(index)]
+    assert all(t['namespace_removed'] for t in receipt['trials'])
+    raw = next(r for r in dashboard._load_heal_recipes() if r['fault_type'] == recipe['fault_type'])
+    changed = copy.deepcopy(raw)
+    changed['actions'][int(index)]['rollback_command'] = ''
+    assert not dashboard._public_heal_recipe(changed)['qa_action_receipts']
+    assert not dashboard._public_heal_recipe({**raw,'signals':['new symptom']})['qa_action_receipts']

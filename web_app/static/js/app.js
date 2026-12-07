@@ -7765,18 +7765,18 @@ function renderHealRecipes(recipes, grouped = null) {
                     <div><span class="badge badge-info">${escapeHtml(r.category || '')}</span>
                     <span class="badge badge-${r.risk === 'high' ? 'danger' : r.risk === 'medium' ? 'warning' : 'success'}">${escapeHtml(r.risk || '')}</span>
                     <span class="badge badge-info">${escapeHtml(r.tier === 'diagnostic' ? '只读诊断' : r.tier || 'kubectl')}</span>
-                    <span class="badge badge-info">${r.coverage === 'tested' ? '策略标记为已测试' : !r.coverage || r.coverage === 'unverified' ? '缺少逐条验证记录' : escapeHtml(r.coverage)}</span>
+                    <span class="badge badge-info">${Object.keys(r.qa_action_receipts || {}).length ? `${Object.keys(r.qa_action_receipts).length}/${(r.actions || []).length} 个动作有 QA 实测` : r.coverage === 'tested' ? '策略标记为已测试' : !r.coverage || r.coverage === 'unverified' ? '缺少逐条验证记录' : escapeHtml(r.coverage)}</span>
                     ${r.requires_approval ? '<span class="badge badge-warning">审批</span>' : '<span class="badge badge-success">可预演</span>'}</div>
                     <strong>${escapeHtml(r.fault_type || '')}</strong>
                     <button class="btn btn-sm" onclick="editHealRecipe(${(_healRecipeLibrary?.recipes || []).findIndex(item => item.fault_type === r.fault_type)})">编辑策略</button>
                     <button class="btn btn-sm" onclick="showHealRecipeHistory(${(_healRecipeLibrary?.recipes || []).findIndex(item => item.fault_type === r.fault_type)})">版本历史</button>
                     <p>${escapeHtml(r.description || '')}</p>
-                    ${r.how_fixed ? `<small class="text-muted">${escapeHtml(r.how_fixed)}</small>` : ''}
+                    ${r.how_fixed && r.how_fixed !== r.description ? `<small class="text-muted">${escapeHtml(r.how_fixed)}</small>` : ''}
                     <div class="heal-recipe-signals">${(r.signals || []).slice(0, 4).map(s => `<span>${escapeHtml(s)}</span>`).join('')}</div>
                     <details class="heal-recipe-actions-fold">
                         <summary>动作模板 ${(r.actions || []).length} 条</summary>
                         <div class="heal-recipe-actions">
-                            ${(r.actions || []).map((a, i) => renderHealRecipeAction(a, i)).join('') || '<p class="text-muted">暂无动作模板</p>'}
+                            ${(r.actions || []).map((a, i) => renderHealRecipeAction(a, i, r.qa_action_receipts?.[i])).join('') || '<p class="text-muted">暂无动作模板</p>'}
                         </div>
                     </details>
                 </div>`).join('')}
@@ -7785,7 +7785,7 @@ function renderHealRecipes(recipes, grouped = null) {
     `).join('');
 }
 
-function renderHealRecipeAction(action, index) {
+function renderHealRecipeAction(action, index, receipt) {
     const risk = (action.risk || 'low').toLowerCase();
     const riskClass = risk === 'high' ? 'danger' : risk === 'medium' ? 'warning' : 'success';
     return `<div class="heal-recipe-action">
@@ -7795,6 +7795,7 @@ function renderHealRecipeAction(action, index) {
             <strong>${escapeHtml(action.step || '')}</strong>
         </div>
         <div class="rem-action-cmd"><code>${escapeHtml(action.command || '')}</code></div>
+        ${receipt && /^\/static\/recipe-validation\/[a-z0-9-]+\.json$/.test(receipt) ? `<a href="${escapeHtml(receipt)}" target="_blank" rel="noopener">查看 QA 故障与业务复验记录</a>` : ''}
         ${action.rollback_command ? `<div class="rem-action-rollback">回滚命令: ${escapeHtml(action.rollback_command)}</div>` : ''}
     </div>`;
 }
