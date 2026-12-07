@@ -1,0 +1,12 @@
+[Unit]
+Description=AgenticSRE QA station catalogue probe (loopback)
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/kubectl --kubeconfig=%h/.kube/config --context=kubernetes-admin@kubernetes --namespace=rca-semantic-tt port-forward --address=127.0.0.1 --pod-running-timeout=20s service/ts-station-service 19548:8080
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

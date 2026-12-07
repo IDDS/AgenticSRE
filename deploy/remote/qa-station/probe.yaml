@@ -1,0 +1,18 @@
+# Merge this entry into remediation.business_recovery_probes on this QA installation.
+cluster_id: default
+namespace: rca-semantic-tt
+service: ts-station-service
+url: http://127.0.0.1:19548/api/v1/stationservice/stations
+expected_status: 200
+samples: 3
+interval_seconds: 2
+timeout_seconds: 3
+max_header_latency_ms: 1000
+max_response_latency_ms: 2000
+max_body_bytes: 65536
+json_assertions:
+  - path: [status]
+    op: equals
+    value: 1
+  - path: [data, 0, name]
+    op: non_empty

@@ -39,6 +39,30 @@ remediation:
 
 样本数为 2–5，间隔 1–10 秒，请求超时 0.1–5 秒。头部及完整响应延迟阈值均为 1–10000 毫秒；完整响应阈值默认继承头部阈值，仅在 JSON 断言模式适用。响应体上限为 1–65536 字节，默认 65536；未启用断言时不能配置响应体参数。
 
+## QA 车站目录探针
+
+QA 使用 `default / rca-semantic-tt / ts-station-service` 的只读车站查询。部署文件位于 [qa-station](../deploy/remote/qa-station/)。将 `probe.yaml` 作为一条记录合并到 QA 的 `remediation.business_recovery_probes`。配置要求连续三次取得 HTTP 200，业务状态等于数值 1，且车站列表首条记录有非空名称。站点总数可以变化。
+
+Dashboard 容器使用宿主机网络。转发单元通过指定的 kubeconfig 和 context 选择该 Service 的一个 Pod，只监听 QA 主机的 `127.0.0.1:19548`；应用另行读取绑定 Service UID 的 EndpointSlice。此路径覆盖车站应用响应，外部入口和多副本负载均衡需另行验证。单元退出后由 systemd 重新建立转发。
+
+在 QA 主机的仓库根目录安装单元。运行用户需能读取该 context，且用户级 systemd 已启用开机驻留。
+
+```sh
+install -Dm644 deploy/remote/qa-station/agenticsre-qa-station-forward.service \
+  ~/.config/systemd/user/agenticsre-qa-station-forward.service
+systemctl --user daemon-reload
+systemctl --user enable --now agenticsre-qa-station-forward.service
+```
+
+重载配置后，在 Dashboard 镜像中运行以下只读验收。它核对 Service UID、就绪端点和三次真实响应，再用同一接口和仅在内存中修改的断言检查失败分支。
+
+```sh
+docker exec -i -e PYTHONPATH=/app sre-native7-dashboard python - \
+  < deploy/remote/qa-station/verify.py
+```
+
+2026-12-07 远端 QA 实测有 1 个就绪端点，目录返回 13 条记录。重载 Dashboard 后三次响应均为 HTTP 200 且断言通过。对照请求同样得到 HTTP 200，但错误的业务断言得到 `business_probe_failed`。另一次短暂停止 QA 转发时端点保持就绪，验证器返回 `business_probe_unavailable` 和 `recovered=null`，转发恢复后复验通过。此次验收未执行集群修复动作。
+
 ## 结果与资源边界
 
 | 观测 | 判定 |
