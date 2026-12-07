@@ -1,0 +1,57 @@
+{
+  "recipe": "ServiceUnavailable",
+  "action": {
+    "step": "检查 Deployment 状态",
+    "command": "kubectl get deployment <deployment> -n <namespace> -o wide",
+    "rollback_command": "",
+    "risk": "low"
+  },
+  "template_sha256": "43fe3226abe28e4b3e7ee9373a0c21bff7857dc486807c9d33377a7cd097d277",
+  "recipe_sha256": "90f99b75d49b71ec3bb8e20d9561f97d77aed9f992e30c6cde5994ef3f1b618b",
+  "library_revision": "715549ef7e87368567353a3a98c17930b3081c54a0bc4446fd743bb3d9033a20",
+  "outcome": "passed",
+  "evidence_kind": "diagnostic_observation",
+  "summary_zh": "两轮演练均读到故障时 READY 为 0/0，扩容后为 1/1。查询成功只计入检查记录。",
+  "trials": [
+    {
+      "started": "2026-12-07T07:11:21.273364+00:00",
+      "namespace": "sre-station-69dd144da71d",
+      "namespace_removed": true,
+      "scale_run_id": "heal-4338c7d365",
+      "fault": {
+        "run_id": "heal-f9f1309470",
+        "status": "diagnostic_completed",
+        "ready_replicas": "0/0",
+        "station_http": 502,
+        "deployment_generation": 2
+      },
+      "healthy": {
+        "run_id": "heal-b1b91d4ce1",
+        "status": "diagnostic_completed",
+        "ready_replicas": "1/1",
+        "station_http": 200,
+        "deployment_generation": 3
+      }
+    },
+    {
+      "started": "2026-12-07T07:12:05.570674+00:00",
+      "namespace": "sre-station-349bea58ec5d",
+      "namespace_removed": true,
+      "scale_run_id": "heal-9336b3dd35",
+      "fault": {
+        "run_id": "heal-d68ae492e7",
+        "status": "diagnostic_completed",
+        "ready_replicas": "0/0",
+        "station_http": 502,
+        "deployment_generation": 2
+      },
+      "healthy": {
+        "run_id": "heal-e06e337a26",
+        "status": "diagnostic_completed",
+        "ready_replicas": "1/1",
+        "station_http": 200,
+        "deployment_generation": 3
+      }
+    }
+  ]
+}

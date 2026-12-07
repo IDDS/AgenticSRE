@@ -58,3 +58,18 @@ python3 deploy/remote/qa-station/gateway/accept.py \
 同轮也复测了原有零副本场景。两次审批恢复中，一次首次检查就连续三次返回 200，另一次首次返回 502，自动复验连续三次返回 200。两条运行都成功，首次已恢复的记录没有产生额外复验。[零副本复验时序回执](evidence/heal-recipes-20261207/scale-verification-timing.json)
 
 [展开两个已实测动作的知识卡截图](evidence/heal-recipes-20261207/station-actions-card.png)
+
+## 故障和恢复后的只读取证
+
+在两个独立的临时 QA 命名空间，分别从知识库选择「检查 Service Endpoints」和「检查 Deployment 状态」，通过 Dashboard 执行接口实际查询。每轮在两个时间点各运行两个动作，共产生八条独立的查询记录。
+
+| 观测点 | 就绪端点数 | Deployment READY | 车站 HTTP |
+| --- | ---: | --- | ---: |
+| 注入零副本故障后 | 0 | 0/0 | 502 |
+| 批准扩至一个副本后 | 1 | 1/1 | 200 |
+
+查询前后还核对了 Deployment 的 UID、generation 和完整 spec。端点表格与同一 Service 的结构化 Endpoints 地址、端口相符。恢复后的 HTTP 采样检查了业务状态和车站名称，两轮均确认临时命名空间已清理。这两项实测衡量查询与现场状态是否一致，恢复动作由单独的扩容运行承担。[端点查询记录](../../web_app/static/recipe-validation/station-endpoints-dec07.json) · [Deployment 查询记录](../../web_app/static/recipe-validation/station-deployment-dec07.json)
+
+自愈中心支持按「只读检查」筛选。只执行查询时，系统记录命令结果，跳过处置后的业务复验。历史查询保留原始验证结果供审计，按当前口径展示和统计。包含实际变更的混合计划仍按恢复流程验证。
+
+[包含四项实测动作的知识卡截图](evidence/heal-recipes-20261207/station-all-actions.png)

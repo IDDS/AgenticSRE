@@ -153,6 +153,51 @@ def main(namespace, uid, token, port, mode="scale"):
     cfg.remediation.enabled = True
     cfg.remediation.recommend_only = False
     post("/api/heal/execute", {**execution, "dry_run":False, "approved":False}, 400)
+    def check_queries(healthy):
+        original = resources()
+        queries = {}
+        for name, resource in (("endpoints", "service"), ("deployment", "deployment")):
+            command = f"kubectl get {name} catalogue -n {namespace} -o wide"
+            selected, = [a for a in plan["suggestions"] if a["source"] == "kb" and a["command"] == command]
+            assert selected["executable"] and not selected.get("rollback_command")
+            template, = [a for a in recipe["actions"] if a["command"].replace(f"<{resource}>", "catalogue")
+                         .replace("<namespace>", namespace) == command]
+            result = post("/api/heal/execute", {**body, "commands":[command], "dry_run":False, "approved":True})
+            assert result["status"] == "diagnostic_completed" and result["action_success"] is True
+            assert result["verification"]["recovered"] is None and result["verification"]["reason"] == "diagnostic_only"
+            assert result["recovery_history_record"]["recorded"] is False
+            assert client.get(f"/api/heal/runs/{result['id']}").json() == result
+            (step,) = result["results"]
+            rows = [line.split() for line in step["stdout"].splitlines() if line.strip()]
+            assert step["ok"] and rows[0][0] == "NAME" and rows[1][0] == "catalogue"
+            if name == "endpoints":
+                shown = rows[1][rows[0].index("ENDPOINTS")]
+                subsets = json.loads(read("get", "endpoints", "catalogue", "-o", "json")).get("subsets") or []
+                expected = {f"{addr['ip']}:{port['port']}" for sub in subsets for addr in sub.get("addresses", [])
+                            for port in sub["ports"]}
+                assert len(expected) == int(healthy)
+                assert (set(shown.split(",")) if expected else shown) == (expected or "<none>")
+                observation = {"ready_endpoints":len(expected)}
+            else:
+                ready = rows[1][rows[0].index("READY")]
+                assert ready == ("1/1" if healthy else "0/0")
+                observation = {"ready_replicas":ready}
+            queries[name] = {"action":template, "run_id":result["id"], "status":result["status"], **observation}
+        current = resources()
+        assert current["metadata"]["uid"] == original["metadata"]["uid"] and current["spec"] == original["spec"]
+        assert current["metadata"]["generation"] == original["metadata"]["generation"]
+        reply = http.get(url, timeout=6)
+        if healthy:
+            reply.raise_for_status()
+            data = reply.json()
+            assert reply.status_code == 200 and type(data["status"]) is int and data["status"] == 1 and data["data"][0]["name"]
+        else:
+            assert reply.status_code in (502, 503, 504)
+        assert client.get("/api/heal/runs?filter=recovered").json()["runs"] == [
+            r for r in client.get("/api/heal/runs").json()["runs"] if r["verification"].get("recovered") is True]
+        return {"queries":queries, "station_http":reply.status_code, "generation":current["metadata"]["generation"]}
+
+    before_queries = check_queries(False)
     current = resources()
     assert current["metadata"]["uid"] == dep["metadata"]["uid"] and current["spec"]["replicas"] == 0
     run = post("/api/heal/execute", {**execution, "dry_run":False, "approved":True})
@@ -205,6 +250,7 @@ def main(namespace, uid, token, port, mode="scale"):
         raise RuntimeError("Business routing failed to converge")
 
     healthy_samples = sample_window(True)
+    after_queries = check_queries(True)
     rollback_path = f"/api/heal/runs/{run['id']}/rollback"
     rollback_body = {"dry_run":False, "approved":True}
     cfg.remediation.recommend_only = True
@@ -230,6 +276,7 @@ def main(namespace, uid, token, port, mode="scale"):
         "scale_without_replica_evidence":False, "action_source":action["source"],"dry_run_status":preview["status"],
         "unapproved_http":400,"approved_run":run["id"], "action_completed":True,
         "baseline_replicas":1,"replicas_before":0,"replicas_after":1,"deployment_uid_unchanged":True,
+        "diagnostic_checks":{"fault":before_queries, "healthy":after_queries},
         "first_healthy_window":healthy_samples, "policy_blocked_rollback_http":409,
         "recorded_rollback_completed":True, "rollback_samples":rollback_samples,
         "duplicate_rollback_generation_unchanged":True, "final_run":final["id"],

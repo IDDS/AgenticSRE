@@ -12858,6 +12858,30 @@ async def skill_workflow_run_detail(run_id: str):
         raise HTTPException(503, f"Skill runtime run lookup unavailable: {exc}")
 
 
+def _diagnostic_only(commands):
+    return isinstance(commands, list) and bool(commands) and all(diagnostic_command(cmd) for cmd in commands)
+
+
+def _diagnostic_verification():
+    return {"status": "skipped", "reason": "diagnostic_only", "recovered": None, "checks": []}
+
+
+def _heal_run_for_display(run):
+    """Keep historical observations accessible without crediting queries as remedies."""
+    if (run.get("dry_run") is not False or not _diagnostic_only(run.get("commands"))
+            or run.get("status") in {"outcome_unknown", "blocked"}
+            or (run.get("verification") or {}).get("reason") == "diagnostic_only"):
+        return run
+    display = {**run, "previous_verification": run.get("verification"), "verification": _diagnostic_verification()}
+    if run.get("action_success") is True:
+        display.update(status="diagnostic_completed", success=True)
+    elif run.get("action_success") is False:
+        display.update(status="diagnostic_failed", success=False)
+    else:
+        display.update(status="outcome_unknown", success=None)
+    return display
+
+
 @app.get("/api/heal/runs")
 async def heal_runs(limit: int = 50, offset: int = Query(0, ge=0), filter: str = "all"):
     predicates = {
@@ -12866,11 +12890,13 @@ async def heal_runs(limit: int = 50, offset: int = Query(0, ge=0), filter: str =
         "real": lambda r: r.get("dry_run") is False,
         "failed": lambda r: r.get("success") is False or r.get("status") == "failed",
         "recovered": lambda r: (r.get("verification") or {}).get("recovered") is True,
+        "diagnostic": lambda r: r.get("dry_run") is False and _diagnostic_only(r.get("commands")),
         "unrecovered": lambda r: (r.get("verification") or {}).get("recovered") is False,
     }
     if filter not in predicates:
         raise HTTPException(400, "Invalid heal run filter")
     runs = await asyncio.to_thread(_load_heal_runs)
+    runs = [_heal_run_for_display(r) for r in runs]
     filtered = [r for r in runs if predicates[filter](r)]
     limit = max(1, min(limit, 200))
     selected = [{**r, "can_reverify": _can_reverify_heal(r)} for r in filtered[offset:offset + limit]]
@@ -12879,7 +12905,8 @@ async def heal_runs(limit: int = 50, offset: int = Query(0, ge=0), filter: str =
         "returned": len(selected),
         "dry_run": sum(1 for r in runs if r.get("dry_run") is True or r.get("status") == "dry_run"),
         "real": sum(1 for r in runs if r.get("dry_run") is False),
-        "succeeded": sum(1 for r in runs if r.get("success") is True),
+        "succeeded": sum(1 for r in runs if r.get("success") is True and r.get("status") != "diagnostic_completed"),
+        "diagnostic_completed": sum(1 for r in runs if r.get("status") == "diagnostic_completed"),
         "failed": sum(1 for r in runs if r.get("success") is False or r.get("status") == "failed"),
         "verification_pending": sum(1 for r in runs if r.get("status") == "verification_pending"),
         "verified_recovered": sum(1 for r in runs if (r.get("verification") or {}).get("recovered") is True),
@@ -12896,11 +12923,11 @@ async def heal_run_detail(run_id: str):
         raise HTTPException(400, "Invalid heal run ID")
     for run in _load_heal_runs():
         if run.get("id") == run_id:
-            return run
+            return _heal_run_for_display(run)
     path = _HEAL_ARTIFACT_DIR / f"{run_id}.json"
     if path.exists():
         try:
-            return json.loads(path.read_text(encoding="utf-8"))
+            return _heal_run_for_display(json.loads(path.read_text(encoding="utf-8")))
         except Exception as e:
             raise HTTPException(500, f"Failed to load heal run: {e}")
     raise HTTPException(404, "Heal run not found")
@@ -12918,6 +12945,8 @@ def _record_verified_recovery_outcome(
         return {"recorded": False, "reason": "dry_run", **recovery_scope}
     verification = run.get("verification") if isinstance(run.get("verification"), dict) else {}
     recovered = verification.get("recovered")
+    if verification.get("reason") == "diagnostic_only":
+        return {"recorded": False, "reason": "diagnostic_only", **recovery_scope}
     if recovered is not True and recovered is not False:
         return {"recorded": False, "reason": "recovery_not_verified", **recovery_scope}
     if verification.get('status') not in {'verified', 'failed'}:
@@ -13183,6 +13212,9 @@ async def heal_execute(request: Request):
     if (suggestion.get("recipe") or {}).get("tier") == "diagnostic" and any(
             not diagnostic_command(cmd) for cmd in commands + rollback_commands):
         raise HTTPException(400, "只读诊断策略只接受查询命令")
+    diagnostic_only = _diagnostic_only(commands)
+    if diagnostic_only and any(not diagnostic_command(cmd) for cmd in rollback_commands):
+        raise HTTPException(400, "只读检查不能附带变更型回滚命令")
     max_steps = max(1, int(getattr(cfg.remediation, "max_steps", 5) or 5))
     if not dry_run and len(commands) > max_steps:
         raise HTTPException(400, f"Self-healing command count {len(commands)} exceeds max_steps={max_steps}")
@@ -13298,6 +13330,8 @@ async def heal_execute(request: Request):
     try:
         if dry_run:
             verification = {"status": "skipped", "reason": "dry_run", "recovered": None, "checks": []}
+        elif diagnostic_only:
+            verification = _diagnostic_verification()
         elif not action_success:
             # A confirmed command failure is an unsuccessful recovery attempt
             # under the planned acceptance contract. It does not assert that
@@ -13342,6 +13376,8 @@ async def heal_execute(request: Request):
         status, success, action_success = "outcome_unknown", None, None
     elif not_dispatched:
         status, success = "blocked", False
+    elif diagnostic_only:
+        status, success = ("diagnostic_completed" if action_success else "diagnostic_failed"), action_success
     elif not action_success or recovered is False:
         status, success = "failed", False
     elif recovered is True and verification.get("status") == "verified":
@@ -13647,7 +13683,7 @@ def _transient_gateway_failure(run):
 
 
 def _can_reverify_heal(run):
-    return bool(run.get("dry_run") is False and run.get("action_success") is True
+    return bool(not _diagnostic_only(run.get("commands")) and run.get("dry_run") is False and run.get("action_success") is True
                 and isinstance(run.get("verification_target"), dict) and run["verification_target"]
                 and (not run.get("rollback") or run["rollback"].get("dry_run") is True)
                 and (run.get("status") == "verification_pending" or _transient_gateway_failure(run)))
@@ -13761,6 +13797,8 @@ def _heal_run_rollback_sync(run_id: str, body: Dict[str, Any]):
     commands = [cmd for cmd in (run.get("rollback_commands") or []) if cmd]
     if not commands:
         raise HTTPException(400, "No rollback commands recorded")
+    if _diagnostic_only(run.get("commands")) and any(not diagnostic_command(cmd) for cmd in commands):
+        raise HTTPException(409, "只读检查没有可回退的变更")
     blocked = [{"command": cmd, "reason": _validate_heal_command(cmd)} for cmd in commands]
     blocked = [b for b in blocked if b["reason"]]
     if blocked:

@@ -26,9 +26,9 @@ async function checkNavigation(page, width) {
             assert(await card.getByText('只读诊断', {exact:true}).isVisible());
             assert(await card.getByText('缺少逐条验证记录', {exact:true}).isVisible());
             const service = page.locator('#heal-recipes .heal-recipe-card').filter({has:page.locator('strong').filter({hasText:/^ServiceUnavailable$/})});
-            assert(await service.getByText('2/4 个动作有 QA 实测', {exact:true}).isVisible());
+            assert(await service.getByText('4/4 个动作有 QA 实测', {exact:true}).isVisible());
             await service.locator('.heal-recipe-actions-fold > summary').click();
-            for (const step of ['恢复 Deployment 至 1 个副本', '滚动重启 Deployment']) {
+            for (const step of ['检查 Service Endpoints', '检查 Deployment 状态', '恢复 Deployment 至 1 个副本', '滚动重启 Deployment']) {
                 const action = service.locator('.heal-recipe-action').filter({has:page.getByText(step, {exact:true})});
                 const receipt = action.getByRole('link', {name:step + '的 QA 实测记录', exact:true});
                 assert(await receipt.isVisible());
@@ -42,6 +42,15 @@ async function checkNavigation(page, width) {
                 await service.evaluate(el => el.scrollIntoView({block:'start', behavior:'instant'}));
                 await service.screenshot({path:process.env.RECIPE_SCREENSHOT});
             }
+            const filter = page.locator('#heal-run-filter');
+            const [filtered] = await Promise.all([
+                page.waitForResponse(res => new URL(res.url()).pathname === '/api/heal/runs' &&
+                    new URL(res.url()).searchParams.get('filter') === 'diagnostic'),
+                filter.selectOption('diagnostic'),
+            ]);
+            assert.equal(filtered.status(), 200);
+            assert.equal((await filtered.json()).filter, 'diagnostic');
+            await page.waitForFunction(() => !document.querySelector('#heal-runs').textContent.includes('加载记录中'));
             // Exercise the actual history row renderer with a recovered run and
             // a failed run eligible for a read-only follow-up.
             const row = page.locator('#heal-runs .fault-exp-run');
@@ -50,11 +59,14 @@ async function checkNavigation(page, width) {
                 renderHealRuns([
                     {id:'verified', status:'succeeded', success:true, initial_verification:probe([502]), verification:probe([200,200,200])},
                     {id:'retryable', status:'failed', success:false, can_reverify:true, verification:probe([503])},
+                    {id:'observed', status:'diagnostic_completed', success:true, verification:{reason:'diagnostic_only'}},
                 ]);
             });
             assert(await row.first().getByText('首次 HTTP 502 · 最近复验 HTTP 200 / 200 / 200').count());
             assert.equal(await row.first().getByRole('button', {name:/重新验证/}).count(), 0);
             assert.equal(await row.nth(1).getByRole('button', {name:/重新验证/}).count(), 1);
+            assert.equal(await row.nth(2).getByText('查询完成', {exact:true}).count(), 1);
+            assert.equal(await row.nth(2).getByText('只读检查', {exact:true}).count(), 1);
             if (width === 1440 && process.env.KB_SCREENSHOT) await card.screenshot({path:process.env.KB_SCREENSHOT});
         }
         if (view === 'skillops') {

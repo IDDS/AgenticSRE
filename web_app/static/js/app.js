@@ -7805,6 +7805,7 @@ function healVerificationBadge(verification) {
     if (verification.reason === 'action_execution_failed' && verification.verification_scope === 'action_execution') {
         return '<span class="badge badge-danger">动作执行失败，业务未验证</span>';
     }
+    if (verification.reason === 'diagnostic_only') return '<span class="badge badge-info">只读检查</span>';
     if (verification.status === 'skipped') {
         return '<span class="badge badge-info">验证跳过</span>';
     }
@@ -7839,6 +7840,7 @@ function renderHealRunsSummary(summary = {}) {
         <span class="badge badge-info">total ${escapeHtml(summary.total ?? 0)}</span>
         <span class="badge badge-info">real ${escapeHtml(summary.real ?? 0)}</span>
         <span class="badge badge-info">dry-run ${escapeHtml(summary.dry_run ?? 0)}</span>
+        <span class="badge badge-info">只读检查完成 ${escapeHtml(summary.diagnostic_completed ?? 0)}</span>
         <span class="badge badge-success">recovered ${escapeHtml(summary.verified_recovered ?? 0)}</span>
         <span class="badge badge-danger">unrecovered ${escapeHtml(summary.verified_unrecovered ?? 0)}</span>
         <span class="badge badge-warning">待验证 ${escapeHtml(summary.verification_pending ?? 0)}</span>
@@ -8005,6 +8007,8 @@ function faultTypeLabel(value) {
 }
 
 function statusLabel(value) {
+    if (value === 'diagnostic_completed') return '查询完成';
+    if (value === 'diagnostic_failed') return '查询失败';
     if (value === 'verification_pending') return '动作已执行，恢复待验证';
     return zhLabel(value, STATUS_LABELS) || '-';
 }

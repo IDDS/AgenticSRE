@@ -1,0 +1,57 @@
+{
+  "recipe": "ServiceUnavailable",
+  "action": {
+    "step": "检查 Service Endpoints",
+    "command": "kubectl get endpoints <service> -n <namespace> -o wide",
+    "rollback_command": "",
+    "risk": "low"
+  },
+  "template_sha256": "1644c22438775692482b0b6e33f24303741b31c3b5a6c55a404a6bc8b47903ff",
+  "recipe_sha256": "90f99b75d49b71ec3bb8e20d9561f97d77aed9f992e30c6cde5994ef3f1b618b",
+  "library_revision": "715549ef7e87368567353a3a98c17930b3081c54a0bc4446fd743bb3d9033a20",
+  "outcome": "passed",
+  "evidence_kind": "diagnostic_observation",
+  "summary_zh": "两轮零副本演练中，故障时就绪端点为 0，扩容后为 1。查询结果与同一 Service 的 Endpoints JSON 一致。",
+  "trials": [
+    {
+      "started": "2026-12-07T07:11:21.273364+00:00",
+      "namespace": "sre-station-69dd144da71d",
+      "namespace_removed": true,
+      "scale_run_id": "heal-4338c7d365",
+      "fault": {
+        "run_id": "heal-15f91fde5f",
+        "status": "diagnostic_completed",
+        "ready_endpoints": 0,
+        "station_http": 502,
+        "deployment_generation": 2
+      },
+      "healthy": {
+        "run_id": "heal-67864e49a8",
+        "status": "diagnostic_completed",
+        "ready_endpoints": 1,
+        "station_http": 200,
+        "deployment_generation": 3
+      }
+    },
+    {
+      "started": "2026-12-07T07:12:05.570674+00:00",
+      "namespace": "sre-station-349bea58ec5d",
+      "namespace_removed": true,
+      "scale_run_id": "heal-9336b3dd35",
+      "fault": {
+        "run_id": "heal-c49c22edaf",
+        "status": "diagnostic_completed",
+        "ready_endpoints": 0,
+        "station_http": 502,
+        "deployment_generation": 2
+      },
+      "healthy": {
+        "run_id": "heal-34fc276c53",
+        "status": "diagnostic_completed",
+        "ready_endpoints": 1,
+        "station_http": 200,
+        "deployment_generation": 3
+      }
+    }
+  ]
+}

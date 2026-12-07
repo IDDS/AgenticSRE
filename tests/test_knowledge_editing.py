@@ -369,7 +369,7 @@ def test_shipped_qa_receipt_is_bound_to_current_action_and_recipe(client):
     recipe = covered[0]
     assert recipe['coverage'] == 'unverified'
     raw = next(r for r in dashboard._load_heal_recipes() if r['fault_type'] == recipe['fault_type'])
-    assert set(recipe['qa_action_receipts']) == {'2', '3'}
+    assert set(recipe['qa_action_receipts']) == {'0', '1', '2', '3'}
     assert set(recipe['qa_action_summaries']) == set(recipe['qa_action_receipts'])
     for index, link in recipe['qa_action_receipts'].items():
         receipt = client.get(link).json()
