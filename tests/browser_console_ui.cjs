@@ -183,7 +183,7 @@ async function checkRemediationHistory(page) {
             status:'verification_failed', action_completed:true, business_recovered:false, rollback_available:true,
             actions:[{description:'恢复副本', status:'executed'}],
             verification_target:{cluster_id:'qa', namespace:'shop', service:'gateway'},
-            service_verification:{checks:[{ready_endpoints:2}, {type:'business_http', observations:[{status_code:503}]}]},
+            service_verification:{verification_level:'json_assertions', checks:[{ready_endpoints:2}, {type:'business_http', observations:[{status_code:503}]}]},
         }};
     await page.route('**/api/rca/' + id + '?*', route => route.fulfill({json:run}));
     await page.evaluate(id => openRCAHistoryRun(id), id);
@@ -195,12 +195,31 @@ async function checkRemediationHistory(page) {
         assert(await panel.getByText(text, {exact:false}).isVisible(), text);
     }
     assert(await panel.getByRole('button', {name:'回滚',exact:true}).isVisible());
+    await page.route('**/api/rca/' + id + '/remediation/reverify', route => route.fulfill({json:{
+        ...run.remediation_result, latest_reverification:{observed_at:1796558400,
+            receipt:{verification_scope:'infrastructure_and_business_http', recovered:true}}}}));
+    await panel.getByRole('button', {name:'仅复验业务'}).click();
+    await panel.getByText(/最近一次只读业务复验 · 通过/).waitFor();
+    assert(await panel.getByText(/执行时业务恢复 · 探测失败（HTTP 503）/).isVisible());
     if (process.env.RCA_SCREENSHOT) await panel.screenshot({path:process.env.RCA_SCREENSHOT});
+    const policy = '当前策略仅允许生成建议';
+    await page.route('**/api/rca/' + id + '/remediation/rollback', route =>
+        route.fulfill({status:409, json:{detail:policy}}));
+    await page.evaluate(() => {
+        window.confirm = () => true;
+        window.alert = message => { document.body.dataset.testRollbackError = message; };
+    });
+    await panel.getByRole('button', {name:'回滚',exact:true}).click();
+    await page.waitForFunction(reason => document.body.dataset.testRollbackError?.includes(reason), policy);
     run.remediation_result = {status:'running', actions:[{description:'恢复副本',status:'executing'}]};
     await page.evaluate(id => openRCAHistoryRun(id), id);
     assert(await panel.getByText('执行结果待核对 · 恢复副本').isVisible());
     assert(await panel.getByText('业务恢复 · 未验证').isVisible());
     assert.equal(await panel.getByRole('button', {name:'回滚'}).count(), 0);
+    delete run.remediation_result;
+    run.events.push({event:'remediation',data:{status:'pending_approval',policy_message:policy, plan:{actions:[]}}});
+    await page.evaluate(id => openRCAHistoryRun(id), id);
+    assert(await panel.getByText(policy, {exact:true}).isVisible());
 }
 
 async function checkOverview(page) {

@@ -87,7 +87,7 @@ def request_api(path, data=None):
         return json.load(response)
 
 
-def run(receipt, save, diagnose):
+def run(receipt, save, diagnose, approval_image=None):
     token = uuid.uuid4().hex
     ns = "sre-station-" + token[:12]
     receipt["namespace"] = ns
@@ -181,6 +181,35 @@ def run(receipt, save, diagnose):
             return now if ready == pods and all(now[p] > n for p,n in counts.items()) else None
 
         window("baseline", pods)
+        if approval_image:
+            local("scale", "deployment/catalogue", "--current-replicas=2", "--replicas=0")
+            until("scale-down removed service endpoints", lambda: not status()[0])
+            window("scale_zero", set(), healthy=False)
+            if diagnose:
+                result = request_api("/api/rca/run", {"cluster_id":"default", "namespace":ns,
+                    "diagnosis_runtime":"multi_agent", "query":f"请只读调查命名空间 {ns} 的 Service/catalogue。"
+                    f"从 {receipt['scale_zero']['started']} 至 {receipt['scale_zero']['ended']} 车站查询失败，"
+                    "同入口路由目录查询正常，请根据实际工作负载和端点取证。"})
+                receipt["rca_id"] = result["run_id"]
+                save()
+                def complete():
+                    run = request_api("/api/rca/" + receipt["rca_id"])
+                    return run["status"] if run["status"] in {"completed","failed","cancelled","expired"} else None
+                receipt["rca_status"] = until("read-only RCA", complete, 420)
+                save()
+            args = ["docker", "run", "--rm", "--pull=never", "--network=host", "--tmpfs", "/app/data",
+                    "--tmpfs", "/app/logs", "-v", f"{Path.home()}/.kube/config:/root/.kube/config:ro",
+                    "-e", "PYTHONPATH=/app", "-i", approval_image, "python", "-", ns, uid, token, port]
+            with (HERE / "approved_recovery.py").open() as source:
+                output = subprocess.run(args, stdin=source, stdout=subprocess.PIPE, text=True, timeout=240, check=True)
+            receipt["approved_execution"] = json.loads(output.stdout)
+            save()
+            local("rollout", "status", "deploy/catalogue", "--timeout=75s", timeout=85)
+            def both_ready():
+                ready, _ = status()
+                return ready if len(ready) == 2 else None
+            window("approved_recovery", until("two restored endpoints", both_ready))
+            return
         one = sorted(pods)[0]
         fail(one)
         until("one endpoint withdrawn", lambda: status()[0] == pods - {one})
@@ -218,6 +247,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--diagnose", action="store_true", help="submit the measured outage to the QA RCA API")
+    parser.add_argument("--approval-image", help="locally built QA image for the isolated approved-execution case")
     args = parser.parse_args()
     with args.output.open("x") as stream:
         receipt = {"started":utc_now()}
@@ -229,4 +259,4 @@ if __name__ == "__main__":
         def terminate(signum, frame):
             raise SystemExit(128 + signum)
         signal.signal(signal.SIGTERM, terminate)
-        run(receipt, save, args.diagnose)
+        run(receipt, save, args.diagnose, args.approval_image)

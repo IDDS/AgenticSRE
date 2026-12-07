@@ -12158,6 +12158,12 @@ def _execute_automatic_rca_plan(run_id, agent, plan):
         run = _state["rca_runs"][run_id]
         if run.get("remediation_result") is not None:
             raise HTTPException(409, "Remediation already attempted; inspect recorded outcome")
+        cfg = _cluster_scoped_config(run["cluster_id"]) if run.get("cluster_id") else _get_config()
+        from agents.remediation_agent import remediation_write_blocker
+        blocker = remediation_write_blocker(cfg, automatic=True)
+        if blocker:
+            return {"status": "pending_approval", "policy_message": blocker, "plan": plan,
+                    "verification_target": agent.verification_target}
         return agent.execute_plan(plan, checkpoint=lambda record: _checkpoint_rca_remediation(run, record))
     finally:
         _RCA_REMEDIATION_LOCK.release()
@@ -12195,6 +12201,10 @@ def _run_recorded_rca_remediation(run_id: str, *, rollback: bool = False):
         from agents import RemediationAgent
         cluster_id = run.get("cluster_id")
         cfg = _cluster_scoped_config(cluster_id) if cluster_id else _get_config()
+        from agents.remediation_agent import remediation_write_blocker
+        blocker = remediation_write_blocker(cfg)
+        if blocker:
+            raise HTTPException(409, blocker)
         registry = build_tool_registry(cfg, allow_write=True, isolated=True)
         # Execution/rollback never calls a model to regenerate approved actions.
         agent = RemediationAgent(None, registry, cfg)
@@ -12219,6 +12229,52 @@ def _run_recorded_rca_remediation(run_id: str, *, rollback: bool = False):
         return response
     finally:
         _RCA_REMEDIATION_LOCK.release()
+
+
+def _reverify_rca_remediation(run_id):
+    from agents import RemediationAgent
+    from tools import build_tool_registry
+
+    if not _RCA_REMEDIATION_LOCK.acquire(blocking=False):
+        raise HTTPException(409, "有处置或复验正在进行")
+    try:
+        run = _state["rca_runs"].get(run_id)
+        if not run:
+            raise HTTPException(404, "调查记录不存在")
+        record = copy.deepcopy(run.get("remediation_result") or {})
+        actions = record.get("actions") or []
+        if (record.get("status") not in {"verification_failed", "verification_pending", "executed"}
+                or record.get("action_completed") is not True or not actions
+                or any(a.get("status") != "executed" or a.get("outcome_unknown") for a in actions)):
+            raise HTTPException(409, "只有写入结果已确认且尚未回滚的动作可以复验")
+        target = record.get("verification_target") or {}
+        cluster_id, namespace = run.get("cluster_id"), run.get("namespace")
+        original = record.get("service_verification") or {}
+        if (not cluster_id or not namespace or target.get("cluster_id") != cluster_id
+                or target.get("namespace") != namespace or not target.get("uid") or not target.get("service")):
+            raise HTTPException(409, "原始记录缺少匹配的服务身份")
+        cfg = _cluster_scoped_config(cluster_id)
+        contract = verification_contract(profiles=cfg.remediation.business_recovery_probes,
+                                         cluster_id=cluster_id, namespace=namespace, service=target["service"])
+        if (cfg.kubernetes.cluster_id != cluster_id or cfg.kubernetes.use_dry_run
+                or contract["verification_level"] not in {"json_assertions", "http_headers"}
+                or not contract["verification_contract_complete"]
+                or original.get("verification_fingerprint") != contract["verification_fingerprint"]):
+            raise HTTPException(409, "当前集群或业务探针与原始复验条件不匹配")
+        cfg.runtime.enable_self_healing = False
+        agent = RemediationAgent(None, build_tool_registry(cfg, allow_write=False, isolated=True), cfg)
+        agent.namespace = namespace
+        receipt = agent.verify_target_service(target)
+        record["latest_reverification"] = {"observed_at": time.time(), "receipt": receipt}
+        _checkpoint_rca_remediation(run, record)
+        return record
+    finally:
+        _RCA_REMEDIATION_LOCK.release()
+
+
+@app.post("/api/rca/{run_id}/remediation/reverify")
+async def rca_remediation_reverify(run_id: str):
+    return await asyncio.to_thread(_reverify_rca_remediation, run_id)
 
 
 @app.post("/api/rca/{run_id}/remediation/approve")

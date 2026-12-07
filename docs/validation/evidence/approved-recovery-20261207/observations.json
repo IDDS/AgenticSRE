@@ -1,0 +1,575 @@
+{
+  "environment": "remote Kubernetes QA, disposable namespaces",
+  "plan_source": "UID-guarded predefined approval fixture in an isolated Dashboard API instance",
+  "target": "Deployment/catalogue",
+  "samples": "station and independent route queries use the same QA gateway",
+  "regression": {
+    "passed": 464,
+    "additional_subtests_passed": 7,
+    "warnings": 4,
+    "browser_viewport_widths": [
+      1440,
+      1024,
+      768,
+      390,
+      320
+    ],
+    "views_per_width": 22
+  },
+  "drills": [
+    {
+      "started": "2026-12-07T02:25:48.570175+00:00",
+      "namespace": "sre-station-59c163afdc40",
+      "namespace_removed": true,
+      "initial_failure": {
+        "approval_status": "verification_failed",
+        "desired_replicas": 2,
+        "ready_endpoints": 2,
+        "station_http": 502,
+        "business_reason": "business_probe_failed"
+      },
+      "baseline": {
+        "started": "2026-12-07T02:25:56.810635+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T02:25:56.928362+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-7xf6r",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:25:57.204123+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-kgx5h",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:25:57.474313+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-kgx5h",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T02:25:57.474713+00:00",
+        "serving_replicas": [
+          "catalogue-c9c4dd486-7xf6r",
+          "catalogue-c9c4dd486-kgx5h"
+        ]
+      },
+      "scale_zero": {
+        "started": "2026-12-07T02:25:58.087632+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T02:25:58.130805+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:25:59.386921+00:00",
+            "station_http": 504,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:25:59.638230+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T02:25:59.638725+00:00",
+        "serving_replicas": []
+      }
+    },
+    {
+      "started": "2026-12-07T02:28:08.967501+00:00",
+      "namespace": "sre-station-e4072e05507d",
+      "namespace_removed": true,
+      "approved_execution": {
+        "disabled_approval_http": 409,
+        "recommend_only_approval_http": 409,
+        "first_approval": {
+          "replicas": 2,
+          "execution_status": "verification_failed",
+          "first_business_http": [
+            502
+          ],
+          "reverification_reasons": [
+            "business_probe_failed",
+            "business_probe_passed"
+          ],
+          "generation_unchanged": true,
+          "endpoint_reads": 1,
+          "business_http": [
+            200,
+            200,
+            200
+          ],
+          "json_assertions_passed": true
+        },
+        "reloaded_duplicate_approval_http": 409,
+        "blocked_rollback_http": 409,
+        "rollback_replicas": 0,
+        "final_approval": {
+          "replicas": 2,
+          "execution_status": "executed",
+          "first_business_http": [
+            200,
+            200,
+            200
+          ],
+          "reverification_reasons": [
+            "business_probe_passed"
+          ],
+          "generation_unchanged": true,
+          "endpoint_reads": 1,
+          "business_http": [
+            200,
+            200,
+            200
+          ],
+          "json_assertions_passed": true
+        }
+      },
+      "baseline": {
+        "started": "2026-12-07T02:28:16.582718+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T02:28:16.674424+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-g5g6k",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:28:16.936782+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-4484z",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:28:17.210459+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-g5g6k",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T02:28:17.210751+00:00",
+        "serving_replicas": [
+          "catalogue-c9c4dd486-4484z",
+          "catalogue-c9c4dd486-g5g6k"
+        ]
+      },
+      "scale_zero": {
+        "started": "2026-12-07T02:28:17.730092+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T02:28:17.774892+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:28:19.035954+00:00",
+            "station_http": 504,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:28:19.287963+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T02:28:19.288601+00:00",
+        "serving_replicas": []
+      },
+      "approved_recovery": {
+        "started": "2026-12-07T02:28:42.354290+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T02:28:42.423488+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-sxlbl",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:28:42.706728+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-sz6vg",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:28:42.976114+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-sxlbl",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T02:28:42.976958+00:00",
+        "serving_replicas": [
+          "catalogue-c9c4dd486-sxlbl",
+          "catalogue-c9c4dd486-sz6vg"
+        ]
+      }
+    },
+    {
+      "started": "2026-12-07T02:29:37.791283+00:00",
+      "namespace": "sre-station-6555f46aeac7",
+      "namespace_removed": true,
+      "rca_id": "rca-d0c539db",
+      "rca_status": "completed",
+      "approved_execution": {
+        "disabled_approval_http": 409,
+        "recommend_only_approval_http": 409,
+        "first_approval": {
+          "replicas": 2,
+          "execution_status": "executed",
+          "first_business_http": [
+            200,
+            200,
+            200
+          ],
+          "reverification_reasons": [
+            "business_probe_passed"
+          ],
+          "generation_unchanged": true,
+          "endpoint_reads": 1,
+          "business_http": [
+            200,
+            200,
+            200
+          ],
+          "json_assertions_passed": true
+        },
+        "reloaded_duplicate_approval_http": 409,
+        "blocked_rollback_http": 409,
+        "rollback_replicas": 0,
+        "final_approval": {
+          "replicas": 2,
+          "execution_status": "verification_failed",
+          "first_business_http": [
+            502
+          ],
+          "reverification_reasons": [
+            "business_probe_failed",
+            "business_probe_passed"
+          ],
+          "generation_unchanged": true,
+          "endpoint_reads": 1,
+          "business_http": [
+            200,
+            200,
+            200
+          ],
+          "json_assertions_passed": true
+        }
+      },
+      "rca_diagnosis_status": "requires_review",
+      "rca_observation": "Desired and ready replicas were zero with no ready Service endpoints. Actor and historical cause of scaling were unobserved.",
+      "baseline": {
+        "started": "2026-12-07T02:29:44.708791+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T02:29:44.781161+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-x2958",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:29:45.053034+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-x2958",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:29:45.321810+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-x2958",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:29:45.593512+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-sn6m7",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T02:29:45.593915+00:00",
+        "serving_replicas": [
+          "catalogue-c9c4dd486-sn6m7",
+          "catalogue-c9c4dd486-x2958"
+        ]
+      },
+      "scale_zero": {
+        "started": "2026-12-07T02:29:46.045060+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T02:29:46.091591+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:29:46.345096+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:29:47.604054+00:00",
+            "station_http": 504,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T02:29:47.604815+00:00",
+        "serving_replicas": []
+      },
+      "approved_recovery": {
+        "started": "2026-12-07T02:33:11.335871+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T02:33:11.430514+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-2fngw",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:33:11.706200+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-2fngw",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:33:11.980365+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-tv7gt",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T02:33:11.981185+00:00",
+        "serving_replicas": [
+          "catalogue-c9c4dd486-2fngw",
+          "catalogue-c9c4dd486-tv7gt"
+        ]
+      }
+    },
+    {
+      "started": "2026-12-07T02:33:11.739088+00:00",
+      "namespace": "sre-station-99f5c2d333db",
+      "namespace_removed": true,
+      "approved_execution": {
+        "disabled_approval_http": 409,
+        "recommend_only_approval_http": 409,
+        "first_approval": {
+          "replicas": 2,
+          "execution_status": "verification_failed",
+          "first_business_http": [
+            502
+          ],
+          "reverification_reasons": [
+            "business_probe_passed"
+          ],
+          "generation_unchanged": true,
+          "endpoint_reads": 1,
+          "business_http": [
+            200,
+            200,
+            200
+          ],
+          "json_assertions_passed": true
+        },
+        "reloaded_duplicate_approval_http": 409,
+        "blocked_rollback_http": 409,
+        "rollback_replicas": 0,
+        "rollback_business_http": [
+          502,
+          504,
+          502
+        ],
+        "rollback_route_control_http": [
+          200,
+          200,
+          200
+        ],
+        "final_approval": {
+          "replicas": 2,
+          "execution_status": "verification_failed",
+          "first_business_http": [
+            502
+          ],
+          "reverification_reasons": [
+            "business_probe_passed"
+          ],
+          "generation_unchanged": true,
+          "endpoint_reads": 1,
+          "business_http": [
+            200,
+            200,
+            200
+          ],
+          "json_assertions_passed": true
+        }
+      },
+      "baseline": {
+        "started": "2026-12-07T02:33:19.668896+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T02:33:19.762472+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-zxtxs",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:33:20.081143+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-2z2c6",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:33:20.350655+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-2z2c6",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T02:33:20.350833+00:00",
+        "serving_replicas": [
+          "catalogue-c9c4dd486-2z2c6",
+          "catalogue-c9c4dd486-zxtxs"
+        ]
+      },
+      "scale_zero": {
+        "started": "2026-12-07T02:33:20.929988+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T02:33:20.985396+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:33:22.243595+00:00",
+            "station_http": 504,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:33:22.508563+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T02:33:22.508872+00:00",
+        "serving_replicas": []
+      },
+      "approved_recovery": {
+        "started": "2026-12-07T02:33:41.014272+00:00",
+        "samples": [
+          {
+            "at": "2026-12-07T02:33:41.110237+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-r2blt",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:33:41.380853+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-r2blt",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:33:41.659442+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-r2blt",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-07T02:33:41.933548+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "catalogue-c9c4dd486-jlmxv",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-07T02:33:41.934398+00:00",
+        "serving_replicas": [
+          "catalogue-c9c4dd486-jlmxv",
+          "catalogue-c9c4dd486-r2blt"
+        ]
+      }
+    }
+  ]
+}

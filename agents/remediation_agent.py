@@ -6,12 +6,26 @@ Self-healing agent with plan→execute→verify→rollback cycle.
 import logging
 import copy
 import uuid
+import time
 from typing import Any, Dict, List, Optional
 
 from tools.base_tool import ToolRegistry, ToolResult
 from tools.llm_client import LLMClient
 
 logger = logging.getLogger(__name__)
+
+
+def remediation_write_blocker(cfg, *, automatic=False):
+    if cfg.remediation.enabled is not True:
+        return "自愈执行已关闭"
+    if cfg.remediation.recommend_only is not False:
+        return "当前策略仅允许生成建议"
+    if cfg.kubernetes.use_dry_run is not False:
+        return "Kubernetes 工具处于预演模式"
+    if automatic and (cfg.remediation.require_approval or cfg.remediation.dry_run
+                      or not cfg.runtime.enable_self_healing):
+        return "当前策略要求预演、审批或关闭了自动自愈"
+    return None
 
 
 def recovery_service_target(report, evidence, cluster_id, namespace):
@@ -86,6 +100,7 @@ Generate a remediation plan:
         
         from configs.config_loader import get_config
         cfg = config or get_config()
+        self.config = cfg
         self.cluster_id = getattr(getattr(cfg, "kubernetes", None), "cluster_id", "")
         self.verification_target = None
         self.business_probes = getattr(cfg.remediation, "business_recovery_probes", [])
@@ -106,16 +121,17 @@ Generate a remediation plan:
                 "message": f"Confidence {confidence:.2f} below threshold {self.confidence_threshold}",
             }
 
-        if self.require_approval and not approved:
-            plan = self._generate_plan(rca_result)
+        plan = self._generate_plan(rca_result)
+        blocker = remediation_write_blocker(self.config, automatic=True) if not approved else None
+        if not approved and (self.require_approval or blocker):
             return {
                 "status": "pending_approval",
                 "plan": plan,
+                **({"policy_message": blocker} if blocker else {}),
                 "verification_target": self.verification_target,
                 "message": "Remediation plan requires approval before execution",
             }
 
-        plan = self._generate_plan(rca_result)
         return execute(self, plan) if execute is not None else self.execute_plan(plan)
 
     def execute_plan(self, plan: Dict, checkpoint=None) -> Dict:
@@ -124,6 +140,9 @@ Generate a remediation plan:
         A failed tool call may already have changed the target. Never retry it
         or automatically undo earlier steps without reconciling that outcome.
         """
+        blocker = remediation_write_blocker(self.config)
+        if blocker:
+            return {"status": "blocked", "error": blocker, "actions": [], "rollback_available": False}
         specs = plan.get("actions") if isinstance(plan, dict) else None
         if (not isinstance(specs, list) or not specs or any(
             not isinstance(item, dict) or any(
@@ -178,15 +197,9 @@ Generate a remediation plan:
         if (isinstance(target, dict) and self.cluster_id and self.namespace
                 and target.get("cluster_id") == self.cluster_id and target.get("namespace") == self.namespace
                 and target.get("service") and target.get("uid")):
-            from agents.service_endpoint_detector import inspect_service_endpoints
-            from recovery_verification import verify_business_recovery
-            endpoint = inspect_service_endpoints(self.registry.get("kubectl"), self.namespace, target["service"], target["uid"])
-            ready = {"healthy": True, "unavailable": False}.get(endpoint["status"])
-            receipt = verify_business_recovery(
-                {"status": "unknown" if ready is None else "verified", "recovered": ready, "checks": [endpoint]},
-                profiles=self.business_probes, cluster_id=self.cluster_id, namespace=self.namespace, service=target["service"])
+            receipt = self.verify_target_service(target)
             business = receipt["recovered"] if receipt["verification_scope"] == "infrastructure_and_business_http" else None
-            status = ("verification_failed" if ready is False or business is False else
+            status = ("verification_failed" if receipt["checks"][0]["status"] == "unavailable" or business is False else
                       "executed" if business is True else "verification_pending")
             record.update(service_verification=receipt, business_recovered=business,
                           verification_scope=receipt["verification_scope"], status=status,
@@ -196,12 +209,38 @@ Generate a remediation plan:
         save(record)
         return record
 
+    def verify_target_service(self, target):
+        from recovery_verification import verify_business_recovery
+        endpoint = self._observe_service_after_write(target)
+        ready = {"healthy": True, "unavailable": False}.get(endpoint["status"])
+        return verify_business_recovery(
+            {"status": "unknown" if ready is None else "verified", "recovered": ready, "checks": [endpoint]},
+            profiles=self.business_probes, cluster_id=self.cluster_id,
+            namespace=self.namespace, service=target["service"])
+
+    def _observe_service_after_write(self, target):
+        """Allow EndpointSlice readiness to converge after a confirmed write."""
+        from agents.service_endpoint_detector import inspect_service_endpoints
+        tool = self.registry.get("kubectl")
+        started = time.monotonic()
+        attempts = 0
+        while True:
+            endpoint = inspect_service_endpoints(tool, self.namespace, target["service"], target["uid"])
+            attempts += 1
+            elapsed = time.monotonic() - started
+            if endpoint["status"] != "unavailable" or elapsed >= 30:
+                return {**endpoint, "observation_count": attempts, "elapsed_seconds": round(elapsed, 3)}
+            time.sleep(min(2, 30 - elapsed))
+
     def rollback(self, execution=None, checkpoint=None) -> Dict:
         """Undo recorded, confirmed writes once in reverse order.
 
         Unknown execution/undo outcomes require operator reconciliation. An
         empty or legacy record cannot establish that anything was rolled back.
         """
+        blocker = remediation_write_blocker(self.config)
+        if blocker:
+            return {"status": "blocked", "error": blocker, "requires_manual_review": True, "actions": []}
         record = execution if execution is not None else self.execution
         if not record or not record.get("actions"):
             return {"status": "blocked", "error": "no_recorded_actions",
@@ -223,6 +262,8 @@ Generate a remediation plan:
             record["forward_business_recovered"] = record.get("business_recovered")
             if "service_verification" in record:
                 record["forward_service_verification"] = record.pop("service_verification")
+        if "latest_reverification" in record:
+            record["forward_latest_reverification"] = record.pop("latest_reverification")
         record.update(business_recovered=None, verification_scope="rollback_unverified")
         save = checkpoint or (lambda value: None)
         for action in eligible:

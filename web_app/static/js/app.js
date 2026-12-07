@@ -5458,7 +5458,7 @@ function renderRemediation(data) {
             const riskClass = risk === 'high' ? 'danger' : risk === 'medium' ? 'warning' : 'success';
             return `<div class="rem-action-item"><div class="rem-action-header"><span class="rem-action-num">${i+1}</span><span class="badge badge-${riskClass}">${a.risk_level || 'low'}</span><span class="rem-action-desc">${escapeHtml(a.description || '')}</span></div><div class="rem-action-cmd"><code>${escapeHtml(a.command || '')}</code></div>${a.rollback_command ? `<div class="rem-action-rollback">${escapeHtml(a.rollback_command)}</div>` : ''}</div>`;
         }).join('');
-        el.innerHTML = `<h4>自愈修复方案</h4><div class="rem-status-badge pending">等待审批</div>${plan.estimated_recovery_time ? `<div class="rem-meta">预计恢复时间: ${escapeHtml(plan.estimated_recovery_time)}</div>` : ''}<div class="rem-actions-list">${actionsHtml}</div><div class="rem-buttons"><button class="btn btn-primary" onclick="approveRemediation()">批准执行</button><button class="btn btn-secondary" onclick="dismissRemediation()">拒绝</button></div>`;
+        el.innerHTML = `<h4>自愈修复方案</h4><div class="rem-status-badge pending">等待审批</div>${data.policy_message ? `<p class="rem-meta">${escapeHtml(data.policy_message)}</p>` : ''}${plan.estimated_recovery_time ? `<div class="rem-meta">预计恢复时间: ${escapeHtml(plan.estimated_recovery_time)}</div>` : ''}<div class="rem-actions-list">${actionsHtml}</div><div class="rem-buttons"><button class="btn btn-primary" onclick="approveRemediation()">批准执行</button><button class="btn btn-secondary" onclick="dismissRemediation()">拒绝</button></div>`;
     } else if (status === 'disabled') { el.innerHTML = `<div class="rem-status-badge disabled">自愈已禁用</div>`; }
     else if (status === 'skipped') { el.innerHTML = `<div class="rem-status-badge skipped">置信度不足，跳过自愈</div>`; }
     else if (Array.isArray(data.actions)) { renderRemediationResult(data); return; }
@@ -5481,19 +5481,32 @@ function renderRemediationResult(data) {
     const endpoint = data.service_verification?.checks?.[0];
     const http = data.service_verification?.checks?.find(check => check.type === 'business_http');
     const last = http?.observations?.at(-1);
-    let html = `<h4>自愈执行结果</h4><div class="rem-status-badge">${escapeHtml(statuses[data.status] || '需要人工核对')}</div>`;
+    const observed = data.latest_reverification;
+    let html = `<h4>自愈执行结果</h4><div class="rem-status-badge">${observed ? '执行时 · ' : ''}${escapeHtml(statuses[data.status] || '需要人工核对')}</div>`;
     html += `<div class="rem-meta">验证服务 · ${scope ? escapeHtml([scope.cluster_id, scope.namespace, scope.service].join(' / ')) : '未绑定'}</div>`;
     if (endpoint) html += `<div class="rem-meta">就绪端点 · ${Number.isInteger(endpoint.ready_endpoints) ? endpoint.ready_endpoints : '未知'}</div>`;
     if (!['rolled_back', 'rolling_back', 'rollback_failed'].includes(data.status))
-        html += `<div class="rem-meta">业务恢复 · ${business}${last?.status_code ? '（HTTP ' + escapeHtml(String(last.status_code)) + '）' : ''}</div>`;
+        html += `<div class="rem-meta">${data.latest_reverification ? '执行时业务恢复' : '业务恢复'} · ${business}${last?.status_code ? '（HTTP ' + escapeHtml(String(last.status_code)) + '）' : ''}</div>`;
+    if (observed?.receipt) {
+        const r = observed.receipt;
+        const verdict = r.verification_scope !== 'infrastructure_and_business_http' || r.recovered == null
+            ? '未确认' : r.recovered ? '通过' : '失败';
+        html += `<div class="rem-meta">最近一次只读业务复验 · ${verdict} · ${escapeHtml(new Date(observed.observed_at * 1000).toLocaleString('zh-CN', { hour12: false }))}</div>`;
+    }
     actions.forEach((a, i) => {
         const ok = ['executed', 'rolled_back'].includes(a.status);
         const label = {executed:'已执行', rolled_back:'已回滚', pending:'等待执行', executing:'执行结果待核对',
             rolling_back:'回滚结果待核对', failed:'执行结果待核对', rollback_failed:'回滚结果待核对'}[a.status] || '待核对';
         html += `<div class="rem-result-item ${ok ? 'success' : ''}"><span>${label} · ${escapeHtml(a.description || `动作 ${i+1}`)}</span><span class="rem-result-detail">${escapeHtml(String(a.rollback_result || a.result || '').substring(0, 100))}</span></div>`;
     });
+    const buttons = [];
+    if (data.action_completed && ['executed', 'verification_failed', 'verification_pending'].includes(data.status)
+        && actions.length && actions.every(a => a.status === 'executed' && !a.outcome_unknown)
+        && ['json_assertions', 'http_headers'].includes(data.service_verification?.verification_level))
+        buttons.push('<button class="btn btn-secondary" onclick="reverifyRemediation(this)">仅复验业务</button>');
     if (data.rollback_available && !actions.some(a => a.outcome_unknown || ['executing','rolling_back','rollback_failed'].includes(a.status)))
-        html += `<div class="rem-buttons"><button class="btn btn-warning" onclick="rollbackRemediation()">回滚</button></div>`;
+        buttons.push('<button class="btn btn-warning" onclick="rollbackRemediation()">回滚</button>');
+    if (buttons.length) html += `<div class="rem-buttons">${buttons.join('')}</div>`;
     const panel = document.createElement('div');
     panel.id = 'rca-remediation-section';
     panel.className = 'rca-remediation-section';
@@ -5506,18 +5519,40 @@ async function approveRemediation() {
     if (!state.rcaRunId) return;
     const runId = state.rcaRunId;
     const btn = event.target; btn.disabled = true; btn.textContent = '执行中...';
-    try { const result = await api(`/api/rca/${runId}/remediation/approve`, { method: 'POST', throwOnError: true }); if (result && state.rcaRunId === runId) renderRemediationResult(result); }
-    catch (e) { alert('执行失败: ' + e.message); }
+    try { const result = await api(`/api/rca/${runId}/remediation/approve`, { method: 'POST', throwOnError: true, timeoutMs: 180000 }); if (result && state.rcaRunId === runId) renderRemediationResult(result); }
+    catch (e) { await showRemediationRequestError(runId, e); }
     btn.disabled = false; btn.textContent = '批准执行';
+}
+
+async function reverifyRemediation(button) {
+    const runId = state.rcaRunId;
+    if (!runId) return;
+    button.disabled = true;
+    try {
+        const result = await api(`/api/rca/${runId}/remediation/reverify`, { method: 'POST', throwOnError: true, timeoutMs: 180000 });
+        if (result && state.rcaRunId === runId) renderRemediationResult(result);
+    } catch (e) { await showRemediationRequestError(runId, e); }
+    finally { button.disabled = false; }
 }
 
 async function rollbackRemediation() {
     if (!state.rcaRunId) return;
     if (!confirm('确认回滚所有修复操作？')) return;
-    try { const runId = state.rcaRunId; const result = await api(`/api/rca/${runId}/remediation/rollback`, { method: 'POST' });
+    const runId = state.rcaRunId;
+    try { const result = await api(`/api/rca/${runId}/remediation/rollback`, { method: 'POST', throwOnError: true, timeoutMs: 180000 });
         if (result && state.rcaRunId === runId) { await openRCAHistoryRun(runId, state.rcaViewMode);
             showToast(result.status === 'rolled_back' ? '回滚动作已完成' : '回滚需要人工核对', result.status === 'rolled_back' ? 'success' : 'warning'); } }
-    catch (e) { alert('回滚失败: ' + e.message); }
+    catch (e) { await showRemediationRequestError(runId, e); }
+}
+
+async function showRemediationRequestError(runId, error) {
+    if (state.rcaRunId !== runId) return;
+    if (error.status >= 400 && error.status < 500) {
+        alert(error.message);
+        return;
+    }
+    await openRCAHistoryRun(runId, state.rcaViewMode);
+    if (state.rcaRunId === runId) alert('处置结果尚未确认，请核对本次调查的动作记录。');
 }
 
 function dismissRemediation() { const section = document.getElementById('rca-remediation-section'); if (section) section.remove(); }

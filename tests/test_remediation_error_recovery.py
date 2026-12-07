@@ -27,7 +27,10 @@ def setup(monkeypatch, tmp_path):
         calls.append(command)
         return ToolResult(success=command not in failures, data='done', error='injected failure' if command in failures else '')
     registry = SimpleNamespace(get=lambda name: SimpleNamespace(execute=execute) if name == 'kubectl' else None)
-    cfg = SimpleNamespace(remediation=SimpleNamespace(enabled=True, require_approval=True, confidence_threshold=.8), llm=None)
+    cfg = SimpleNamespace(remediation=SimpleNamespace(enabled=True, require_approval=True, confidence_threshold=.8,
+                                                     recommend_only=False, dry_run=False),
+                          kubernetes=SimpleNamespace(use_dry_run=False),
+                          runtime=SimpleNamespace(enable_self_healing=True), llm=None)
     model = SimpleNamespace(json_chat=lambda *a, **kw: copy.deepcopy(PLAN))
     def agent():
         obj=RemediationAgent(model, registry, cfg)
@@ -41,7 +44,7 @@ def setup(monkeypatch, tmp_path):
     import tools
     monkeypatch.setattr(tools, 'build_tool_registry', lambda *a, **kw: registry)
     monkeypatch.setattr(tools, 'LLMClient', lambda *a: model)
-    return SimpleNamespace(calls=calls, failures=failures, agent=agent, model=model)
+    return SimpleNamespace(calls=calls, failures=failures, agent=agent, model=model, cfg=cfg)
 
 
 def pending_run():
@@ -90,6 +93,52 @@ def test_approval_executes_exact_plan_without_model_regeneration(setup):
     setup.model.json_chat=lambda *a, **kw: {'actions':[dict(PLAN['actions'][0], command='delete pod unapproved')]}
     asyncio.run(dashboard.rca_remediation_approve(run['id']))
     assert setup.calls==[a['command'] for a in PLAN['actions']]
+
+
+@pytest.mark.parametrize('operation', ['approve', 'rollback'])
+@pytest.mark.parametrize(('section','field','value'), [
+    ('remediation','enabled',False), ('remediation','recommend_only',True), ('kubernetes','use_dry_run',True),
+])
+def test_current_policy_blocks_recorded_writes(setup, operation, section, field, value):
+    run = pending_run()
+    if operation == 'rollback':
+        asyncio.run(dashboard.rca_remediation_approve(run['id']))
+    before = list(setup.calls)
+    execution = copy.deepcopy(run.get('remediation_result'))
+    setattr(getattr(setup.cfg, section), field, value)
+    with pytest.raises(dashboard.HTTPException) as exc:
+        dashboard._run_recorded_rca_remediation(run['id'], rollback=operation == 'rollback')
+    assert exc.value.status_code == 409
+    assert setup.calls == before and run.get('remediation_result') == execution
+
+
+@pytest.mark.parametrize(('section','field','value'), [
+    ('remediation','require_approval',True), ('remediation','dry_run',True),
+    ('runtime','enable_self_healing',False), ('remediation','recommend_only',True),
+])
+def test_automatic_dispatch_rechecks_current_policy(setup, section, field, value):
+    run = pending_run()
+    setup.cfg.remediation.require_approval = False
+    setattr(getattr(setup.cfg, section), field, value)
+    result = dashboard._execute_automatic_rca_plan(run['id'], setup.agent(), PLAN)
+    assert result['status'] == 'pending_approval' and result['plan'] == PLAN
+    assert not setup.calls and run.get('remediation_result') is None
+
+
+@pytest.mark.parametrize('final', ['healthy', 'unknown', 'unavailable'])
+def test_endpoint_convergence_is_bounded_and_never_reissues_action(setup, monkeypatch, final):
+    from agents import remediation_agent as module
+    clock = [0.]
+    reads = []
+    def observe(*args):
+        reads.append(args)
+        return {'status': 'unavailable' if len(reads) == 1 else final}
+    monkeypatch.setattr(module, 'time', SimpleNamespace(monotonic=lambda: clock[0],
+                        sleep=lambda delay: clock.__setitem__(0, clock[0] + delay)))
+    monkeypatch.setattr('agents.service_endpoint_detector.inspect_service_endpoints', observe)
+    result = setup.agent()._observe_service_after_write({'service':'api','uid':'service-1'})
+    assert result['status'] == final and len(reads) == (16 if final == 'unavailable' else 2)
+    assert not setup.calls and result['elapsed_seconds'] <= 30
 
 
 def test_repeated_approval_does_not_reexecute(setup):
@@ -198,6 +247,7 @@ def test_automatic_action_process_exit_retains_intent_and_blocks_replay(setup, t
     import multiprocessing
     import os
     run = pending_run()
+    setup.cfg.remediation.require_approval = False
     marker = tmp_path / "writes"
     def worker():
         agent = setup.agent()
@@ -254,3 +304,52 @@ def test_failed_forward_action_requires_reconciliation_before_undo(setup):
     response=agent.rollback(result)
     assert response['error']=='action_outcome_unknown'
     assert len(setup.calls)==2
+
+
+def test_reverification_refuses_unconfirmed_or_undone_actions(setup):
+    run = pending_run()
+    for record in ({}, {"status":"rolled_back", "action_completed":True, "actions":[{"status":"rolled_back"}]},
+                   {"status":"verification_failed", "action_completed":True,
+                    "actions":[{"status":"executed", "outcome_unknown":True}]}):
+        run["remediation_result"] = record
+        with pytest.raises(dashboard.HTTPException) as exc:
+            dashboard._reverify_rca_remediation(run["id"])
+        assert exc.value.status_code == 409
+    assert not setup.calls
+
+
+def test_reverification_preserves_original_and_requires_same_probe(setup, monkeypatch):
+    import tools
+    run = pending_run()
+    cluster = "qa"
+    run["cluster_id"] = setup.cfg.kubernetes.cluster_id = cluster
+    target = {"cluster_id":cluster, "namespace":run["namespace"], "service":"catalogue", "uid":"uid"}
+    probes = [{"cluster_id":cluster, "namespace":run["namespace"], "service":"catalogue", "url":"http://test/stations"}]
+    setup.cfg.remediation.business_recovery_probes = probes
+    receipt = dashboard.verification_contract(profiles=probes, cluster_id=cluster, namespace=run["namespace"], service="catalogue")
+    receipt.update(recovered=False, verification_scope="infrastructure_and_business_http")
+    run["remediation_result"] = {"status":"verification_failed", "business_recovered":False,
+                                 "actions":[{"status":"executed"}], "action_completed":True,
+                                 "service_verification":receipt, "verification_target":target}
+    def registry(cfg, allow_write, isolated):
+        assert isolated and not allow_write and not cfg.runtime.enable_self_healing
+        return None
+    monkeypatch.setattr(tools, "build_tool_registry", registry)
+    monkeypatch.setattr(RemediationAgent, "verify_target_service", lambda self, t: {**receipt, "recovered":t == target})
+    result = dashboard._reverify_rca_remediation(run["id"])
+    assert result["latest_reverification"]["receipt"]["recovered"] is True
+    assert result["service_verification"] == receipt and result["business_recovered"] is False
+    probes[0]["url"] = "http://test/different"
+    with pytest.raises(dashboard.HTTPException) as exc:
+        dashboard._reverify_rca_remediation(run["id"])
+    assert exc.value.status_code == 409
+    assert not setup.calls
+
+
+
+def test_standalone_automatic_call_respects_dry_run_policy(setup):
+    setup.cfg.remediation.require_approval = False
+    setup.cfg.remediation.dry_run = True
+    result = asyncio.run(setup.agent().remediate({}, confidence=1))
+    assert result["status"] == "pending_approval" and result["policy_message"]
+    assert not setup.calls

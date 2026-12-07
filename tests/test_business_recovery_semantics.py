@@ -120,8 +120,8 @@ def test_rca_verifies_bound_service_after_successful_write(business_endpoint, mo
     from agents.remediation_agent import RemediationAgent
     from tools.base_tool import ToolResult
     url, calls = business_endpoint
-    cfg = SimpleNamespace(kubernetes=SimpleNamespace(cluster_id="test"), remediation=SimpleNamespace(
-        enabled=True, require_approval=True, confidence_threshold=.8,
+    cfg = SimpleNamespace(kubernetes=SimpleNamespace(cluster_id="test", use_dry_run=False), remediation=SimpleNamespace(
+        enabled=True, recommend_only=False, require_approval=True, confidence_threshold=.8,
         business_recovery_probes=[profile(url + path)] if path else []))
     registry = SimpleNamespace(get=lambda key: None)
     agent = RemediationAgent(None, registry, cfg)
