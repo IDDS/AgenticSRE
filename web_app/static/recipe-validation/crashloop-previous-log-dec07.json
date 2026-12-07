@@ -1,0 +1,47 @@
+{
+  "recipe": "PodCrashLoop",
+  "recipe_sha256": "dc6a819a577f0d27458d0a55049f97fc6f1a0393619e007b36bb35d8bd4b1ceb",
+  "library_revision": "715549ef7e87368567353a3a98c17930b3081c54a0bc4446fd743bb3d9033a20",
+  "action": {
+    "step": "采集最近容器日志",
+    "command": "kubectl logs <pod> -n <namespace> --tail=120 --previous",
+    "rollback_command": "",
+    "risk": "low"
+  },
+  "template_sha256": "ffc925680b36d0835d199f0f0276657b6f691a15a38d11b0bc1d002d8af22ab0",
+  "outcome": "passed",
+  "summary_zh": "两轮均从上一次退出的容器读到测试配置错误日志和对应故障现场。查询后车站请求仍报错。",
+  "evidence_kind": "diagnostic_observation",
+  "trials": [
+    {
+      "started": "2026-12-07T07:31:56.483628+00:00",
+      "namespace": "sre-station-6c1f889bbf3c",
+      "namespace_removed": true,
+      "skill": "k8s.pod_crashloop",
+      "confidence": 0.87,
+      "waiting_reason": "CrashLoopBackOff",
+      "last_exit_code": 42,
+      "restart_count": 1,
+      "fault_http": 502,
+      "run_id": "heal-c7688ed937",
+      "status": "diagnostic_completed",
+      "previous_log_marker": "QA_CATALOGUE_CONFIG_INVALID",
+      "station_http_after_query": 502
+    },
+    {
+      "started": "2026-12-07T07:31:56.481815+00:00",
+      "namespace": "sre-station-552e7325f28c",
+      "namespace_removed": true,
+      "skill": "k8s.pod_crashloop",
+      "confidence": 0.87,
+      "waiting_reason": "CrashLoopBackOff",
+      "last_exit_code": 42,
+      "restart_count": 1,
+      "fault_http": 502,
+      "run_id": "heal-505413754a",
+      "status": "diagnostic_completed",
+      "previous_log_marker": "QA_CATALOGUE_CONFIG_INVALID",
+      "station_http_after_query": 502
+    }
+  ]
+}

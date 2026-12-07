@@ -8576,6 +8576,11 @@ def _build_heal_suggestions(body: Dict[str, Any]) -> Dict[str, Any]:
             item["executable"] = True
             executable.append(item)
     suggestions = executable
+    if fault_type == "PodCrashLoop":
+        # Deleting the Pod, restarting and undoing a release are alternatives.
+        for item in suggestions:
+            item["default_selected"] = diagnostic_command(item["command"]) and (
+                not item.get("rollback_command") or diagnostic_command(item["rollback_command"]))
 
     recipe_public = None
     if recipe:
@@ -13205,8 +13210,9 @@ async def heal_execute(request: Request):
     commands = [str(c).strip() for c in (body.get("commands") or []) if str(c).strip()]
     rollback_commands = [str(c).strip() for c in (body.get("rollback_commands") or []) if str(c).strip()]
     if not commands:
-        commands = [s["command"] for s in suggestion.get("suggestions", []) if s.get("executable")]
-        rollback_commands = [s.get("rollback_command", "") for s in suggestion.get("suggestions", []) if s.get("rollback_command")]
+        selected = [s for s in suggestion.get("suggestions", []) if s.get("executable") and s.get("default_selected", True)]
+        commands = [s["command"] for s in selected]
+        rollback_commands = [s["rollback_command"] for s in selected if s.get("rollback_command")]
     if not commands:
         raise HTTPException(400, "No executable healing commands")
     if (suggestion.get("recipe") or {}).get("tier") == "diagnostic" and any(

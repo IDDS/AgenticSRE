@@ -1,0 +1,235 @@
+{
+  "recipe": "PodCrashLoop",
+  "recipe_sha256": "dc6a819a577f0d27458d0a55049f97fc6f1a0393619e007b36bb35d8bd4b1ceb",
+  "library_revision": "715549ef7e87368567353a3a98c17930b3081c54a0bc4446fd743bb3d9033a20",
+  "action": {
+    "step": "回滚 Deployment 到上一版本",
+    "command": "kubectl rollout undo deployment/<deployment> -n <namespace>",
+    "rollback_command": "",
+    "risk": "medium"
+  },
+  "template_sha256": "995b3c0a95e4b2ada3815599b0e193bb623afe6399770490a9f8886f2a746d6d",
+  "outcome": "passed",
+  "summary_zh": "已确认上一版本正常服务。审批回滚后，两轮均恢复了原 Pod 模板；每轮车站查询连续三次通过业务校验。",
+  "evidence_kind": "approved_recovery",
+  "trials": [
+    {
+      "started": "2026-12-07T07:31:56.483628+00:00",
+      "namespace": "sre-station-6c1f889bbf3c",
+      "namespace_removed": true,
+      "skill": "k8s.pod_crashloop",
+      "confidence": 0.87,
+      "waiting_reason": "CrashLoopBackOff",
+      "last_exit_code": 42,
+      "restart_count": 1,
+      "fault_http": 502,
+      "run_id": "heal-2e4c327527",
+      "status": "succeeded",
+      "samples": [
+        {
+          "sample": 1,
+          "at": 1796628746.8376157,
+          "status_code": 200,
+          "header_latency_ms": 27.129,
+          "passed": true,
+          "assertions_passed": true,
+          "assertion_results": [
+            {
+              "index": 1,
+              "op": "equals",
+              "passed": true
+            },
+            {
+              "index": 2,
+              "op": "non_empty",
+              "passed": true
+            }
+          ],
+          "body_bytes": 1051,
+          "response_latency_ms": 27.46
+        },
+        {
+          "sample": 2,
+          "at": 1796628747.8597984,
+          "status_code": 200,
+          "header_latency_ms": 21.297,
+          "passed": true,
+          "assertions_passed": true,
+          "assertion_results": [
+            {
+              "index": 1,
+              "op": "equals",
+              "passed": true
+            },
+            {
+              "index": 2,
+              "op": "non_empty",
+              "passed": true
+            }
+          ],
+          "body_bytes": 1051,
+          "response_latency_ms": 21.569
+        },
+        {
+          "sample": 3,
+          "at": 1796628748.8776345,
+          "status_code": 200,
+          "header_latency_ms": 17.11,
+          "passed": true,
+          "assertions_passed": true,
+          "assertion_results": [
+            {
+              "index": 1,
+              "op": "equals",
+              "passed": true
+            },
+            {
+              "index": 2,
+              "op": "non_empty",
+              "passed": true
+            }
+          ],
+          "body_bytes": 1051,
+          "response_latency_ms": 17.359
+        }
+      ],
+      "baseline_template_sha256": "669967426bbca8afd12e8071792c103afc0227e47b57e02ed6515c261d30c02c",
+      "restored_template_sha256": "669967426bbca8afd12e8071792c103afc0227e47b57e02ed6515c261d30c02c",
+      "business_window_after_undo": [
+        {
+          "at": "2026-12-07T07:32:30.595854+00:00",
+          "station_http": 200,
+          "station_valid": true,
+          "replica": "catalogue-c9c4dd486-7q4sz",
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "at": "2026-12-07T07:32:30.858624+00:00",
+          "station_http": 200,
+          "station_valid": true,
+          "replica": "catalogue-c9c4dd486-7q4sz",
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "at": "2026-12-07T07:32:31.131641+00:00",
+          "station_http": 200,
+          "station_valid": true,
+          "replica": "catalogue-c9c4dd486-7q4sz",
+          "route_http": 200,
+          "route_valid": true
+        }
+      ]
+    },
+    {
+      "started": "2026-12-07T07:31:56.481815+00:00",
+      "namespace": "sre-station-552e7325f28c",
+      "namespace_removed": true,
+      "skill": "k8s.pod_crashloop",
+      "confidence": 0.87,
+      "waiting_reason": "CrashLoopBackOff",
+      "last_exit_code": 42,
+      "restart_count": 1,
+      "fault_http": 502,
+      "run_id": "heal-57589d4069",
+      "status": "succeeded",
+      "samples": [
+        {
+          "sample": 1,
+          "at": 1796628745.750098,
+          "status_code": 200,
+          "header_latency_ms": 32.529,
+          "passed": true,
+          "assertions_passed": true,
+          "assertion_results": [
+            {
+              "index": 1,
+              "op": "equals",
+              "passed": true
+            },
+            {
+              "index": 2,
+              "op": "non_empty",
+              "passed": true
+            }
+          ],
+          "body_bytes": 1051,
+          "response_latency_ms": 32.791
+        },
+        {
+          "sample": 2,
+          "at": 1796628746.7735431,
+          "status_code": 200,
+          "header_latency_ms": 22.635,
+          "passed": true,
+          "assertions_passed": true,
+          "assertion_results": [
+            {
+              "index": 1,
+              "op": "equals",
+              "passed": true
+            },
+            {
+              "index": 2,
+              "op": "non_empty",
+              "passed": true
+            }
+          ],
+          "body_bytes": 1051,
+          "response_latency_ms": 22.933
+        },
+        {
+          "sample": 3,
+          "at": 1796628747.7968912,
+          "status_code": 200,
+          "header_latency_ms": 22.516,
+          "passed": true,
+          "assertions_passed": true,
+          "assertion_results": [
+            {
+              "index": 1,
+              "op": "equals",
+              "passed": true
+            },
+            {
+              "index": 2,
+              "op": "non_empty",
+              "passed": true
+            }
+          ],
+          "body_bytes": 1051,
+          "response_latency_ms": 22.808
+        }
+      ],
+      "baseline_template_sha256": "669967426bbca8afd12e8071792c103afc0227e47b57e02ed6515c261d30c02c",
+      "restored_template_sha256": "669967426bbca8afd12e8071792c103afc0227e47b57e02ed6515c261d30c02c",
+      "business_window_after_undo": [
+        {
+          "at": "2026-12-07T07:32:29.502339+00:00",
+          "station_http": 200,
+          "station_valid": true,
+          "replica": "catalogue-c9c4dd486-flzjj",
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "at": "2026-12-07T07:32:29.769929+00:00",
+          "station_http": 200,
+          "station_valid": true,
+          "replica": "catalogue-c9c4dd486-flzjj",
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "at": "2026-12-07T07:32:30.040725+00:00",
+          "station_http": 200,
+          "station_valid": true,
+          "replica": "catalogue-c9c4dd486-flzjj",
+          "route_http": 200,
+          "route_valid": true
+        }
+      ]
+    }
+  ]
+}

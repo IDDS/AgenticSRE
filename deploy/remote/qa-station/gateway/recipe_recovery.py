@@ -13,51 +13,7 @@ from configs.config_loader import AppConfig
 from web_app import app as dashboard
 
 
-def main(namespace, uid, token, port, mode="scale"):
-    if not re.fullmatch(r"sre-station-[0-9a-f]{12}", namespace) or namespace != "sre-station-" + token[:12]:
-        raise ValueError("Unexpected QA namespace")
-    kube = ["kubectl", "--context=kubernetes-admin@kubernetes", "-n", namespace]
-    def read(*args):
-        return subprocess.check_output([*kube, *args], text=True, timeout=15).strip()
-
-    def resources():
-        ns = json.loads(read("get", "namespace", namespace, "-o", "json"))
-        assert ns["metadata"]["uid"] == uid and ns["metadata"]["labels"]["qa-run"] == token
-        return json.loads(read("get", "deploy", "catalogue", "-o", "json"))
-
-    dep = resources()
-    assert mode in ("scale", "restart")
-    assert dep["spec"]["replicas"] == (1 if mode == "restart" else 0)
-    endpoint_command = "get endpoints catalogue -o json" if mode == "restart" else "get endpoints catalogue"
-    endpoints = read(*endpoint_command.split())
-    if mode == "restart":
-        subsets = json.loads(endpoints)["subsets"]
-        assert not any(s.get("addresses") for s in subsets) and any(s.get("notReadyAddresses") for s in subsets)
-    else:
-        assert "<none>" in endpoints.lower()
-    scope = {"namespace": namespace, "service": "catalogue", "deployment": "catalogue", "cluster_id": "default"}
-    url = f"http://127.0.0.1:{int(port)}/api/v1/stationservice/stations"
-    http = requests.Session()
-    http.trust_env = False
-    fault_http = http.get(url, timeout=6).status_code
-    assert fault_http in (502, 503, 504)
-    observation = {"namespace": namespace, "cluster_id": "default", "command": endpoint_command,
-                   "executed": True, "success": True, "sample": endpoints}
-    observations = [observation]
-    if mode == "restart":
-        deployment_command = "get deployment catalogue"
-        observations.append({**observation, "command":deployment_command, "sample":read(*deployment_command.split())})
-    payload = {**scope, "message": f"Station query HTTP {fault_http}",
-               "agent_evidence": {"agent_evidence_collection": {"commands": observations}}}
-    result = http.post("http://127.0.0.1:19542/api/skills/k8s.service_unavailable/run",
-                       json={"payload": payload, "stages": ["detect", "diagnose"], "dry_run": True}, timeout=45)
-    result.raise_for_status()
-    stages = result.json()["stages"]
-    diagnosis = dict(stages["diagnose"]["output"])
-    assert stages["detect"]["status"] == "matched" and diagnosis["fault_type"] == "ServiceUnavailable"
-    # Forward the Skill's actual confidence and the measured Deployment spec.
-    diagnosis["confidence"] = stages["diagnose"]["confidence"]
-    body = {**scope, "diagnosis": diagnosis, "message": payload["message"]}
+def recipe_api(scope, url):
     cfg = AppConfig()
     cfg.kubernetes.kubeconfig = "/root/.kube/config"
     cfg.kubernetes.context = "kubernetes-admin@kubernetes"
@@ -76,6 +32,137 @@ def main(namespace, uid, token, port, mode="scale"):
             raise RuntimeError(f"{path}: HTTP {response.status_code}, expected {expected}: {response.text[:300]}")
         return response.json()
 
+    return cfg, client, post
+
+
+def exercise_crashloop(scope, resources, read, http, url, fault_http, baseline, deployment_uid):
+    namespace = scope["namespace"]
+    dep = resources()
+    assert dep["metadata"]["uid"] == deployment_uid and dep["spec"]["replicas"] == 1
+    assert dep["metadata"]["annotations"]["deployment.kubernetes.io/revision"] == "2"
+    deadline = time.monotonic() + 80
+    while time.monotonic() < deadline:
+        pods = json.loads(read("get", "pods", "-l", "app=catalogue", "-o", "json"))["items"]
+        crashed = [(p, c) for p in pods for c in p["status"].get("containerStatuses", [])
+                   if c.get("state", {}).get("waiting", {}).get("reason") == "CrashLoopBackOff"
+                   and c.get("lastState", {}).get("terminated", {}).get("exitCode") == 42]
+        if len(crashed) == 1:
+            break
+        time.sleep(1)
+    else:
+        raise RuntimeError("Kubelet did not report the injected crash")
+    pod, container = crashed[0]
+    pod_name = pod["metadata"]["name"]
+    reason = container["state"]["waiting"]["reason"]
+    exit_code = container["lastState"]["terminated"]["exitCode"]
+    payload = {**scope, "pod":pod_name, "message":f"{pod_name}: {reason}, exit code {exit_code}; HTTP {fault_http}"}
+    result = http.post("http://127.0.0.1:19542/api/skills/k8s.pod_crashloop/run",
+                       json={"payload":payload, "stages":["detect","diagnose"], "dry_run":True}, timeout=45)
+    result.raise_for_status()
+    stages = result.json()["stages"]
+    diagnosis = dict(stages["diagnose"]["output"])
+    assert stages["detect"]["status"] == "matched" and diagnosis["fault_type"] == "PodCrashLoop"
+    diagnosis["confidence"] = stages["diagnose"]["confidence"]
+    body = {**payload, "diagnosis":diagnosis}
+    cfg, client, post = recipe_api(scope, url)
+    plan = post("/api/heal/suggest", body)
+    assert plan["diagnosis_gate"]["ready"]
+    selected = [s["command"] for s in plan["suggestions"] if s["default_selected"]]
+    assert selected and all(dashboard.diagnostic_command(cmd) for cmd in selected)
+    default_preview = post("/api/heal/execute", {**body, "dry_run":True})
+    assert default_preview["commands"] == selected and not default_preview["rollback_commands"]
+    library = client.get("/api/heal/recipes").json()
+    raw = next(r for r in dashboard._load_heal_recipes() if r["fault_type"] == "PodCrashLoop")
+    commands = [f"kubectl logs {pod_name} -n {namespace} --tail=120 --previous",
+                f"kubectl rollout undo deployment/catalogue -n {namespace}"]
+    runs = []
+    cfg.remediation.enabled = True
+    cfg.remediation.recommend_only = False
+    for command in commands:
+        action, = [a for a in plan["suggestions"] if a["command"] == command and a["source"] == "kb"]
+        template, = [a for a in raw["actions"] if a["command"].replace("<pod>", pod_name)
+                     .replace("<deployment>", "catalogue").replace("<namespace>", namespace) == command]
+        assert action["executable"] and not action.get("rollback_command")
+        execution = {**body, "commands":[command], "rollback_commands":[]}
+        assert post("/api/heal/execute", {**execution, "dry_run":True})["status"] == "dry_run"
+        post("/api/heal/execute", {**execution, "dry_run":False, "approved":False}, 400)
+        assert resources()["metadata"]["generation"] == dep["metadata"]["generation"]
+        run = post("/api/heal/execute", {**execution, "dry_run":False, "approved":True})
+        assert client.get(f"/api/heal/runs/{run['id']}").json() == run and run["action_success"] is True
+        summary = {"action":template, "template_sha256":dashboard._heal_content_digest(template),
+                   "run_id":run["id"], "status":run["status"]}
+        if command == commands[0]:
+            assert run["status"] == "diagnostic_completed" and run["verification"]["recovered"] is None
+            assert run["results"][0]["stdout"].strip() == "QA_CATALOGUE_CONFIG_INVALID"
+            assert resources()["spec"] == dep["spec"]
+            summary["previous_log_marker"] = "QA_CATALOGUE_CONFIG_INVALID"
+            summary["station_http_after_query"] = http.get(url, timeout=6).status_code
+            assert summary["station_http_after_query"] in (502, 503, 504)
+        else:
+            assert run["status"] == "succeeded" and run["verification"]["business_validation"] == "json_assertions"
+            check, = [c for c in run["verification"]["checks"] if c["type"] == "business_http"]
+            summary["samples"] = check["observations"]
+            assert len(summary["samples"]) == 3 and all(s["status_code"] == 200 and s["assertions_passed"] for s in summary["samples"])
+        runs.append(summary)
+    restored = resources()
+    digest = hashlib.sha256(json.dumps(restored["spec"]["template"], sort_keys=True).encode()).hexdigest()
+    assert digest == baseline and restored["metadata"]["uid"] == deployment_uid and restored["spec"]["replicas"] == 1
+    print(json.dumps({"recipe":"PodCrashLoop", "recipe_sha256":dashboard._heal_content_digest(raw),
+                      "library_revision":library["revision"], "skill":"k8s.pod_crashloop", "confidence":diagnosis["confidence"],
+                      "waiting_reason":reason, "last_exit_code":exit_code, "restart_count":container["restartCount"],
+                      "fault_http":fault_http, "baseline_template_sha256":baseline, "restored_template_sha256":digest,
+                      "actions":runs}))
+
+
+def main(namespace, uid, token, port, mode="scale", baseline=None, deployment_uid=None):
+    if not re.fullmatch(r"sre-station-[0-9a-f]{12}", namespace) or namespace != "sre-station-" + token[:12]:
+        raise ValueError("Unexpected QA namespace")
+    kube = ["kubectl", "--context=kubernetes-admin@kubernetes", "-n", namespace]
+    def read(*args):
+        return subprocess.check_output([*kube, *args], text=True, timeout=15).strip()
+
+    def resources():
+        ns = json.loads(read("get", "namespace", namespace, "-o", "json"))
+        assert ns["metadata"]["uid"] == uid and ns["metadata"]["labels"]["qa-run"] == token
+        return json.loads(read("get", "deploy", "catalogue", "-o", "json"))
+
+    scope = {"namespace": namespace, "service": "catalogue", "deployment": "catalogue", "cluster_id": "default"}
+    url = f"http://127.0.0.1:{int(port)}/api/v1/stationservice/stations"
+    http = requests.Session()
+    http.trust_env = False
+    fault_http = http.get(url, timeout=6).status_code
+    assert fault_http in (502, 503, 504)
+    if mode == "crashloop":
+        exercise_crashloop(scope, resources, read, http, url, fault_http, baseline, deployment_uid)
+        return
+    dep = resources()
+    assert mode in ("scale", "restart")
+    assert dep["spec"]["replicas"] == (1 if mode == "restart" else 0)
+    endpoint_command = "get endpoints catalogue -o json" if mode == "restart" else "get endpoints catalogue"
+    endpoints = read(*endpoint_command.split())
+    if mode == "restart":
+        subsets = json.loads(endpoints)["subsets"]
+        assert not any(s.get("addresses") for s in subsets) and any(s.get("notReadyAddresses") for s in subsets)
+    else:
+        assert "<none>" in endpoints.lower()
+    observation = {"namespace": namespace, "cluster_id": "default", "command": endpoint_command,
+                   "executed": True, "success": True, "sample": endpoints}
+    observations = [observation]
+    if mode == "restart":
+        deployment_command = "get deployment catalogue"
+        observations.append({**observation, "command":deployment_command, "sample":read(*deployment_command.split())})
+    payload = {**scope, "message": f"Station query HTTP {fault_http}",
+               "agent_evidence": {"agent_evidence_collection": {"commands": observations}}}
+    result = http.post("http://127.0.0.1:19542/api/skills/k8s.service_unavailable/run",
+                       json={"payload": payload, "stages": ["detect", "diagnose"], "dry_run": True}, timeout=45)
+    result.raise_for_status()
+    stages = result.json()["stages"]
+    diagnosis = dict(stages["diagnose"]["output"])
+    assert stages["detect"]["status"] == "matched" and diagnosis["fault_type"] == "ServiceUnavailable"
+    # Forward the Skill's actual confidence and the measured Deployment spec.
+    diagnosis["confidence"] = stages["diagnose"]["confidence"]
+    body = {**scope, "diagnosis": diagnosis, "message": payload["message"]}
+    cfg, client, post = recipe_api(scope, url)
     library = client.get("/api/heal/recipes").json()
     recipe = next(r for r in library["recipes"] if r["fault_type"] == diagnosis["fault_type"])
     before = post("/api/heal/suggest", body)

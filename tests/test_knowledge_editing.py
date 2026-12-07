@@ -365,19 +365,35 @@ def test_zero_replica_suggestion_requires_scaling_evidence(client, message, expe
 def test_shipped_qa_receipt_is_bound_to_current_action_and_recipe(client):
     library = client.get('/api/heal/recipes').json()
     covered = [r for r in library['recipes'] if r['qa_action_receipts']]
-    assert [r['fault_type'] for r in covered] == ['ServiceUnavailable']
-    recipe = covered[0]
-    assert recipe['coverage'] == 'unverified'
-    raw = next(r for r in dashboard._load_heal_recipes() if r['fault_type'] == recipe['fault_type'])
-    assert set(recipe['qa_action_receipts']) == {'0', '1', '2', '3'}
-    assert set(recipe['qa_action_summaries']) == set(recipe['qa_action_receipts'])
-    for index, link in recipe['qa_action_receipts'].items():
-        receipt = client.get(link).json()
-        assert receipt['action'] == recipe['actions'][int(index)]
-        assert receipt['summary_zh'] == recipe['qa_action_summaries'][index]
-        assert receipt['outcome'] == 'passed' and receipt['trials']
-        assert all(t['namespace_removed'] for t in receipt['trials'])
-    changed = copy.deepcopy(raw)
-    changed['actions'][2]['rollback_command'] = ''
-    assert not dashboard._public_heal_recipe(changed)['qa_action_receipts']
-    assert not dashboard._public_heal_recipe({**raw,'signals':['new symptom']})['qa_action_receipts']
+    expected = {'ServiceUnavailable': {'0', '1', '2', '3'}, 'PodCrashLoop': {'0', '1'}}
+    assert {r['fault_type'] for r in covered} == set(expected)
+    for recipe in covered:
+        assert recipe['coverage'] == 'unverified'
+        raw = next(r for r in dashboard._load_heal_recipes() if r['fault_type'] == recipe['fault_type'])
+        assert set(recipe['qa_action_receipts']) == expected[recipe['fault_type']]
+        assert set(recipe['qa_action_summaries']) == set(recipe['qa_action_receipts'])
+        for index, link in recipe['qa_action_receipts'].items():
+            receipt = client.get(link).json()
+            assert receipt['action'] == recipe['actions'][int(index)]
+            assert receipt['summary_zh'] == recipe['qa_action_summaries'][index]
+            assert receipt['outcome'] == 'passed' and receipt['trials']
+            assert all(t['namespace_removed'] for t in receipt['trials'])
+        changed = copy.deepcopy(raw)
+        changed['actions'][0]['step'] += ' updated'
+        assert not dashboard._public_heal_recipe(changed)['qa_action_receipts']
+        assert not dashboard._public_heal_recipe({**raw,'signals':['new symptom']})['qa_action_receipts']
+
+def test_crashloop_default_plan_only_reads_until_an_action_is_selected(client):
+    from skill_runtime.adapters.heal_recipes import diagnostic_command
+    body = {'fault_type':'PodCrashLoop', 'namespace':'qa', 'deployment':'shop', 'pod':'shop-one'}
+    plan = client.post('/api/heal/suggest', json=body).json()
+    selected = [s['command'] for s in plan['suggestions'] if s['default_selected']]
+    assert selected and all(diagnostic_command(cmd) for cmd in selected)
+    for step in plan['suggestions']:
+        if not diagnostic_command(step['command']):
+            assert step['default_selected'] is False
+    preview = client.post('/api/heal/execute', json={**body, 'dry_run':True}).json()
+    assert preview['commands'] == selected and not preview['rollback_commands']
+    undo = 'kubectl rollout undo deployment/shop -n qa'
+    explicit = client.post('/api/heal/execute', json={**body, 'dry_run':True, 'commands':[undo]}).json()
+    assert explicit['commands'] == [undo] and explicit['status'] == 'dry_run'

@@ -42,6 +42,27 @@ async function checkNavigation(page, width) {
                 await service.evaluate(el => el.scrollIntoView({block:'start', behavior:'instant'}));
                 await service.screenshot({path:process.env.RECIPE_SCREENSHOT});
             }
+            const crash = page.locator('#heal-recipes .heal-recipe-card').filter({has:page.getByText('PodCrashLoop', {exact:true})});
+            assert(await crash.getByText('2/2 个动作有 QA 实测', {exact:true}).isVisible());
+            await crash.locator('.heal-recipe-actions-fold > summary').click();
+            for (const link of await crash.getByRole('link').all()) {
+                const response = await page.request.get(new URL(await link.getAttribute('href'), page.url()).href);
+                assert.equal((await response.json()).recipe, 'PodCrashLoop');
+            }
+            assert.equal(await crash.getByRole('link').count(), 2);
+            if (width === 1440 && process.env.CRASH_SCREENSHOT) await crash.screenshot({path:process.env.CRASH_SCREENSHOT});
+            const request = {fault_type:'PodCrashLoop', namespace:'qa', deployment:'shop', pod:'shop-one'};
+            const plan = await (await page.request.post(new URL('/api/heal/suggest', page.url()).href, {data:request})).json();
+            await page.evaluate(({plan,request}) => openHealPlanModal(plan,request), {plan,request});
+            const modal = page.locator('#heal-plan-modal');
+            assert(await modal.isVisible());
+            const defaults = plan.suggestions.filter(s => s.default_selected).map(s => s.command);
+            assert.deepEqual(await page.evaluate(() => collectHealPlanActions().map(s => s.command)), defaults);
+            assert(await page.locator('#heal-plan-select-all').evaluate(el => el.indeterminate));
+            const undo = modal.locator('.heal-plan-action').filter({has:page.locator('.heal-plan-command', {hasText:'rollout undo'})});
+            await undo.locator('input[type="checkbox"]').check();
+            assert(await page.evaluate(() => collectHealPlanActions().some(s => s.command.includes('rollout undo'))));
+            await page.evaluate(() => closeHealPlanModal());
             const filter = page.locator('#heal-run-filter');
             const [filtered] = await Promise.all([
                 page.waitForResponse(res => new URL(res.url()).pathname === '/api/heal/runs' &&

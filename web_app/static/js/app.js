@@ -7908,12 +7908,7 @@ function renderHealSuggestions(suggestions, blocked) {
 }
 
 async function executeHealDryRun() {
-    const body = healRequestBody();
-    if (_lastHealSuggestions.length) {
-        body.commands = _lastHealSuggestions.map(s => s.command).filter(Boolean);
-        body.rollback_commands = _lastHealSuggestions.map(s => s.rollback_command).filter(Boolean);
-    }
-    body.approved = true;
+    const body = { ...healRequestBody(), dry_run: true };
     const res = await api('/api/heal/execute', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
@@ -7976,16 +7971,17 @@ function openHealPlanModal(result, sourcePayload = {}, options = {}) {
     document.getElementById('heal-plan-dryrun').checked = true;
     document.getElementById('heal-plan-approved').checked = false;
     document.getElementById('heal-plan-riskack').checked = false;
-    document.getElementById('heal-plan-select-all').checked = true;
+    const explicitSelection = _currentHealPlan.fault_type === 'PodCrashLoop';
     document.getElementById('heal-plan-actions').innerHTML = suggestions.length
-        ? suggestions.map((s, i) => renderHealPlanActionEditor(s, i)).join('')
+        ? suggestions.map((s, i) => renderHealPlanActionEditor(s, i, s.default_selected ?? !explicitSelection)).join('')
         : '<p class="text-muted">未生成可执行动作。请补齐 namespace/pod/deployment/node 后重新生成。</p>';
+    syncHealPlanSelection();
     document.getElementById('heal-plan-blocked').innerHTML = blocked.length
         ? `<details class="heal-blocked-fold"><summary>被阻断模板 ${blocked.length} 条</summary>${blocked.map(renderHealBlockedPlanItem).join('')}</details>`
         : '';
     const out = document.getElementById('heal-plan-output');
     if (out) out.textContent = suggestions.length
-        ? healPlanGateMessage(capability, policy)
+        ? (explicitSelection ? '容器反复退出时先查看上次日志。若要回滚，请确认上一发布版本曾正常服务，并勾选对应动作。\n' : '') + healPlanGateMessage(capability, policy)
         : '当前没有可执行命令。';
     modal.style.display = 'flex';
 }
@@ -8298,12 +8294,12 @@ function healPlanGateMessage(capability = {}, policy = {}) {
     return blockers.length ? `${prefix}\n真实执行门禁：${blockers.join('；')}。` : `${prefix}\n真实执行门禁已满足配置要求，仍建议先 Dry-run。`;
 }
 
-function renderHealPlanActionEditor(action, index) {
+function renderHealPlanActionEditor(action, index, checked = true) {
     const risk = (action.risk || 'low').toLowerCase();
     const riskClass = risk === 'high' ? 'danger' : risk === 'medium' ? 'warning' : 'success';
     return `<div class="heal-plan-action" data-index="${index}">
         <div class="heal-plan-action-head">
-            <label class="inline-check"><input class="heal-plan-action-enabled" type="checkbox" checked> 执行</label>
+            <label class="inline-check"><input class="heal-plan-action-enabled" type="checkbox" onchange="syncHealPlanSelection()" ${checked ? 'checked' : ''}> 执行</label>
             <span class="rem-action-num">${index + 1}</span>
             <span class="badge badge-${riskClass}">${escapeHtml(riskLabel(action.risk))}</span>
             <span class="badge badge-info">${escapeHtml(sourceLabel(action.source))}</span>
@@ -8335,8 +8331,17 @@ function closeHealPlanModal() {
     if (modal) modal.style.display = 'none';
 }
 
+function syncHealPlanSelection() {
+    const boxes = [...document.querySelectorAll('#heal-plan-actions .heal-plan-action-enabled')];
+    const selected = boxes.filter(box => box.checked).length;
+    const all = document.getElementById('heal-plan-select-all');
+    all.checked = selected > 0 && selected === boxes.length;
+    all.indeterminate = selected > 0 && selected < boxes.length;
+}
+
 function toggleHealPlanAll(checked) {
     document.querySelectorAll('#heal-plan-actions .heal-plan-action-enabled').forEach(el => { el.checked = checked; });
+    syncHealPlanSelection();
 }
 
 function collectHealPlanActions() {

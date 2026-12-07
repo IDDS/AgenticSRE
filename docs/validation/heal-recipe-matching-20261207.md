@@ -73,3 +73,20 @@ python3 deploy/remote/qa-station/gateway/accept.py \
 自愈中心支持按「只读检查」筛选。只执行查询时，系统记录命令结果，跳过处置后的业务复验。历史查询保留原始验证结果供审计，按当前口径展示和统计。包含实际变更的混合计划仍按恢复流程验证。
 
 [包含四项实测动作的知识卡截图](evidence/heal-recipes-20261207/station-all-actions.png)
+
+## PodCrashLoop 的日志取证和发布回滚
+
+在两个独立的 QA 命名空间，先确认单副本车站服务正常，再发布一个会输出测试错误标记、以退出码 42 结束的容器版本。测试 Deployment 使用 Recreate 策略，便于单独观察故障版本对业务的影响。两轮中 kubelet 均报告 CrashLoopBackOff，上一次容器的退出码为 42；车站入口出现网关错误，同入口的路由对照保持正常。
+
+`k8s.pod_crashloop` Skill 根据实际 Pod 状态参与诊断。通过 Dashboard 的知识库动作执行 `kubectl logs --previous` 后取得了故障容器的错误标记，记录状态为「查询完成」，车站请求仍然失败。人工选择并审批发布回滚后，原 Deployment UID 和单副本配置得到保留，Pod 模板与演练前通过业务验证的版本哈希相同。每轮的三个业务探测样本均返回 200，且业务状态为数值 1、首个车站名称非空。两个命名空间均已清理。[上一次容器日志实测](../../web_app/static/recipe-validation/crashloop-previous-log-dec07.json) · [发布回滚及业务校验](../../web_app/static/recipe-validation/crashloop-rollout-undo-dec07.json)
+
+PodCrashLoop 方案默认勾选只读检查。删除 Pod、滚动重启和回滚属于不同的处置选择；回滚前需确认上一发布版本曾正常服务。本次实测针对坏版本引发的崩溃，未覆盖外部依赖故障、数据迁移兼容性或无人审批的回滚。
+
+在已配置车站演练环境的 QA 主机可复测，输出文件应使用新路径。
+
+```sh
+python3 deploy/remote/qa-station/gateway/accept.py \
+  --crashloop-image agenticsre-qa:crashloop-dec07 --output crashloop-run.json
+```
+
+[PodCrashLoop 知识卡及逐动作实测摘要](evidence/heal-recipes-20261207/crashloop-actions.png)
