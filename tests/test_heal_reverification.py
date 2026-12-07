@@ -318,3 +318,28 @@ def test_current_policy_blocks_recorded_knowledge_rollback(setup, monkeypatch, s
     reply = client.post("/api/heal/runs/heal-recheck/rollback", json={"dry_run": False, "approved": True})
     assert reply.status_code == 409
     assert "rollback" not in client.get("/api/heal/runs/heal-recheck").json()
+
+
+@pytest.mark.parametrize('code,allowed', [(502, True), (503, True), (504, True), (403, False), (200, False)])
+def test_failed_business_gateway_recheck(setup, monkeypatch, code, allowed):
+    client, run = setup
+    fingerprint = 'verification:v1:' + 'c' * 64
+    initial = {'status': 'verified', 'reason': 'business_probe_failed', 'recovered': False,
+               'verification_fingerprint': fingerprint, 'verification_scope': 'infrastructure_and_business_http',
+               'checks': [{'type': 'business_http', 'observations': [{'passed': False, 'status_code': code}]}]}
+    prior_credit = {'recorded': True, 'fault_id': 'initial-observation'}
+    appmod._save_heal_run({**run, 'status': 'failed', 'verification': initial, 'recovery_history_record': prior_credit})
+    assert client.get('/api/heal/runs').json()['runs'][0]['can_reverify'] is allowed
+    monkeypatch.setattr(appmod, '_verify_heal_recovery', lambda **kw: {'status': 'verified', 'recovered': True})
+    monkeypatch.setattr(appmod, 'verify_business_recovery', lambda *a, **kw: {
+        **initial, 'reason': 'business_probe_passed', 'recovered': True, 'checks': []})
+    response = client.post('/api/heal/runs/heal-recheck/verify')
+    if not allowed:
+        assert response.status_code == 409
+        return
+    checked = response.json()
+    assert checked['initial_verification'] == checked['verification_history'][0]['verification'] == initial
+    assert checked['status'] == 'succeeded' and checked['recovery_history_record'] == prior_credit
+    # An automatic callback that races a completed manual recheck must not probe again.
+    assert appmod._reverify_heal_run(run['id'], initial_only=True) == checked
+    assert client.post('/api/heal/runs/heal-recheck/verify').status_code == 409

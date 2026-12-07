@@ -92,7 +92,23 @@ def main(namespace, uid, token, port):
     assert run["action_success"] is True and run["commands"] == [action["command"]]
     after = resources()
     assert after["metadata"]["uid"] == dep["metadata"]["uid"] and after["spec"]["replicas"] == 1
-    verification = run["verification"]
+    def require_recovery(record):
+        stored = client.get(f"/api/heal/runs/{record['id']}").json()
+        assert stored == record and record["success"] is True and record["status"] == "succeeded"
+        initial = record["initial_verification"]
+        assert initial == record["verification_history"][0]["verification"]
+        def business_codes(check):
+            probe, = [item for item in check["checks"] if item["type"] == "business_http"]
+            return [obs["status_code"] for obs in probe["observations"]]
+        first, latest = business_codes(initial), business_codes(record["verification"])
+        assert first[-1] in (502, 503, 504) and latest == [200] * 3
+        assert record["verification"]["business_validation"] == "json_assertions"
+        assert len(record["results"]) == 1 and len(record["verification_history"]) == 1
+        assert not record["recovery_history_record"]["recorded"]
+        return {"run_id": record["id"], "initial": first, "recheck": latest, "status": record["status"]}
+
+    first_receipt = require_recovery(run)
+    verification = run["initial_verification"]
     business = next((c for c in verification["checks"] if c["type"] == "business_http"), {})
     def sample_window(healthy):
         control_url = f"http://127.0.0.1:{int(port)}/api/v1/routeservice/routes"
@@ -146,8 +162,9 @@ def main(namespace, uid, token, port):
         "first_healthy_window":healthy_samples, "policy_blocked_rollback_http":409,
         "recorded_rollback_completed":True, "rollback_samples":rollback_samples,
         "duplicate_rollback_generation_unchanged":True, "final_run":final["id"],
-        "final_initial_verification_status":final["status"],
-        "initial_verification_status":run["status"],"initial_business_reason":verification.get("reason"),
+        "rechecks":[first_receipt, require_recovery(final)],
+        "final_initial_verification_status":"failed",
+        "initial_verification_status":"failed","initial_business_reason":verification.get("reason"),
         "initial_business_samples":[{"http":s.get("status_code"),"assertions":s.get("assertions_passed")}
                                     for s in business.get("observations", [])]}))
 

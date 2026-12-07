@@ -12868,7 +12868,7 @@ async def heal_runs(limit: int = 50, offset: int = Query(0, ge=0), filter: str =
     runs = await asyncio.to_thread(_load_heal_runs)
     filtered = [r for r in runs if predicates[filter](r)]
     limit = max(1, min(limit, 200))
-    selected = filtered[offset:offset + limit]
+    selected = [{**r, "can_reverify": _can_reverify_heal(r)} for r in filtered[offset:offset + limit]]
     summary = {
         "total": len(runs),
         "returned": len(selected),
@@ -13379,13 +13379,23 @@ async def heal_execute(request: Request):
         "started_at": started_at,
         "finished_at": time.time(),
     }
-    run["recovery_history_record"] = _record_verified_recovery_outcome(
-        run=run,
-        body=body,
-        suggestion=suggestion,
-        recovery_scope=recovery_scope,
-    )
+    delayed_check = _transient_gateway_failure(run)
+    if delayed_check:
+        run["recovery_history_record"] = {"recorded": False, "reason": "awaiting_gateway_recheck"}
+    else:
+        run["recovery_history_record"] = _record_verified_recovery_outcome(
+            run=run, body=body, suggestion=suggestion, recovery_scope=recovery_scope)
     _save_heal_run(run)
+    if delayed_check:
+        # Persist the first observation before waiting. A restart leaves a
+        # manually recheckable run, never a reason to redispatch the command.
+        await asyncio.sleep(8)
+        try:
+            return await asyncio.to_thread(_reverify_heal_run, run_id, initial_only=True)
+        except HTTPException as exc:
+            if exc.status_code != 409:
+                raise
+            return await heal_run_detail(run_id)
     return run
 
 
@@ -13603,7 +13613,7 @@ async def rca_guarded_auto_heal_status(run_id: str):
 
 async def _current_auto_heal_result(claim: Dict[str, Any]) -> Dict[str, Any]:
     """Read later verification from the linked run without replaying the action."""
-    if claim.get("status") != "verification_pending" or not claim.get("heal_run_id"):
+    if claim.get("status") not in {"verification_pending", "failed"} or not claim.get("heal_run_id"):
         return claim
     try:
         run = await heal_run_detail(claim["heal_run_id"])
@@ -13618,18 +13628,36 @@ async def _current_auto_heal_result(claim: Dict[str, Any]) -> Dict[str, Any]:
             "verification": run["verification"], "verification_updated_at": run["verification_updated_at"]}
 
 
-def _reverify_heal_run(run_id: str) -> Dict[str, Any]:
+def _transient_gateway_failure(run):
+    verification = run.get("verification") or {}
+    if not (run.get("status") == "failed" and run.get("action_success") is True
+            and run.get("dry_run") is False and verification.get("recovered") is False
+            and verification.get("reason") == "business_probe_failed"
+            and verification.get("verification_scope") == "infrastructure_and_business_http"
+            and valid_verification_fingerprint(verification.get("verification_fingerprint"))):
+        return False
+    return any(obs.get("passed") is False and obs.get("status_code") in (502, 503, 504)
+               for check in verification.get("checks") or [] if check.get("type") == "business_http"
+               for obs in check.get("observations") or [])
+
+
+def _can_reverify_heal(run):
+    return bool(run.get("dry_run") is False and run.get("action_success") is True
+                and isinstance(run.get("verification_target"), dict) and run["verification_target"]
+                and (not run.get("rollback") or run["rollback"].get("dry_run") is True)
+                and (run.get("status") == "verification_pending" or _transient_gateway_failure(run)))
+
+
+def _reverify_heal_run(run_id: str, *, initial_only=False) -> Dict[str, Any]:
     with _heal_run_guard(run_id):
         run = next((r for r in _load_heal_runs() if r.get("id") == run_id), None)
         if run is None:
             raise HTTPException(404, "Heal run not found in active ledger")
-        if run.get("status") != "verification_pending" or run.get("dry_run") is not False or run.get("action_success") is not True:
-            raise HTTPException(409, "Only pending recovery after successful real execution can be reverified")
-        if run.get("rollback") and (run["rollback"].get("dry_run") is not True):
-            raise HTTPException(409, "Run has real rollback activity; verify manually")
-        target = run.get("verification_target")
-        if not isinstance(target, dict) or not target:
-            raise HTTPException(409, "Original verification target missing; verify manually")
+        if initial_only and run.get("verification_updated_at"):
+            return run
+        if not _can_reverify_heal(run):
+            raise HTTPException(409, "Run is ineligible for recovery verification")
+        target = run["verification_target"]
         previous = copy.deepcopy(run.get("verification"))
         saved_scope = run.get('recovery_history_scope')
         saved_scope = saved_scope if isinstance(saved_scope, dict) else {}
@@ -13679,14 +13707,17 @@ def _reverify_heal_run(run_id: str) -> Dict[str, Any]:
                     or verification.get("status") == "failed" and recovered is False)
         if not terminal:
             verification = {**verification, "recovered": None}
-        run["verification_history"] = [*(run.get("verification_history") or []),
+        history = run.get("verification_history") or []
+        run.setdefault("initial_verification", history[0]["verification"] if history else previous)
+        run["verification_history"] = [*history,
             {"verification": previous, "rechecked_at": time.time()}][-20:]
         run["verification"] = verification
         run["verification_updated_at"] = time.time()
         run["status"] = ("succeeded" if recovered else "failed") if terminal else "verification_pending"
         run["success"] = recovered if terminal else None
         # A later observation cannot establish that the original action caused recovery.
-        run["recovery_history_record"] = {"recorded": False, "reason": "reverification_observation_only"}
+        if not (run.get("recovery_history_record") or {}).get("recorded"):
+            run["recovery_history_record"] = {"recorded": False, "reason": "reverification_observation_only"}
         _save_heal_run(run)
         return run
 

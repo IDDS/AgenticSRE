@@ -31,7 +31,13 @@
 
 ```sh
 python3 deploy/remote/qa-station/gateway/accept.py \
-  --recipe-image agenticsre-qa:recipe-evidence-dec07 --output recipe-run.json
+  --recipe-image agenticsre-qa:gateway-recheck-dec07 --output recipe-run.json
 ```
 
 [自愈中心动作卡片截图](evidence/heal-recipes-20261207/station-scale-card.png)
+
+## 运行记录中的延迟复验
+
+在随后一次独立的 QA 演练中，车站服务从零副本恢复时首次业务探测仍返回 502。自愈中心先保存这次观察，等待 8 秒，再按原业务验收条件检查一次。审批恢复、回滚至零、再次审批恢复共生成两条正向运行记录。每条都保留了首次 502、复验的三次 200 和最终状态 `succeeded`。每次成功采样还检查了业务状态为数值 1、首条车站名称非空。测试从详情接口重新读取并比对了两条记录，随后确认演练命名空间已删除。[两条运行的实测回执](evidence/heal-recipes-20261207/gateway-recheck.json)
+
+这项自动复验用于动作已执行成功、业务探针返回 502、503 或 504 的情况，每次执行最多自动复验一次。若网关仍报上述错误，可在「自愈中心 → 运行记录」手动复验。已发生真实回滚的运行会关闭复验入口。延迟观察用于更新运行状态，不计入动作成功经验。

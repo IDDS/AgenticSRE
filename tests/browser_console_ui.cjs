@@ -37,6 +37,19 @@ async function checkNavigation(page, width) {
                 await service.evaluate(el => el.scrollIntoView({block:'start', behavior:'instant'}));
                 await service.screenshot({path:process.env.RECIPE_SCREENSHOT});
             }
+            // Exercise the actual history row renderer with a recovered run and
+            // a failed run eligible for a read-only follow-up.
+            const row = page.locator('#heal-runs .fault-exp-run');
+            await page.evaluate(() => {
+                const probe = codes => ({checks:[{type:'business_http', observations:codes.map(status_code => ({status_code}))}]});
+                renderHealRuns([
+                    {id:'verified', status:'succeeded', success:true, initial_verification:probe([502]), verification:probe([200,200,200])},
+                    {id:'retryable', status:'failed', success:false, can_reverify:true, verification:probe([503])},
+                ]);
+            });
+            assert(await row.first().getByText('首次 HTTP 502 · 最近复验 HTTP 200 / 200 / 200').count());
+            assert.equal(await row.first().getByRole('button', {name:/重新验证/}).count(), 0);
+            assert.equal(await row.nth(1).getByRole('button', {name:/重新验证/}).count(), 1);
             if (width === 1440 && process.env.KB_SCREENSHOT) await card.screenshot({path:process.env.KB_SCREENSHOT});
         }
         if (view === 'skillops') {

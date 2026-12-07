@@ -7846,6 +7846,13 @@ function renderHealRunsSummary(summary = {}) {
     `;
 }
 
+function healProbeSummary(verification) {
+    const probe = verification?.checks?.find(check => check.type === 'business_http');
+    const codes = (probe?.observations || []).map(sample => sample.status_code).filter(Number.isInteger);
+    if (codes.length) return 'HTTP ' + codes.join(' / ');
+    return verification?.recovered === true ? '已恢复' : verification?.recovered === false ? '未恢复' : '待确认';
+}
+
 function renderHealRuns(runs) {
     const el = document.getElementById('heal-runs');
     if (!el) return;
@@ -7855,12 +7862,13 @@ function renderHealRuns(runs) {
             <span class="badge badge-${r.status === 'verification_pending' ? 'warning' : r.success ? 'success' : r.status === 'dry_run' ? 'info' : 'danger'}">${escapeHtml(statusLabel(r.status || ''))}</span>
             <span class="badge badge-${r.diagnosis_mode === 'rca_result' ? 'success' : 'warning'}">${r.diagnosis_mode === 'rca_result' ? '诊断驱动' : '告警驱动'}</span>
             ${healVerificationBadge(r.verification)}
+            ${r.initial_verification ? `<span class="text-muted">首次 ${escapeHtml(healProbeSummary(r.initial_verification))} · 最近复验 ${escapeHtml(healProbeSummary(r.verification))}</span>` : ''}
             <strong>${escapeHtml(r.fault_type || r.id)}</strong>
             <span class="text-muted">${escapeHtml(r.namespace || '')} · actions=${(r.commands || []).length} · ${formatTime((r.started_at || 0) * 1000)}</span>
         </div>
         <div class="table-actions">
             <button class="btn btn-sm" onclick="showHealRun('${escapeHtml(r.id)}')">查看</button>
-            ${r.status === 'verification_pending' ? `<button class="btn btn-sm btn-warning" onclick="reverifyHealRun('${escapeHtml(r.id)}')">重新验证（不执行动作）</button>` : ''}
+            ${r.can_reverify ? `<button class="btn btn-sm btn-warning" onclick="reverifyHealRun('${escapeHtml(r.id)}')">重新验证（不执行动作）</button>` : ''}
             ${(r.rollback_commands || []).length ? `<button class="btn btn-sm btn-warning" onclick="rollbackHealRun('${escapeHtml(r.id)}')">回滚预演</button>` : ''}
         </div>
     </div>`).join('') : '<p class="text-muted">暂无匹配的自愈运行记录</p>';
@@ -8382,7 +8390,7 @@ async function executeHealPlan(forceDryRun = null) {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify(payload),
-            throwOnError: true,
+            throwOnError: true, timeoutMs: 180000,
         });
         if (dryRun && res?.id && _currentHealPlanSourcePayload?.source_run_id) {
             _currentHealPlanSourcePayload.ontology_proposal_id = res.id;
@@ -8432,7 +8440,7 @@ async function reverifyHealRun(runId) {
     if (out) out.textContent = '正在重新检查恢复状态，不重复执行自愈动作…';
     try {
         const res = await api(`/api/heal/runs/${encodeURIComponent(runId)}/verify`, {
-            method: 'POST', throwOnError: true,
+            method: 'POST', throwOnError: true, timeoutMs: 180000,
         });
         if (out) out.textContent = JSON.stringify(res, null, 2);
         await loadHealCenter();
