@@ -117,8 +117,12 @@ def test_generated_timeline_cannot_swap_restoration_and_failure():
 def test_all_collected_metric_series_keep_original_evidence():
     prom = Prom([{'metric': {'namespace': 'shop', 'pod': f'p-{i}'}, 'values': [[100, '1'], [130, '7']]} for i in range(32)])
     result = asyncio.run(MetricAgent(Model(), SimpleNamespace(get=lambda _: prom)).analyze('fault', 'shop', ['application']))
-    assert len(result['evidence_items']) == 128
-    assert any('pod_not_ready' in row['observation'] for row in result['evidence_items'])
+    expected = {'container_cpu', 'container_cpu_throttle_ratio', 'container_memory',
+                'container_restarts', 'pod_not_ready'}
+    for metric in expected:
+        samples = [row for row in result['evidence_items'] if row['raw_ref']['metric_name'] == metric]
+        assert len(samples) == 32
+    assert len(result['evidence_items']) == len(expected) * 32
     assert result['observations_truncated'] is False
 
 
@@ -151,3 +155,29 @@ def test_report_revision_cannot_silently_drop_root_entity():
     assert revised['root_cause'] == original['root_cause']
     assert revised['revision_error'] == 'missing_root_entity'
     assert 'revision_error' not in original
+
+
+def test_scoped_detection_emits_one_cpu_quota_signal():
+    from agents.detection_agent import DetectionAgent
+    from configs.config_loader import AppConfig
+
+    class CPUProbe:
+        def __init__(self):
+            self.throttle_queries = []
+        def execute(self, *, query, **kwargs):
+            if 'container_cpu_cfs_throttled_periods_total' in query:
+                self.throttle_queries.append(query)
+                return ToolResult(success=True, data={'results': [{
+                    'metric': {'namespace': 'shop', 'pod': 'workload-x'}, 'value': [100, '0.8'],
+                }]})
+            return ToolResult(success=False, error='no samples')
+
+    tool = CPUProbe()
+    config = AppConfig()
+    config.detection.sources_enabled = {'metric_anomaly': True}
+    registry = SimpleNamespace(get=lambda name: tool if name == 'prometheus' else None)
+    signal, = DetectionAgent(None, registry, config).detect('shop')
+    assert len(tool.throttle_queries) == 1
+    assert '[1m]' in tool.throttle_queries[0] and 'namespace="shop"' in tool.throttle_queries[0]
+    assert signal.namespace == 'shop' and signal.severity == 'critical'
+    assert signal.title.startswith('ContainerCPUThrottle: workload-x')

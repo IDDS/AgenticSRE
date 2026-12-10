@@ -85,6 +85,23 @@ def pod_spec_checks(pod):
         'scope':'declared CPU/memory requests and PVC/ephemeral binding references only; not all resource/storage failures'}
 
 
+def current_oom_container(status, now):
+    """Current termination or recent OOM followed by this container's crash backoff."""
+    state = status.get('state') or {}
+    if (state.get('terminated') or {}).get('reason') == 'OOMKilled':
+        return True
+    if (state.get('waiting') or {}).get('reason') != 'CrashLoopBackOff':
+        return False
+    last = (status.get('lastState') or {}).get('terminated') or {}
+    if last.get('reason') != 'OOMKilled':
+        return False
+    try:
+        finished = datetime.fromisoformat(last['finishedAt'].replace('Z', '+00:00'))
+        return 0 <= (now - finished).total_seconds() <= 120
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return False
+
+
 def problem_containers(pods, namespace=""):
     observed_at = datetime.now(timezone.utc).isoformat()
     problems = []

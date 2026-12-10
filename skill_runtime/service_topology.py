@@ -80,7 +80,7 @@ def project_resource(resource):
     projected['spec'] = safe_spec
     status = _dict(resource.get('status'))
     projected['status'] = {k: copy.deepcopy(status[k]) for k in
-        ('phase', 'readyReplicas', 'availableReplicas', 'containerStatuses', 'podIP', 'podIPs') if k in status}
+        ('phase', 'readyReplicas', 'availableReplicas', 'containerStatuses', 'initContainerStatuses', 'podIP', 'podIPs') if k in status}
     if resource['kind'] == 'Pod':
         conditions = status.get('conditions')
         if isinstance(conditions, list):

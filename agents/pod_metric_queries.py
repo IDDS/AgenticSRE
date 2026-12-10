@@ -82,3 +82,13 @@ def pod_memory_limit_ratio(namespace='', pod_pattern=''):
     primary = primary_numerator + ' / on (namespace,pod) (' + primary_limit + ' > 0)'
     fallback = _uid_limit_ratio('container_memory_working_set_bytes', 'memory', namespace, pod_pattern)
     return '(' + primary + ') or on (namespace,pod) (' + fallback + ')'
+
+
+def cpu_throttle_ratio(namespace=''):
+    """Share of active CPU quota periods that were throttled in the last minute."""
+    labels = _labels(namespace)
+    throttled = ('sum by (namespace,pod) (rate(container_cpu_cfs_throttled_periods_total{'
+                 + labels + '}[1m]))')
+    periods = ('sum by (namespace,pod) (rate(container_cpu_cfs_periods_total{'
+               + labels + '}[1m]))')
+    return throttled + ' / (' + periods + ' > 0)'

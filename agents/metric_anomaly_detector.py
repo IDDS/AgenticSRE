@@ -110,6 +110,7 @@ class MetricAnomalyDetector:
             }
         )
         self.namespace: str = detection_cfg.get("namespace", "")
+        self.check_cpu_throttle = detection_cfg.get("check_cpu_throttle", True)
         self.business_services: List[str] = detection_cfg.get(
             "business_services", []
         )
@@ -232,14 +233,15 @@ class MetricAnomalyDetector:
         signals = []
         ns_filter = '{namespace="%s"}' % ns if ns else ""
 
-        # ContainerCPUThrottle — static threshold
-        signals.extend(self._threshold_check(
-            "ContainerCPUThrottle",
-            f'sum by(pod, namespace)(rate(container_cpu_cfs_throttled_periods_total{ns_filter}[5m])) '
-            f'/ sum by(pod, namespace)(rate(container_cpu_cfs_periods_total{ns_filter}[5m]))',
-            self.thresholds["cfs_throttle_warn"], self.thresholds["cfs_throttle_crit"],
-            level="container", unit="", label_key="pod", ns_key="namespace", ns=ns,
-        ))
+        # Explicit namespace scans collect this signal separately under a short deadline.
+        if self.check_cpu_throttle:
+            signals.extend(self._threshold_check(
+                "ContainerCPUThrottle",
+                f'sum by(pod, namespace)(rate(container_cpu_cfs_throttled_periods_total{ns_filter}[5m])) '
+                f'/ sum by(pod, namespace)(rate(container_cpu_cfs_periods_total{ns_filter}[5m]))',
+                self.thresholds["cfs_throttle_warn"], self.thresholds["cfs_throttle_crit"],
+                level="container", unit="", label_key="pod", ns_key="namespace", ns=ns,
+            ))
 
         # ContainerCPUSpike — z-score
         signals.extend(self._zscore_check(

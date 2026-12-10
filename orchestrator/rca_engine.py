@@ -804,12 +804,15 @@ async def run_rca(
                 else:
                     if not isinstance(result, dict):
                         result = {'error': True, 'summary': 'Invalid evidence agent result'}
-                    if result.get('error'):
+                    if result.get('error') and not (name == 'metric_agent' and result.get('evidence_items')
+                                                     and result.get('collection_status') == 'ok'):
                         new_evidence[name] = result
                         record_evidence(name, result)
                         emit({'event': 'evidence', 'agent': name, 'summary': result.get('summary', ''), 'success': False})
                         log(f"  ⚠️ {name}: {result.get('summary', 'evidence unavailable')[:100]}")
                         continue
+                    if name == 'metric_agent' and result.get('error'):
+                        result = {**result, 'error': False}
                     log(f"  ✅ {name}: {result.get('summary', '')[:100]}")
                     new_evidence[name] = result
                     record_evidence(name, result)

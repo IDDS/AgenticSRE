@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 import re
 
-from agents.pod_state_evidence import problem_containers
+from agents.pod_state_evidence import current_oom_container, problem_containers
 from agents.service_endpoint_detector import inspect_service_endpoints
 from skill_runtime.service_topology import matches_selector
 
@@ -53,8 +53,25 @@ def _pod_mechanism(pod, items, namespace, now):
             if match:
                 kind = ('missing_config', f'找不到容器引用的 ConfigMap/{match[1]}')
         failure.add((*kind, raw.get('container'), raw['reason']))
+    if not failure or all(item[0] == 'crashloop' for item in failure):
+        statuses = pod.get('status', {})
+        oom = [row for key in ('containerStatuses', 'initContainerStatuses')
+               for row in statuses.get(key) or [] if current_oom_container(row, now)]
+        if len(oom) == 1 and (not failure or {item[2] for item in failure} == {oom[0].get('name')}):
+            name = oom[0].get('name', '')
+            return 'oom_killed', f"Pod/{meta['name']} · {name} · 容器终止原因为 OOMKilled"
     if len(failure) == 1:
         code, label, container, reason = failure.pop()
+        if code == 'crashloop':
+            version = next((raw.get('resource_version') for raw in waiting
+                            if raw.get('container') == container and raw.get('reason') == reason), None)
+            if version and any(i.get('signal_type') == 'container_previous_termination'
+                    and i['raw_ref'].get('container') == container
+                    and i['raw_ref'].get('resource_version') == version
+                    and i['raw_ref'].get('reason') == 'OOMKilled'
+                    and 0 <= _sample_age(now, i['raw_ref'].get('finished_at')) <= 120
+                    for i in observations):
+                return 'oom_killed', f"Pod/{meta['name']} · {container} · 本次重启退避前的终止原因为 OOMKilled"
         return code, f"Pod/{meta['name']} · {container} · {label}（{reason}）"
     if failure or pod.get('status', {}).get('ready_condition') != 'False':
         return None

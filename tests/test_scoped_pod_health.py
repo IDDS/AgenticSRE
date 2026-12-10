@@ -27,3 +27,19 @@ def test_scoped_health_preserves_waiting_reason_and_readiness():
     assert snapshot.success
     assert [(p["name"],p["reason"]) for p in snapshot.data["checks"]["pods"]["problem_pods"]] == [
         ("waiting","ErrImagePull"), ("unready","NotReady"), ("initializing","CustomRuntimeWait")]
+
+
+def test_oom_is_current_only_with_termination_or_matching_current_backoff():
+    from datetime import datetime, timedelta, timezone
+    from agents.pod_state_evidence import current_oom_container
+
+    now = datetime.now(timezone.utc)
+    recent = (now - timedelta(seconds=15)).isoformat()
+    older = (now - timedelta(seconds=500)).isoformat()
+    previous = {'terminated': {'reason': 'OOMKilled', 'finishedAt': recent, 'exitCode': 137}}
+    assert current_oom_container({'state': previous}, now)
+    current = {'waiting': {'reason': 'CrashLoopBackOff'}}
+    assert current_oom_container({'state': current, 'lastState': previous}, now)
+    assert not current_oom_container({'state': {'running': {}}, 'lastState': previous}, now)
+    assert not current_oom_container({'state': current, 'lastState': {
+        'terminated': {'reason': 'OOMKilled', 'finishedAt': older, 'exitCode': 137}}}, now)

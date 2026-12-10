@@ -8,6 +8,7 @@ skill.yaml/skill.py 中，并通过内部执行适配器调用。
 from __future__ import annotations
 
 import json
+import math
 import inspect
 import re
 import time
@@ -19,11 +20,12 @@ from typing import Any, Callable, Dict, Iterable, List, Optional
 from skill_runtime.executor import SkillExecutor
 from skill_runtime.kubectl_safety import readonly_kubectl_args
 from skill_runtime.service_evidence import (
-    decode_projection, projection_request, evidence_sample, evidence_observed_at, observed_entity_catalog, bind_root_entity,
+    collect_service_evidence, decode_projection, projection_request, evidence_sample, evidence_observed_at, observed_entity_catalog, bind_root_entity,
 )
 from skill_runtime.pod_termination_evidence import observed_terminations
 from tools.base_tool import ToolResult
 from tools.llm_receipt import JSONCompletion
+from tools.llm_client import ModelCallError
 from orchestrator.confidence_calibrator import calibrate_rca_confidence
 from orchestrator.skill_review import review_skill_diagnosis
 from orchestrator.skill_scale_evidence import assess_scale_zero_evidence
@@ -84,19 +86,25 @@ class SkillAgentResult:
             else {}
         )
         workflow = (self.agent_evidence.get("agent_workflow") or {}) if isinstance(self.agent_evidence, dict) else {}
+        model_failure = workflow.get("model_failure") or {}
+        unavailable = bool(model_failure)
         return {
             "status": self.status,
             "query": self.query,
             "namespace": self.namespace,
             "duration_s": self.duration_s,
-            "root_cause": diagnosis.get("root_cause") or "",
+            "root_cause": diagnosis.get("root_cause") or (
+                "模型未生成有效假设，根因待复核。" if unavailable else ""),
             "fault_type": diagnosis.get("fault_type") or "",
             "confidence": diagnosis.get("confidence"),
             "root_entity": diagnosis.get("root_entity"),
             "root_entity_validation": diagnosis.get("root_entity_validation") or {},
             "judge": diagnosis.get('judge') or {},
-            "diagnosis_status": diagnosis.get('diagnosis_status', 'unreviewed'),
-            "automation_gate": diagnosis.get('automation_gate') or {},
+            "diagnosis_status": 'requires_review' if unavailable else diagnosis.get('diagnosis_status', 'unreviewed'),
+            "automation_gate": ({'allowed': False, 'blockers': ['incomplete_model_execution']}
+                                if unavailable else diagnosis.get('automation_gate') or {}),
+            **({'model_response_validation': {'status': 'requires_review', 'failed_calls': [model_failure]}}
+               if unavailable else {}),
             "hypotheses": workflow.get("hypotheses") or [],
             "hypothesis_generation": workflow.get("hypothesis_generation") or {},
             "verification_plan": workflow.get("verification_plan") or {},
@@ -141,11 +149,13 @@ class SkillAgent:
         self.llm_hypothesis_timeout_s = float(llm_timeout_s or 90)
         self.require_llm = True
         self._last_decision: Dict[str, Any] = {}
+        self._model_failure: Dict[str, Any] = {}
         self._skill_owned_investigation = False
         self.skill_executor = SkillExecutor.from_dir(self.skills_dir)
 
     def run(self, request: SkillAgentRequest) -> SkillAgentResult:
         started = time.time()
+        self._model_failure = {}
         if self.require_llm and not self.llm_client:
             self._emit({
                 "event": "llm_required_missing",
@@ -188,11 +198,11 @@ class SkillAgent:
                 "event": "llm_hypothesis_failed",
                 "source": self.name,
                 "success": False,
-                "summary": "模型未生成有效假设，停止诊断；不得用规则候选代替模型推理。",
+                "summary": "模型未生成有效假设，根因诊断转为待复核。",
             })
+            evidence = self._collect_after_provider_failure(request, workflow)
             return SkillAgentResult("failed", request.query, request.namespace,
-                round(time.time() - started, 3), None,
-                {"agent_workflow": {"hypotheses": [], "hypothesis_generation": {"llm_used": False}}},
+                round(time.time() - started, 3), None, evidence,
                 {"mode": "blocked", "reason": "llm_hypothesis_failed"}, list(self.events))
         verification_plan = self._skill_investigation_plan(hypotheses, stages) if self._skill_owned_investigation else self.plan_verification(request, hypotheses, stages) if "plan" in analysis_phases else {
             "mode": "direct_evidence",
@@ -303,6 +313,71 @@ class SkillAgent:
             agent_skill_bridge=bridge_info,
             events=list(self.events),
         )
+
+    def _collect_after_provider_failure(self, request, workflow):
+        """Preserve scoped observations after a provider error without invoking Skills."""
+        evidence = {"agent_workflow": {"hypotheses": [], "hypothesis_generation": {"llm_used": False},
+                                      "model_failure": dict(self._model_failure)}}
+        if not self._model_failure:
+            return evidence
+        payload = workflow.get('payload') if isinstance(workflow.get('payload'), dict) else {}
+        namespace, service = request.namespace, payload.get('service')
+        if (payload.get('domain', workflow.get('domain')) != 'k8s' or not payload.get('cluster_id')
+                or not namespace or namespace != payload.get('namespace') or not service):
+            return evidence
+        phase, name = 'agent_skill_provider_observation', 'PROVIDER_OUTAGE_OBSERVATION'
+        self._emit({'event': 'phase_start', 'phase': phase, 'name': name})
+        agent = self
+
+        class ScopedReader:
+            def execute(self, tool, *, command, namespace):
+                record = agent._run_kubectl(command, namespace, kubectl_available=True, payload=payload)
+                agent._emit({'event': 'evidence', 'agent': agent.name, 'source': 'provider_outage_observation',
+                             'summary': record['summary'], 'success': record['success'] and record['executed']})
+                return record
+
+        records, scope = collect_service_evidence(ScopedReader(), payload)
+        evidence["agent_evidence_collection"] = {
+            'namespace': namespace, 'commands': records, 'service_scope': scope,
+            'summary': '模型服务失败后保留的只读现场观测。',
+        }
+        if scope.get('status') == 'collected' and scope.get('selected_pod_count'):
+            from agents.pod_metric_queries import cpu_throttle_ratio
+            samples = []
+            for record in records:
+                if not record.get('success') or not record.get('command', '').startswith('get pod'):
+                    continue
+                try:
+                    rows = json.loads(record['data']).get('items', [])
+                except (ValueError, KeyError, TypeError):
+                    continue
+                samples.extend(row['metadata']['name'] for row in rows if row['metadata'].get('namespace') == namespace)
+            prom = self.registry.get('prometheus')
+            if samples and prom is not None:
+                try:
+                    measured = prom.execute(query=cpu_throttle_ratio(namespace), max_results=32)
+                except Exception:
+                    measured = None
+                values = []
+                if measured and measured.success and isinstance(measured.data, dict):
+                    for row in measured.data.get('results') or []:
+                        metric = row.get('metric') or {}
+                        if metric.get('namespace') != namespace or metric.get('pod') not in samples:
+                            continue
+                        try:
+                            timestamp, ratio = (float(value) for value in row['value'])
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                        if 0 <= ratio <= 1 and math.isfinite(timestamp):
+                            values.append({'pod': metric['pod'], 'cpu_throttle_ratio': ratio, 'timestamp': timestamp})
+                if values:
+                    evidence['agent_evidence_collection']['resource_observations'] = values
+                    self._emit({'event': 'evidence', 'agent': self.name, 'source': 'provider_outage_observation',
+                                'summary': f'Prometheus 取得 {len(values)} 个关联 Pod 的 CPU 节流比率。',
+                                'success': True})
+        self._emit({'event': 'phase_complete', 'phase': phase, 'name': name,
+                    'status': 'completed' if scope.get('status') == 'collected' else 'degraded'})
+        return evidence
 
     def _skill_catalog(self, payload: Dict[str, Any]) -> List[Dict[str, Any]]:
         domain = str(payload.get("domain") or "").strip()
@@ -847,6 +922,12 @@ class SkillAgent:
             "current_evidence": payload.get("evidence") if isinstance(payload.get("evidence"), list) else [],
             "observation": payload.get("observation") if isinstance(payload.get("observation"), dict) else {},
         }
+        self._emit({
+            "event": "phase_start",
+            "phase": "agent_skill_hypothesis",
+            "name": "HYPOTHESIS_GENERATION",
+            "source": self.name,
+        })
         primary = self._hypothesis_for_fault(fault_type, target=target, model=model)
         alternatives = self._alternative_hypotheses(fault_type, event_type, target=target)
         deterministic = [primary] + alternatives
@@ -860,12 +941,6 @@ class SkillAgent:
             hypotheses,mode="agent_skill")
         self._generation_record = generation
         self._emit(generation)
-        self._emit({
-            "event": "phase_start",
-            "phase": "agent_skill_hypothesis",
-            "name": "HYPOTHESIS_GENERATION",
-            "source": self.name,
-        })
         self._emit({
             "event": "hypotheses",
             "source": self.name,
@@ -893,7 +968,7 @@ class SkillAgent:
             "event": "phase_complete",
             "phase": "agent_skill_hypothesis",
             "name": "HYPOTHESIS_GENERATION",
-            "status": "completed",
+            "status": "degraded" if self.require_llm and not any(h.get('llm_used') for h in hypotheses) else "completed",
             "notes": f"{len(hypotheses)} hypotheses generated",
         })
         return hypotheses
@@ -1758,6 +1833,16 @@ class SkillAgent:
         if self.event_sink:
             self.event_sink(event)
 
+    def _record_provider_failure(self, error):
+        if isinstance(error, ModelCallError):
+            self._model_failure = {'code': error.code, 'status_code': error.status_code}
+            return
+        status = getattr(error, 'status_code', None)
+        if type(status) is int and 400 <= status <= 599:
+            codes = {401: 'provider_authentication_failed', 402: 'provider_payment_required',
+                     403: 'provider_permission_denied', 404: 'provider_endpoint_unavailable'}
+            self._model_failure = {'code': codes.get(status, 'model_call_failed'), 'status_code': status}
+
     def _call_llm_json(
         self,
         stage: str,
@@ -1837,11 +1922,12 @@ class SkillAgent:
                 "summary": f"LLM {stage} 超时，未取得有效模型结果。",
             })
         except Exception as exc:
+            self._record_provider_failure(exc)
             self._emit({
                 "event": f"llm_{stage}_error",
                 "source": self.name,
                 "success": False,
-                "summary": f"LLM {stage} 失败，未取得有效模型结果: {exc}",
+                "summary": f"LLM {stage} 失败，未取得有效模型结果（{self._model_failure.get('code', type(exc).__name__)}）。",
             })
         finally:
             executor.shutdown(wait=False, cancel_futures=True)
@@ -2119,10 +2205,11 @@ class SkillAgent:
             return []
         except Exception as exc:
             executor.shutdown(wait=False, cancel_futures=True)
+            self._record_provider_failure(exc)
             self._emit({
                 "event": "llm_hypothesis_error",
                 "source": self.name,
-                "summary": f"LLM 假设生成失败，未取得有效假设: {exc}",
+                "summary": f"LLM 假设生成失败，未取得有效假设（{self._model_failure.get('code', type(exc).__name__)}）。",
                 "success": False,
             })
             return []

@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 from tools.base_tool import ToolRegistry, ToolResult
 from tools.llm_client import LLMClient, run_sync_in_daemon_thread
 from agents.evidence import make_evidence_item
+from agents.pod_metric_queries import cpu_throttle_ratio
 from tools.hero_analysis import HeroMetricAnalyzer
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,7 @@ State missing evidence explicitly; original samples remain available separately.
         ],
         "application": [
             ('container_cpu', 'sum(rate(container_cpu_usage_seconds_total[1m])) by (pod, namespace)'),
+            ('container_cpu_throttle_ratio', cpu_throttle_ratio()),
             ('container_memory', 'container_memory_working_set_bytes / container_spec_memory_limit_bytes * 100'),
             ('container_restarts', 'increase(kube_pod_container_status_restarts_total[1h])'),
             ('pod_not_ready', 'kube_pod_status_ready{condition="false"}'),
@@ -63,7 +65,8 @@ State missing evidence explicitly; original samples remain available separately.
     METRIC_SEMANTICS = {
         "node_cpu_usage": ("percent", "ratio"), "node_memory_usage": ("percent", "ratio"),
         "node_disk_usage": ("percent", "ratio"), "node_network_errors": ("errors/second", "rate"),
-        "container_cpu": ("cores", "rate"), "container_memory": ("percent", "ratio"),
+        "container_cpu": ("cores", "rate"),
+        "container_cpu_throttle_ratio": ("ratio", "ratio"), "container_memory": ("percent", "ratio"),
         "container_restarts": ("count", "increase_over_1h"), "pod_not_ready": ("boolean", "gauge"),
         "http_request_rate": ("requests/second", "rate"), "http_error_rate": ("requests/second", "rate"),
         "http_latency_p99": ("seconds", "quantile_0.99"),

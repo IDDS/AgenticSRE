@@ -202,3 +202,37 @@ def test_current_ready_state_rejects_stale_probe_root_and_retries_model():
     assert len(model.calls) == 3
     assert "FAILED" in result.to_dict()["root_cause"]
     assert any(e.get("event") == "llm_reasoning_evidence_retry" for e in result.events)
+
+
+def test_provider_rejection_keeps_scoped_observations_without_invoking_skill(monkeypatch):
+    from orchestrator import skill_agent as module
+    from tools.llm_client import ModelCallError
+
+    class Unavailable:
+        def json_chat(self, *args, **kwargs):
+            raise ModelCallError('provider_payment_required', 402)
+
+    def collect(reader, payload):
+        assert payload['service'] == 'search'
+        record = reader.execute('kubectl', command='get service search -o json', namespace='audit')
+        assert record['success'] and record['executed']
+        return [record], {'status': 'collected', 'selected_pod_count': 0}
+
+    calls = []
+
+    def runner(command, namespace, payload):
+        calls.append((command, namespace, payload['cluster_id']))
+        return {'ok': True, 'stdout': '{"kind":"Service","metadata":{"name":"search","namespace":"audit"}}'}
+
+    monkeypatch.setattr(module, 'collect_service_evidence', collect)
+    model_request = SkillAgentRequest(query='调查 Service/search', namespace='audit',
+        skill_workflow={'domain':'k8s', 'stages':['detect','diagnose'], 'dry_run':True,
+                        'payload': {'domain':'k8s','namespace':'audit','service':'search','cluster_id':'east'}})
+    data = SkillAgent(registry=Registry(), skills_dir=SKILLS, llm_client=Unavailable(),
+                      kubectl_runner=runner).run(model_request).to_dict()
+    assert calls == [('get service search -o json','audit','east')]
+    assert data['status'] == 'failed' and data['skill_runtime_result'] is None
+    assert data['diagnosis_status'] == 'requires_review' and not data['automation_gate']['allowed']
+    assert data['model_response_validation']['failed_calls'][0]['status_code'] == 402
+    assert data['agent_evidence']['agent_evidence_collection']['service_scope']['selected_pod_count'] == 0
+    assert any(e.get('name')=='PROVIDER_OUTAGE_OBSERVATION' and e.get('status')=='completed' for e in data['events'])

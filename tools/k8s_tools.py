@@ -4,6 +4,8 @@ Provides kubectl wrapper and K8s SDK operations with safety controls.
 """
 
 import json
+from datetime import datetime, timezone
+
 import logging
 import shlex
 from skill_runtime.kubectl_safety import readonly_kubectl_args
@@ -234,6 +236,8 @@ class K8sHealthTool(SRETool):
             return {"status": "unknown", "error": str(e)}
 
     def _check_pods(self, namespace: str = "") -> Dict:
+        from agents.pod_state_evidence import current_oom_container
+
         if namespace:
             result = self.kubectl.execute(command="get pods -o json", namespace=namespace)
         else:
@@ -243,6 +247,7 @@ class K8sHealthTool(SRETool):
         try:
             pods = json.loads(result.data)
             problem_pods = []
+            now = datetime.now(timezone.utc)
             total = 0
             for pod in pods.get("items", []):
                 total += 1
@@ -257,7 +262,7 @@ class K8sHealthTool(SRETool):
                 before = len(problem_pods)
                 for cs in container_statuses:
                     waiting = cs.get("state", {}).get("waiting", {})
-                    reason = waiting.get("reason", "")
+                    reason = "OOMKilled" if current_oom_container(cs, now) else waiting.get("reason", "")
                     if reason and phase != "Succeeded":
                         problem_pods.append({
                             "name": name, "namespace": ns,

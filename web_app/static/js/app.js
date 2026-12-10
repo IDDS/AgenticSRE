@@ -4518,6 +4518,7 @@ const PHASE_NAMES = {
     agent_skill_hypothesis:'假设生成',
     agent_skill_plan:'验证规划',
     agent_skill_investigation:'调查取证',
+    agent_skill_provider_observation:'模型异常后的现场取证',
     agent_skill_reasoning:'推理裁决',
     agent_evidence:'调查取证',
     skill_runtime:'Skill 工具调用',
@@ -4809,6 +4810,16 @@ function renderRCAFinalResult(result) {
     if (hypothesisRuntime) html += `<p>${escapeHtml(hypothesisRuntime)}</p>`;
     for (const run of rca.planning_runs || []) html += `<p>${escapeHtml(planningRunLabel(run))}</p>`;
     if (needsReview) html += '<p class="text-muted">诊断尚有未满足的通用准入条件；实际动作和恢复状态以对象策略与下方记录为准。</p>';
+    const observationOnly = result.agent_evidence?.agent_evidence_collection?.service_scope;
+    if (observationOnly && result.agent_skill_bridge?.reason === 'llm_hypothesis_failed') {
+        const checks = result.agent_evidence.agent_evidence_collection.commands || [];
+        const resources = result.agent_evidence.agent_evidence_collection.resource_observations || [];
+        html += `<section class="rca-remediation" aria-label="Agent+Skill 现场观测"><h4>Agent+Skill 现场观测</h4>
+            <p>模型未生成有效假设。已读取 ${checks.filter(row => row.executed && row.success).length} 项 Kubernetes 观测。</p>
+            <p>匹配 Pod 数 ${escapeHtml(observationOnly.selected_pod_count ?? '待确认')} · Deployment 候选 ${escapeHtml((observationOnly.candidate_workloads || []).join('、') || '待确认')}</p>
+            ${resources.map(row => `<p>Pod/${escapeHtml(row.pod)} · CPU 节流 ${escapeHtml(formatConfidence(row.cpu_throttle_ratio))}</p>`).join('')}
+            </section>`;
+    }
     if (rca.model_response_validation?.failed_calls?.length || rca.model_response_validation?.failed_stages?.length) {
         html += '<div class="rca-remediation rca-model-failure" role="status"><strong>模型调用或报告生成失败</strong><p>本次模型执行未完成，现有观测与候选仅供人工复核，自动动作已阻断。</p></div>';
     }

@@ -100,6 +100,8 @@ class DetectionAgent:
             checks.append(("node_health", self._check_node_health, 6))
         if self.sources_enabled.get("metric_anomaly"):
             checks.append(("metric_anomaly", lambda: self._check_metric_anomalies(namespace), 4))
+            if namespace:
+                checks.append(("cpu_quota", lambda: self._check_cpu_quota(namespace), 4))
         if self.sources_enabled.get("service_endpoints"):
             checks.append(("service_endpoints", lambda: self._check_service_endpoints(namespace), 6))
 
@@ -110,6 +112,17 @@ class DetectionAgent:
 
         logger.info(f"Detection cycle: found {len(signals)} signals")
         return signals
+
+    def _check_cpu_quota(self, namespace):
+        from agents.metric_anomaly_detector import MetricAnomalyDetector
+        from agents.pod_metric_queries import cpu_throttle_ratio
+        prom = self.registry.get("prometheus")
+        if prom is None or self._detection_cfg['categories_enabled'].get('application', True) is False:
+            return []
+        detector = MetricAnomalyDetector(prom, [], self._detection_cfg)
+        return detector._threshold_check("ContainerCPUThrottle", cpu_throttle_ratio(namespace),
+            detector.thresholds['cfs_throttle_warn'], detector.thresholds['cfs_throttle_crit'],
+            level="container", unit="", label_key="pod", ns_key="namespace", ns=namespace)
 
     def _check_business_http(self, namespace: str) -> List[DetectionSignal]:
         from agents.business_http_probe import observe_business_service, probe_profiles
@@ -387,7 +400,7 @@ class DetectionAgent:
         detector = MetricAnomalyDetector(
             prom_tool=prom,
             metric_checks=self.metric_checks,
-            detection_cfg=self._detection_cfg,
+            detection_cfg={**self._detection_cfg, "check_cpu_throttle": not namespace},
         )
         return detector.detect(namespace)
 
