@@ -107,3 +107,9 @@ python3 deploy/remote/qa-station/gateway/accept.py \
 ```
 
 [镜像拉取失败知识卡及逐动作实测摘要](evidence/heal-recipes-20261207/image-pull-actions.png)
+
+### 12 月 10 日补测镜像重新拉取
+
+两轮均在临时命名空间注入相同故障。标签尚未发布时，节点请求 manifest 收到 404；审批重启替换了 Pod，车站查询仍然失败，自愈记录为失败。发布同一标签后再次审批重启，新 Pod 产生成功拉取事件，运行镜像摘要匹配仓库 manifest，每轮三次车站查询均返回 200 并通过业务字段校验。两个命名空间均已清理。当前该配方四项动作都有场景级记录。[实测记录](../../web_app/static/recipe-validation/image-repull-dec10.json) · [知识卡截图](evidence/heal-recipes-20261207/image-repull-dec10.png)
+
+复测需要 QA 主机上的已缓存镜像 `nginx:stable-alpine` 和节点上的 `nginx:1.27-alpine`。在 QA 主机运行 `python3 deploy/remote/qa-station/gateway/accept.py --repull-image agenticsre-qa:repull-dec07 --output repull-run.json`。输出路径须为空。

@@ -182,13 +182,13 @@ class K8sHealthTool(SRETool):
     def __init__(self, kubectl: KubectlTool):
         self.kubectl = kubectl
 
-    def _execute(self, component: str = "all") -> ToolResult:
+    def _execute(self, component: str = "all", namespace: str = "") -> ToolResult:
         checks = {}
         
         if component in ("all", "nodes"):
             checks["nodes"] = self._check_nodes()
         if component in ("all", "pods"):
-            checks["pods"] = self._check_pods()
+            checks["pods"] = self._check_pods(namespace)
         if component in ("all", "services"):
             checks["services"] = self._check_services()
         if component in ("all", "events"):
@@ -233,8 +233,11 @@ class K8sHealthTool(SRETool):
         except Exception as e:
             return {"status": "unknown", "error": str(e)}
 
-    def _check_pods(self) -> Dict:
-        result = self.kubectl.execute(command="get pods --all-namespaces -o json")
+    def _check_pods(self, namespace: str = "") -> Dict:
+        if namespace:
+            result = self.kubectl.execute(command="get pods -o json", namespace=namespace)
+        else:
+            result = self.kubectl.execute(command="get pods --all-namespaces -o json")
         if not result.success:
             return {"status": "unknown", "error": result.error}
         try:
@@ -247,21 +250,29 @@ class K8sHealthTool(SRETool):
                 name = pod["metadata"]["name"]
                 ns = pod["metadata"]["namespace"]
                 
+                if pod["metadata"].get("deletionTimestamp") or (namespace and namespace != ns):
+                    continue
                 # Check for problem states
-                container_statuses = pod.get("status", {}).get("containerStatuses", [])
+                container_statuses = (pod.get("status", {}).get("initContainerStatuses") or []) + (pod.get("status", {}).get("containerStatuses") or [])
+                before = len(problem_pods)
                 for cs in container_statuses:
                     waiting = cs.get("state", {}).get("waiting", {})
                     reason = waiting.get("reason", "")
-                    if reason in ("CrashLoopBackOff", "ImagePullBackOff", "OOMKilled", "Error"):
+                    if reason and phase != "Succeeded":
                         problem_pods.append({
                             "name": name, "namespace": ns,
                             "phase": phase, "reason": reason,
                             "restart_count": cs.get("restartCount", 0)
                         })
                 
-                if phase not in ("Running", "Succeeded"):
-                    if not any(p["name"] == name for p in problem_pods):
+                if before == len(problem_pods):
+                    if phase not in ("Running", "Succeeded"):
                         problem_pods.append({"name": name, "namespace": ns, "phase": phase})
+                    elif phase == "Running" and any(
+                        c.get("type") == "Ready" and c.get("status") == "False"
+                        for c in (pod.get("status", {}).get("conditions") or [])
+                    ):
+                        problem_pods.append({"name": name, "namespace": ns, "phase": phase, "reason": "NotReady"})
 
             return {
                 "status": "unhealthy" if problem_pods else "healthy",

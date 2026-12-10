@@ -1,0 +1,201 @@
+{
+  "recipe": "ImagePullError",
+  "action": {
+    "step": "重启 Deployment 重新拉取镜像",
+    "command": "kubectl rollout restart deployment/<deployment> -n <namespace>",
+    "rollback_command": "kubectl rollout undo deployment/<deployment> -n <namespace>",
+    "risk": "medium"
+  },
+  "library_revision": "715549ef7e87368567353a3a98c17930b3081c54a0bc4446fd743bb3d9033a20",
+  "recipe_sha256": "b8e4fa92fc1956dd6cdbf4ecafc4af082a0556a153c6859e8ca0451fa709ce33",
+  "template_sha256": "bef69c53e1c3632c7829146d5e66a256d9f96241cc377d2a63b36c2a6d1ff482",
+  "outcome": "passed",
+  "evidence_kind": "approved_recovery",
+  "summary_zh": "两轮中，标签缺失时重启均未恢复业务。发布同一标签后，新 Pod 拉取镜像成功，每轮连续三次车站查询通过业务校验。",
+  "trials": [
+    {
+      "namespace": "sre-station-c4431903db34",
+      "started": "2026-12-10T07:38:43.721419+00:00",
+      "namespace_removed": true,
+      "image": "127.0.0.1:21651/qa/catalogue:c4431903db344885b55cbf55ec9199c2",
+      "manifest_digest": "sha256:af0cb0d567ee55899a478cdf42a98feaf4fe72fa0142731e8d1eaa4b27ca67f3",
+      "unavailable": {
+        "run_id": "heal-ed37d6837e",
+        "status": "failed",
+        "waiting_reason": "ErrImagePull",
+        "action_success": true,
+        "station_http": 502,
+        "manifest_http": 404
+      },
+      "published": {
+        "run_id": "heal-6ca7d81801",
+        "status": "succeeded",
+        "waiting_reason": "ErrImagePull",
+        "action_success": true,
+        "samples": [
+          {
+            "sample": 1,
+            "at": 1796888425.2983682,
+            "status_code": 200,
+            "header_latency_ms": 55.088,
+            "passed": true,
+            "assertions_passed": true,
+            "assertion_results": [
+              {
+                "index": 1,
+                "op": "equals",
+                "passed": true
+              },
+              {
+                "index": 2,
+                "op": "non_empty",
+                "passed": true
+              }
+            ],
+            "body_bytes": 1051,
+            "response_latency_ms": 55.395
+          },
+          {
+            "sample": 2,
+            "at": 1796888426.321094,
+            "status_code": 200,
+            "header_latency_ms": 21.797,
+            "passed": true,
+            "assertions_passed": true,
+            "assertion_results": [
+              {
+                "index": 1,
+                "op": "equals",
+                "passed": true
+              },
+              {
+                "index": 2,
+                "op": "non_empty",
+                "passed": true
+              }
+            ],
+            "body_bytes": 1051,
+            "response_latency_ms": 22.067
+          },
+          {
+            "sample": 3,
+            "at": 1796888427.3463626,
+            "status_code": 200,
+            "header_latency_ms": 24.235,
+            "passed": true,
+            "assertions_passed": true,
+            "assertion_results": [
+              {
+                "index": 1,
+                "op": "equals",
+                "passed": true
+              },
+              {
+                "index": 2,
+                "op": "non_empty",
+                "passed": true
+              }
+            ],
+            "body_bytes": 1051,
+            "response_latency_ms": 24.522
+          }
+        ],
+        "manifest_http": 200,
+        "image_id": "127.0.0.1:21651/qa/catalogue@sha256:af0cb0d567ee55899a478cdf42a98feaf4fe72fa0142731e8d1eaa4b27ca67f3",
+        "pulled_event": true
+      }
+    },
+    {
+      "namespace": "sre-station-bde4285e6012",
+      "started": "2026-12-10T07:41:36.682574+00:00",
+      "namespace_removed": true,
+      "image": "127.0.0.1:26366/qa/catalogue:bde4285e601246cdb0706d8defa5686b",
+      "manifest_digest": "sha256:af0cb0d567ee55899a478cdf42a98feaf4fe72fa0142731e8d1eaa4b27ca67f3",
+      "unavailable": {
+        "run_id": "heal-6bd12fa080",
+        "status": "failed",
+        "waiting_reason": "ErrImagePull",
+        "action_success": true,
+        "station_http": 502,
+        "manifest_http": 404
+      },
+      "published": {
+        "run_id": "heal-89c6a6299b",
+        "status": "succeeded",
+        "waiting_reason": "ErrImagePull",
+        "action_success": true,
+        "samples": [
+          {
+            "sample": 1,
+            "at": 1796888593.8445737,
+            "status_code": 200,
+            "header_latency_ms": 34.668,
+            "passed": true,
+            "assertions_passed": true,
+            "assertion_results": [
+              {
+                "index": 1,
+                "op": "equals",
+                "passed": true
+              },
+              {
+                "index": 2,
+                "op": "non_empty",
+                "passed": true
+              }
+            ],
+            "body_bytes": 1051,
+            "response_latency_ms": 35.003
+          },
+          {
+            "sample": 2,
+            "at": 1796888594.8812137,
+            "status_code": 200,
+            "header_latency_ms": 35.745,
+            "passed": true,
+            "assertions_passed": true,
+            "assertion_results": [
+              {
+                "index": 1,
+                "op": "equals",
+                "passed": true
+              },
+              {
+                "index": 2,
+                "op": "non_empty",
+                "passed": true
+              }
+            ],
+            "body_bytes": 1051,
+            "response_latency_ms": 36.027
+          },
+          {
+            "sample": 3,
+            "at": 1796888595.904229,
+            "status_code": 200,
+            "header_latency_ms": 22.239,
+            "passed": true,
+            "assertions_passed": true,
+            "assertion_results": [
+              {
+                "index": 1,
+                "op": "equals",
+                "passed": true
+              },
+              {
+                "index": 2,
+                "op": "non_empty",
+                "passed": true
+              }
+            ],
+            "body_bytes": 1051,
+            "response_latency_ms": 22.49
+          }
+        ],
+        "manifest_http": 200,
+        "image_id": "127.0.0.1:21651/qa/catalogue@sha256:af0cb0d567ee55899a478cdf42a98feaf4fe72fa0142731e8d1eaa4b27ca67f3",
+        "pulled_event": true
+      }
+    }
+  ]
+}

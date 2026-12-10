@@ -5570,16 +5570,19 @@ function renderRCAHistoryList() {
     const container = document.getElementById('rca-history');
     if (!container) return;
     container.setAttribute('aria-busy', String(history.busy));
-    container.innerHTML = history.items.length ? '<div class="run-columns" aria-hidden="true"><span>调查</span><span>范围</span><span>状态</span><span>开始时间</span></div>' + history.items.map(r => `
+    container.innerHTML = history.items.length ? '<div class="run-columns" aria-hidden="true"><span>调查</span><span>范围</span><span>状态</span><span>开始时间</span></div>' + history.items.map(r => {
+        const needsReview = ['requires_review', 'pending_review'].includes(r.diagnosis_status);
+        return `
         <div class="signal-item" role="button" tabindex="0" data-rca-run-id="${escapeHtmlAttr(r.id || '')}"
              onclick="openRCAHistoryRun(this.dataset.rcaRunId)"
              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openRCAHistoryRun(this.dataset.rcaRunId)}">
             <span class="run-title"><strong>${escapeZh(r.query?.substring(0, 80) || r.id || '调查记录')}</strong><small>${r.diagnosis_runtime === 'workswarm' ? 'WorkSwarm · ' : ''}${escapeHtml(r.id || '')}</small></span>
             <span class="run-scope">${escapeHtml([r.cluster_id,r.namespace,r.diagnosis_runtime === 'workswarm' ? r.service : ''].filter(Boolean).join(' / ') || '—')}</span>
-            <span><span class="badge badge-${r.status === 'completed' ? 'success' : r.status === 'running' ? 'warning' : 'danger'}">${escapeHtml(r.workswarm_status === 'partial' ? '证据不全' : statusLabel(r.status))}</span></span>
+            <span><span class="badge badge-${needsReview ? 'warning' : r.status === 'completed' ? 'success' : r.status === 'running' ? 'warning' : 'danger'}">${escapeHtml(needsReview ? '根因待复核' : r.workswarm_status === 'partial' ? '证据不全' : statusLabel(r.status))}</span></span>
             <span class="run-time">${formatTime(r.started_at ? r.started_at * 1000 : null)}</span>
         </div>
-    `).join('') : (history.loaded ? `<p class="text-muted">${history.displayedQuery ? '未找到匹配记录' : '暂无历史记录'}</p>` : '');
+    `;
+    }).join('') : (history.loaded ? `<p class="text-muted">${history.displayedQuery ? '未找到匹配记录' : '暂无历史记录'}</p>` : '');
     const summary = document.getElementById('rca-history-summary');
     if (summary) summary.textContent = (history.busy ? '正在加载历史记录… ' : '') + (history.loaded
         ? `${history.displayedQuery ? '搜索“' + history.displayedQuery + '”：' : ''}已显示 ${history.items.length} 条；当前匹配 ${history.total} 条，服务共保留 ${history.retainedTotal} 条。` : '');
@@ -7973,7 +7976,7 @@ function openHealPlanModal(result, sourcePayload = {}, options = {}) {
     document.getElementById('heal-plan-riskack').checked = false;
     const selectionHints = {
         PodCrashLoop: '容器反复退出时先查看上次日志。若要回滚，请确认上一发布版本曾正常服务，并勾选对应动作。',
-        ImagePullError: '先查看 Pod 拉取事件和 Deployment 的镜像引用。若要回滚，请确认上一版本的镜像可用，再勾选回滚动作。',
+        ImagePullError: '先核对 Pod 拉取事件和镜像引用。仓库能提供该镜像后，可勾选重启并验证业务恢复。若选择回滚，请先确认上一版本可用。',
     };
     const selectionHint = selectionHints[_currentHealPlan.fault_type];
     document.getElementById('heal-plan-actions').innerHTML = suggestions.length

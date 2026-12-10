@@ -131,3 +131,11 @@ def test_empty_history_is_explicit_and_terminal(history):
     data = fetch(client)
     assert data['runs'] == [] and data['total'] == 0 and data['retained_total'] == 0
     assert not data['has_more'] and data['next_cursor'] is None
+
+
+def test_completed_run_preserves_review_status_in_summary(history):
+    client, runs = history
+    run = runs['rca-0056']
+    run['result']['diagnosis_status'] = 'requires_review'
+    item, = client.get('/api/rca/history', params={'q':run['id']}).json()['runs']
+    assert item['status'] == 'completed' and item['diagnosis_status'] == 'requires_review'

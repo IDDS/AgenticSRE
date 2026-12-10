@@ -143,6 +143,10 @@ evidence explicitly; the complete observations remain available separately."""
         evidence_items.extend(endpoint_facts)
         evidence_items.extend(event_evidence)
         evidence_items.extend(self._build_network_evidence_items(network_objects))
+        # The reasoning prompt is bounded. Keep direct observations (including
+        # live container state and UID-bound events) ahead of inventory rows.
+        evidence_items.sort(key=lambda item: item.get("signal_type") in
+                            {"resource_topology_observed", "pod_spec_checks"})
         
         # Fetch resource descriptions for problem resources
         descriptions = {}

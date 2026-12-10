@@ -366,7 +366,7 @@ def test_shipped_qa_receipt_is_bound_to_current_action_and_recipe(client):
     library = client.get('/api/heal/recipes').json()
     covered = [r for r in library['recipes'] if r['qa_action_receipts']]
     expected = {'ServiceUnavailable': {'0', '1', '2', '3'}, 'PodCrashLoop': {'0', '1'},
-                'ImagePullError': {'0', '1', '2'}}
+                'ImagePullError': {'0', '1', '2', '3'}}
     assert {r['fault_type'] for r in covered} == set(expected)
     for recipe in covered:
         assert recipe['coverage'] == 'unverified'

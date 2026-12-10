@@ -60,6 +60,90 @@ def observe_release(read, deployment_uid, bad_image):
     raise RuntimeError("Kubelet did not report the injected release fault")
 
 
+def diagnose_image(namespace, scope, payload):
+    from skill_runtime.executor import SkillExecutor
+
+    def run_tool(tool, args, target):
+        assert tool == "kubectl" and args["namespace"] == namespace and target["cluster_id"] == scope["cluster_id"]
+        result = dashboard._agent_skill_kubectl_runner(args["command"], namespace, target)
+        if not result["ok"]:
+            raise RuntimeError(f"QA Pod read failed (exit {result['returncode']})")
+        return result
+
+    return SkillExecutor.from_dir(dashboard.SKILL_RUNTIME_SKILLS_DIR).run(
+        "k8s.image_pull_error", payload, stages=["detect", "diagnose"], dry_run=True, tool_runner=run_tool).to_dict()["stages"]
+
+
+def exercise_repull(scope, resources, read, http, url, deployment_uid, reference, manifest_digest):
+    ns = scope["namespace"]
+    cfg, client, post = recipe_api(scope, url)
+    cfg.remediation.enabled = True
+    cfg.remediation.recommend_only = False
+    raw, = [r for r in dashboard._load_heal_recipes() if r["fault_type"] == "ImagePullError"]
+    template, = [a for a in raw["actions"] if a["command"].startswith("kubectl rollout restart ")]
+    command = template["command"].replace("<deployment>", "catalogue").replace("<namespace>", ns)
+    undo = template["rollback_command"].replace("<deployment>", "catalogue").replace("<namespace>", ns)
+    trials = []
+    tag_path = "/v2/qa/catalogue/manifests/" + reference.rsplit(":", 1)[1]
+    def manifests(code):
+        lines = read("logs", "pod/pull-registry").splitlines()
+        return sum(any(f'"{method} {tag_path} HTTP/1.1" {code} ' in line for method in ("HEAD","GET")) for line in lines)
+
+    for publish in (False, True):
+        dep = resources()
+        assert dep["metadata"]["uid"] == deployment_uid and dep["spec"]["template"]["spec"]["containers"][0]["image"] == reference
+        pod, _, reason = observe_release(read, deployment_uid, reference)
+        payload = {**scope, "pod":pod, "message":reason}
+        stages = diagnose_image(ns, scope, payload)
+        diagnosis = stages["diagnose"]["output"]
+        assert stages["detect"]["status"] == "matched" and diagnosis["observation_source"] == "kubectl"
+        assert reference in diagnosis["root_cause"] and manifests(404) > 0, "Missing registry-side 404 for the injected tag"
+        body = {**payload, "diagnosis":{**diagnosis,"confidence":stages["diagnose"]["confidence"]}}
+        plan = post("/api/heal/suggest", body)
+        action, = [s for s in plan["suggestions"] if s["source"] == "kb" and s["command"] == command]
+        assert plan["diagnosis_gate"]["ready"] and action["executable"] and action["default_selected"] is False
+        assert action["rollback_command"] == undo
+        execution = {**body, "commands":[command], "rollback_commands":[undo]}
+        assert post("/api/heal/execute", {**execution, "dry_run":True})["status"] == "dry_run"
+        post("/api/heal/execute", {**execution, "dry_run":False, "approved":False}, 400)
+        assert resources()["metadata"]["generation"] == dep["metadata"]["generation"]
+        if publish:
+            read("exec", "pod/pull-registry", "--", "touch", "/tmp/available")
+        assert http.get(url, timeout=6).status_code in (502, 503, 504)
+        run = post("/api/heal/execute", {**execution, "dry_run":False, "approved":True})
+        assert client.get(f"/api/heal/runs/{run['id']}").json() == run and run["action_success"] is True
+        current = resources()
+        assert current["metadata"]["uid"] == deployment_uid and current["metadata"]["generation"] == dep["metadata"]["generation"] + 1
+        assert current["spec"]["template"]["spec"] == dep["spec"]["template"]["spec"]
+        obs = {"run_id":run["id"], "status":run["status"], "waiting_reason":reason, "action_success":True}
+        if not publish:
+            failed_pod, _, _ = observe_release(read, deployment_uid, reference)
+            assert failed_pod != pod and run["status"] == "failed" and run["success"] is False
+            assert run["verification"]["recovered"] is False
+            obs["station_http"] = http.get(url, timeout=6).status_code
+            assert obs["station_http"] in (502, 503, 504) and manifests(200) == 0
+            obs["manifest_http"] = 404
+        else:
+            assert run["status"] == "succeeded" and run["verification"]["business_validation"] == "json_assertions"
+            check, = [c for c in run["verification"]["checks"] if c["type"] == "business_http"]
+            obs["samples"] = check["observations"]
+            assert len(obs["samples"]) == 3 and all(s["status_code"] == 200 and s["assertions_passed"] for s in obs["samples"])
+            pods = json.loads(read("get", "pods", "-l", "app=catalogue", "-o", "json"))["items"]
+            ready, = [p for p in pods if not p["metadata"].get("deletionTimestamp") and
+                      any(c["type"] == "Ready" and c["status"] == "True" for c in p["status"]["conditions"])]
+            container, = ready["status"]["containerStatuses"]
+            assert ready["metadata"]["name"] != pod and ready["spec"]["containers"][0]["image"] == reference
+            assert container["imageID"].split("@")[-1] == manifest_digest and manifests(200) > 0
+            events = json.loads(read("get", "events", "--field-selector", "involvedObject.uid="+ready["metadata"]["uid"], "-o", "json"))
+            assert any(e["reason"] == "Pulled" and reference in e["message"] and "Successfully pulled" in e["message"] for e in events["items"])
+            obs.update(manifest_http=200, image_id=container["imageID"], pulled_event=True)
+        trials.append(obs)
+    print(json.dumps({"recipe":raw["fault_type"], "recipe_sha256":dashboard._heal_content_digest(raw),
+                      "action":template, "template_sha256":dashboard._heal_content_digest(template),
+                      "library_revision":client.get("/api/heal/recipes").json()["revision"], "image":reference,
+                      "manifest_digest":manifest_digest, "unavailable":trials[0], "published":trials[1]}))
+
+
 def exercise_release(scope, resources, read, http, url, fault_http, baseline, deployment_uid, bad_image=None):
     namespace = scope["namespace"]
     dep = resources()
@@ -80,19 +164,7 @@ def exercise_release(scope, resources, read, http, url, fault_http, baseline, de
     payload = {**scope, "pod":pod_name, "message":message}
     cfg, client, post = recipe_api(scope, url)
     if bad_image:
-        # The standalone debug endpoint has no cluster runner. Use the agent's
-        # scoped read-only host runner for the Skill's live Pod observation.
-        from skill_runtime.executor import SkillExecutor
-
-        def run_tool(tool, args, target):
-            assert tool == "kubectl" and args["namespace"] == namespace and target["cluster_id"] == scope["cluster_id"]
-            result = dashboard._agent_skill_kubectl_runner(args["command"], namespace, target)
-            if not result["ok"]:
-                raise RuntimeError(f"QA Pod read failed (exit {result['returncode']})")
-            return result
-
-        stages = SkillExecutor.from_dir(dashboard.SKILL_RUNTIME_SKILLS_DIR).run(
-            skill, payload, stages=["detect", "diagnose"], dry_run=True, tool_runner=run_tool).to_dict()["stages"]
+        stages = diagnose_image(namespace, scope, payload)
     else:
         result = http.post(f"http://127.0.0.1:19542/api/skills/{skill}/run",
                        json={"payload":payload, "stages":["detect","diagnose"], "dry_run":True}, timeout=45)
@@ -168,7 +240,7 @@ def exercise_release(scope, resources, read, http, url, fault_http, baseline, de
                       "actions":runs}))
 
 
-def main(namespace, uid, token, port, mode="scale", baseline=None, deployment_uid=None):
+def main(namespace, uid, token, port, mode="scale", baseline=None, deployment_uid=None, reference=None, manifest_digest=None):
     if not re.fullmatch(r"sre-station-[0-9a-f]{12}", namespace) or namespace != "sre-station-" + token[:12]:
         raise ValueError("Unexpected QA namespace")
     kube = ["kubectl", "--context=kubernetes-admin@kubernetes", "-n", namespace]
@@ -186,6 +258,9 @@ def main(namespace, uid, token, port, mode="scale", baseline=None, deployment_ui
     http.trust_env = False
     fault_http = http.get(url, timeout=6).status_code
     assert fault_http in (502, 503, 504)
+    if mode == "repull":
+        exercise_repull(scope, resources, read, http, url, deployment_uid, reference, manifest_digest)
+        return
     if mode in {"crashloop", "image_pull"}:
         bad_image = f"127.0.0.1:1/qa/catalogue:{token}" if mode == "image_pull" else None
         exercise_release(scope, resources, read, http, url, fault_http, baseline, deployment_uid, bad_image)

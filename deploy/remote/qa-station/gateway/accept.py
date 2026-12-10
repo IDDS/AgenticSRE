@@ -88,8 +88,8 @@ def request_api(path, data=None):
         return json.load(response)
 
 
-def run(receipt, save, diagnose, approval_image=None, recipe_image=None, restart_image=None, crashloop_image=None, image_pull_image=None):
-    release_image = crashloop_image or image_pull_image
+def run(receipt, save, diagnose, approval_image=None, recipe_image=None, restart_image=None, crashloop_image=None, image_pull_image=None, repull_image=None):
+    release_image = crashloop_image or image_pull_image or repull_image
     exercise_image = recipe_image or restart_image or release_image
     replicas = 1 if exercise_image else 2
     token = uuid.uuid4().hex
@@ -120,7 +120,7 @@ def run(receipt, save, diagnose, approval_image=None, recipe_image=None, restart
         slices = json.loads(local("get", "endpointslices", "-l", "kubernetes.io/service-name=catalogue", "-o", "json"))
         if not slices["items"]:
             raise RuntimeError("Missing EndpointSlice")
-        return {ep["targetRef"]["name"] for sl in slices["items"] for ep in sl.get("endpoints", [])
+        return {ep["targetRef"]["name"] for sl in slices["items"] for ep in (sl.get("endpoints") or [])
                  if ep["conditions"].get("ready") is True and not ep["conditions"].get("terminating")}
 
     def status():
@@ -194,6 +194,9 @@ def run(receipt, save, diagnose, approval_image=None, recipe_image=None, restart
             return now if ready == pods and all(now[p] > n for p,n in counts.items()) else None
 
         window("baseline", pods)
+        if repull_image:
+            from pull_registry import serve_image
+            reference, manifest_digest = serve_image(local, KUBE, ns, node, token, workload)
         if approval_image or exercise_image:
             phase = "readiness_failure" if restart_image else "scale_zero"
             if release_image:
@@ -204,6 +207,9 @@ def run(receipt, save, diagnose, approval_image=None, recipe_image=None, restart
                 container_path = "/spec/template/spec/containers/0/"
                 if crashloop_image:
                     changes = {"command":["sh", "-c", "echo QA_CATALOGUE_CONFIG_INVALID >&2; exit 42"]}
+                elif repull_image:
+                    phase = "repull"
+                    changes = {"image":reference, "imagePullPolicy":"Always"}
                 else:
                     changes = {"image":f"127.0.0.1:1/qa/catalogue:{token}", "imagePullPolicy":"IfNotPresent"}
                 patch.extend({"op":"replace", "path":container_path + key, "value":value} for key, value in changes.items())
@@ -233,9 +239,11 @@ def run(receipt, save, diagnose, approval_image=None, recipe_image=None, restart
                 args.append("restart")
             if release_image:
                 args.extend([phase, baseline, previous["metadata"]["uid"]])
+            if repull_image:
+                args.extend([reference, manifest_digest])
             script = "recipe_recovery.py" if exercise_image else "approved_recovery.py"
             with (HERE / script).open() as source:
-                output = subprocess.run(args, stdin=source, stdout=subprocess.PIPE, text=True, timeout=240, check=True)
+                output = subprocess.run(args, stdin=source, stdout=subprocess.PIPE, text=True, timeout=420 if repull_image else 240, check=True)
             receipt["recipe_execution" if exercise_image else "approved_execution"] = json.loads(output.stdout)
             save()
             local("rollout", "status", "deploy/catalogue", "--timeout=75s", timeout=85)
@@ -285,6 +293,7 @@ if __name__ == "__main__":
     mode.add_argument("--recipe-image", help="run the ServiceUnavailable recipe against the temporary single-replica deployment")
     mode.add_argument("--restart-image", help="exercise the selected rollout restart and undo against an unready QA Pod")
     mode.add_argument("--crashloop-image", help="exercise previous-container logs and undo a broken QA release")
+    mode.add_argument("--repull-image", help="verify restart with the same unavailable and then published registry tag")
     mode.add_argument("--image-pull-image", help="observe a real kubelet pull failure and undo the broken QA release")
     mode.add_argument("--approval-image", help="locally built QA image for the isolated approved-execution case")
     args = parser.parse_args()
@@ -298,4 +307,4 @@ if __name__ == "__main__":
         def terminate(signum, frame):
             raise SystemExit(128 + signum)
         signal.signal(signal.SIGTERM, terminate)
-        run(receipt, save, args.diagnose, args.approval_image, args.recipe_image, args.restart_image, args.crashloop_image, args.image_pull_image)
+        run(receipt, save, args.diagnose, args.approval_image, args.recipe_image, args.restart_image, args.crashloop_image, args.image_pull_image, args.repull_image)

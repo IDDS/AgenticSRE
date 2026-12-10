@@ -237,7 +237,7 @@ class DetectionAgent:
         else:
             cmd += " --all-namespaces"
         
-        result = kubectl.execute(command=cmd, timeout=15)
+        result = kubectl.execute(command=cmd, namespace=namespace, timeout=15)
         if not result.success:
             return signals
         
@@ -277,7 +277,7 @@ class DetectionAgent:
         if k8s_health is None:
             return signals
         
-        result = k8s_health.execute(component="pods")
+        result = k8s_health.execute(component="pods", namespace=namespace) if namespace else k8s_health.execute(component="pods")
         if not result.success:
             return signals
         

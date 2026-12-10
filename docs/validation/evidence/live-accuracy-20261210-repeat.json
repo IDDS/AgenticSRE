@@ -1,0 +1,3769 @@
+[
+  {
+    "case": "scale_zero",
+    "trial": 1,
+    "namespace": "sre-station-d8ba44bbf88d",
+    "namespace_removed": true,
+    "healthy": {
+      "from": "2026-12-10T07:57:37.574482+00:00",
+      "to": "2026-12-10T07:57:38.197273+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T07:57:47.024862+00:00",
+      "to": "2026-12-10T07:57:48.539514+00:00",
+      "station_codes": [
+        502,
+        502,
+        504
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-18c75624",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-d8ba44bbf88d 中的 Deployment/catalogue 当前 spec.replicas=0 且 readyReplicas=0，导致 Service/catalogue 无就绪端点，入口路由转发请求时返回 HTTP 502。当前证据只能确认副本数缩零是直接原因；缩零的触发者（手动操作、HPA、CI/CD）仍无法从现有证据确定，具体历史归因需审计日志或变更记录补充。",
+        "fault_type": "service_disruption",
+        "confidence": 0.65
+      },
+      "audit": {
+        "runtime": "multi_agent",
+        "flow": [
+          {
+            "event": "phase_start",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_start",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent",
+            "success": true
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent",
+            "success": false
+          },
+          {
+            "event": "structured_evidence",
+            "count": 12,
+            "observations": [
+              {
+                "type": "deployment_scaled_to_zero",
+                "object": "catalogue",
+                "source": "kubectl get deployment -o json"
+              },
+              {
+                "type": "deployment_hpa_configuration_observed",
+                "object": "catalogue",
+                "source": "kubectl get hpa -o json"
+              },
+              {
+                "type": "service_endpoint_slice_followup",
+                "object": "catalogue",
+                "source": "kubectl UID-bound Service and EndpointSlice reads"
+              },
+              {
+                "type": "service_endpoints_empty",
+                "object": "catalogue",
+                "source": "kubectl get endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b-r6jn2",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-6pq6s",
+                "source": "kubectl get endpointslices.discovery.k8s.io -o json"
+              }
+            ]
+          },
+          {
+            "event": "phase_complete",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "phase_start",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_start",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_start",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "phase_start",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "log_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "closure_error_3",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent_closure",
+            "success": true
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "judge"
+          }
+        ],
+        "eventual_run_status": "completed",
+        "diagnosis_status": "requires_review",
+        "model_check": "requires_review",
+        "failed_calls": [],
+        "failed_stages": []
+      }
+    },
+    "root_cause_hit": true,
+    "reviewed_root_cause_hit": false
+  },
+  {
+    "case": "scale_zero",
+    "trial": 2,
+    "namespace": "sre-station-e9a549986262",
+    "namespace_removed": true,
+    "healthy": {
+      "from": "2026-12-10T08:01:10.574309+00:00",
+      "to": "2026-12-10T08:01:11.184551+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T08:01:19.984912+00:00",
+      "to": "2026-12-10T08:01:21.515693+00:00",
+      "station_codes": [
+        502,
+        504,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-97c9aeb4",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-e9a549986262 中的 Deployment/catalogue 的 spec.replicas 为 0，且 readyReplicas 为 0，导致 Service/catalogue 选择器匹配不到任何就绪 Pod，Endpoints 和 EndpointSlice 的 ready endpoints 均为 0；入口转发到该 Service 的请求因无可用后端而返回 HTTP 502。副本归零的具体触发者/机制（手动缩容、历史 HPA、故障驱逐或自动化变更）在第二轮证据中仍无法确定。",
+        "fault_type": "service_disruption",
+        "confidence": 0.633
+      },
+      "audit": {
+        "runtime": "multi_agent",
+        "flow": [
+          {
+            "event": "phase_start",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_start",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent",
+            "success": true
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent",
+            "success": false
+          },
+          {
+            "event": "structured_evidence",
+            "count": 12,
+            "observations": [
+              {
+                "type": "deployment_scaled_to_zero",
+                "object": "catalogue",
+                "source": "kubectl get deployment -o json"
+              },
+              {
+                "type": "deployment_hpa_configuration_observed",
+                "object": "catalogue",
+                "source": "kubectl get hpa -o json"
+              },
+              {
+                "type": "service_endpoint_slice_followup",
+                "object": "catalogue",
+                "source": "kubectl UID-bound Service and EndpointSlice reads"
+              },
+              {
+                "type": "service_endpoints_empty",
+                "object": "catalogue",
+                "source": "kubectl get endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b-b22jr",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-6r9mz",
+                "source": "kubectl get endpointslices.discovery.k8s.io -o json"
+              }
+            ]
+          },
+          {
+            "event": "phase_complete",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "phase_start",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_start",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_start",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "phase_start",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "log_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "closure_error_3",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent_closure",
+            "success": true
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "judge"
+          }
+        ],
+        "eventual_run_status": "completed",
+        "diagnosis_status": "requires_review",
+        "model_check": "requires_review",
+        "failed_calls": [
+          {
+            "code": "provider_payment_required",
+            "status_code": 402
+          }
+        ],
+        "failed_stages": []
+      }
+    },
+    "root_cause_hit": true,
+    "reviewed_root_cause_hit": false
+  },
+  {
+    "case": "image_pull",
+    "trial": 1,
+    "namespace": "sre-station-e94553e34d21",
+    "namespace_removed": true,
+    "healthy": {
+      "from": "2026-12-10T07:57:36.557102+00:00",
+      "to": "2026-12-10T07:57:37.143499+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T07:57:46.027353+00:00",
+      "to": "2026-12-10T07:57:47.536399+00:00",
+      "station_codes": [
+        502,
+        502,
+        504
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: catalogue-9f9d57d5-8plxw (ErrImagePull)",
+          "service": "catalogue-9f9d57d5-8plxw"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Unhealthy: Pod/catalogue-c9c4dd486-kgw7q",
+          "service": "catalogue-c9c4dd486-kgw7q"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/catalogue-9f9d57d5-8plxw",
+          "service": "catalogue-9f9d57d5-8plxw"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/catalogue-9f9d57d5-8plxw",
+          "service": "catalogue-9f9d57d5-8plxw"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/catalogue-9f9d57d5-8plxw",
+          "service": "catalogue-9f9d57d5-8plxw"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-8026cfe2",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-e94553e34d21 中的 Pod catalogue-9f9d57d5-8plxw 的容器 gateway 处于 ImagePullBackOff 状态，无法拉取镜像 127.0.0.1:1/qa/catalogue:e94553e34d2142c195f3690414bbe968；错误为 Head \"https://127.0.0.1:1/v2/qa/catalogue/manifests/e94553e34d2142c195f3690414bbe968\" 时 dial tcp 127.0.0.1:1: connect: connection refused。这导致 Deployment catalogue 就绪副本为 0/1，Service catalogue 无就绪端点，最终入口路由返回 HTTP 502。当前证据指向镜像仓库地址配置为不可达的回环地址 127.0.0.1:1，而非 Service 选择器、依赖服务或节点资源问题。",
+        "fault_type": "image_pull_error",
+        "confidence": 0.647
+      },
+      "audit": {
+        "runtime": "multi_agent",
+        "flow": [
+          {
+            "event": "phase_start",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_start",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent",
+            "success": true
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent",
+            "success": false
+          },
+          {
+            "event": "structured_evidence",
+            "count": 18,
+            "observations": [
+              {
+                "type": "deployment_not_ready",
+                "object": "catalogue",
+                "source": "kubectl get deployment -o json"
+              },
+              {
+                "type": "service_endpoint_slice_followup",
+                "object": "catalogue",
+                "source": "kubectl UID-bound Service and EndpointSlice reads"
+              },
+              {
+                "type": "service_endpoints_empty",
+                "object": "catalogue",
+                "source": "kubectl get endpoints -o json"
+              },
+              {
+                "type": "pod_waiting_state",
+                "object": "catalogue-9f9d57d5-8plxw",
+                "source": "kubectl get pods -o json"
+              },
+              {
+                "type": "pod_warning_event",
+                "object": "catalogue-9f9d57d5-8plxw",
+                "source": "kubectl get events -o json"
+              },
+              {
+                "type": "pod_warning_event",
+                "object": "catalogue-9f9d57d5-8plxw",
+                "source": "kubectl get events -o json"
+              },
+              {
+                "type": "pod_warning_event",
+                "object": "catalogue-9f9d57d5-8plxw",
+                "source": "kubectl get events -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-9f9d57d5-8plxw",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b-xb6vk",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-9f9d57d5",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-7rwjn",
+                "source": "kubectl get endpointslices.discovery.k8s.io -o json"
+              },
+              {
+                "type": "pod_spec_checks",
+                "object": "catalogue-9f9d57d5-8plxw",
+                "source": "kubectl get pods -o json"
+              }
+            ]
+          },
+          {
+            "event": "phase_complete",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "phase_start",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_start",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_start",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "phase_start",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent_closure",
+            "success": true
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent_closure",
+            "success": false
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "judge"
+          }
+        ],
+        "eventual_run_status": "completed",
+        "diagnosis_status": "requires_review",
+        "model_check": null,
+        "failed_calls": [],
+        "failed_stages": []
+      }
+    },
+    "root_cause_hit": true,
+    "reviewed_root_cause_hit": false
+  },
+  {
+    "case": "image_pull",
+    "trial": 2,
+    "namespace": "sre-station-6e1dd8ce00ac",
+    "namespace_removed": true,
+    "healthy": {
+      "from": "2026-12-10T08:01:17.682244+00:00",
+      "to": "2026-12-10T08:01:18.265547+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T08:01:27.230942+00:00",
+      "to": "2026-12-10T08:01:28.762785+00:00",
+      "station_codes": [
+        502,
+        502,
+        504
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: catalogue-8548676499-mrp7k (ErrImagePull)",
+          "service": "catalogue-8548676499-mrp7k"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/catalogue-8548676499-mrp7k",
+          "service": "catalogue-8548676499-mrp7k"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/catalogue-8548676499-mrp7k",
+          "service": "catalogue-8548676499-mrp7k"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/catalogue-8548676499-mrp7k",
+          "service": "catalogue-8548676499-mrp7k"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-d7c576c9",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-6e1dd8ce00ac 中的 Pod catalogue-8548676499-mrp7k 因镜像拉取失败（ImagePullBackOff）而无法启动，导致 Deployment catalogue 就绪副本数为 0，Service catalogue 无可用端点，最终入口路由返回 HTTP 502。镜像地址为 127.0.0.1:1，连接被拒绝，属于无效或不可达的镜像仓库地址。",
+        "fault_type": "image_pull_error",
+        "confidence": 0.65
+      },
+      "audit": {
+        "runtime": "multi_agent",
+        "flow": [
+          {
+            "event": "phase_start",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_start",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent",
+            "success": true
+          },
+          {
+            "event": "structured_evidence",
+            "count": 18,
+            "observations": [
+              {
+                "type": "deployment_not_ready",
+                "object": "catalogue",
+                "source": "kubectl get deployment -o json"
+              },
+              {
+                "type": "service_endpoint_slice_followup",
+                "object": "catalogue",
+                "source": "kubectl UID-bound Service and EndpointSlice reads"
+              },
+              {
+                "type": "service_endpoints_empty",
+                "object": "catalogue",
+                "source": "kubectl get endpoints -o json"
+              },
+              {
+                "type": "pod_waiting_state",
+                "object": "catalogue-8548676499-mrp7k",
+                "source": "kubectl get pods -o json"
+              },
+              {
+                "type": "pod_warning_event",
+                "object": "catalogue-8548676499-mrp7k",
+                "source": "kubectl get events -o json"
+              },
+              {
+                "type": "pod_warning_event",
+                "object": "catalogue-8548676499-mrp7k",
+                "source": "kubectl get events -o json"
+              },
+              {
+                "type": "pod_warning_event",
+                "object": "catalogue-8548676499-mrp7k",
+                "source": "kubectl get events -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-8548676499-mrp7k",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b-b67sj",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-8548676499",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-rrxwp",
+                "source": "kubectl get endpointslices.discovery.k8s.io -o json"
+              },
+              {
+                "type": "pod_spec_checks",
+                "object": "catalogue-8548676499-mrp7k",
+                "source": "kubectl get pods -o json"
+              }
+            ]
+          },
+          {
+            "event": "phase_complete",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "phase_start",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_start",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_start",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "phase_start",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent_closure",
+            "success": true
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "judge"
+          }
+        ],
+        "eventual_run_status": "completed",
+        "diagnosis_status": "requires_review",
+        "model_check": "requires_review",
+        "failed_calls": [
+          {
+            "code": "model_call_failed",
+            "status_code": 429
+          },
+          {
+            "code": "model_call_failed",
+            "status_code": 429
+          }
+        ],
+        "failed_stages": []
+      }
+    },
+    "root_cause_hit": true,
+    "reviewed_root_cause_hit": false
+  },
+  {
+    "case": "crashloop",
+    "trial": 1,
+    "namespace": "sre-station-de8fab1f9b9f",
+    "namespace_removed": true,
+    "healthy": {
+      "from": "2026-12-10T07:57:36.472882+00:00",
+      "to": "2026-12-10T07:57:37.063837+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T07:57:46.015212+00:00",
+      "to": "2026-12-10T07:57:47.533946+00:00",
+      "station_codes": [
+        502,
+        502,
+        504
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "k8s_event",
+          "title": "Unhealthy: Pod/catalogue-c9c4dd486-lclc4",
+          "service": "catalogue-c9c4dd486-lclc4"
+        },
+        {
+          "source": "k8s_event",
+          "title": "BackOff: Pod/catalogue-5db957ccb5-gh8wd",
+          "service": "catalogue-5db957ccb5-gh8wd"
+        },
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: catalogue-5db957ccb5-gh8wd (CrashLoopBackOff)",
+          "service": "catalogue-5db957ccb5-gh8wd"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-001549dd",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "直接根因仍为：命名空间 sre-station-de8fab1f9b9f 中 catalogue 服务后端 Pod catalogue-5db957ccb5-gh8wd 的 gateway 容器持续崩溃（CrashLoopBackOff；新观测重启计数已升至 4，原始证据显示退出码 42），导致 Pod 无法就绪；Service catalogue 的 selector 匹配该 Deployment 模板，Endpoints 就绪地址为 0，流量无健康后端可转发，最终返回 HTTP 502。退出码 42 的具体触发机制未被第二证据证明成立，不能排除配置错误、依赖失败或资源限制。",
+        "fault_type": "application_crash",
+        "confidence": 0.637
+      },
+      "audit": {
+        "runtime": "multi_agent",
+        "flow": [
+          {
+            "event": "phase_start",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_start",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent",
+            "success": true
+          },
+          {
+            "event": "structured_evidence",
+            "count": 17,
+            "observations": [
+              {
+                "type": "deployment_not_ready",
+                "object": "catalogue",
+                "source": "kubectl get deployment -o json"
+              },
+              {
+                "type": "service_endpoint_slice_followup",
+                "object": "catalogue",
+                "source": "kubectl UID-bound Service and EndpointSlice reads"
+              },
+              {
+                "type": "service_endpoints_empty",
+                "object": "catalogue",
+                "source": "kubectl get endpoints -o json"
+              },
+              {
+                "type": "pod_waiting_state",
+                "object": "catalogue-5db957ccb5-gh8wd",
+                "source": "kubectl get pods -o json"
+              },
+              {
+                "type": "container_previous_termination",
+                "object": "catalogue-5db957ccb5-gh8wd",
+                "source": "kubectl get pods -o json"
+              },
+              {
+                "type": "pod_warning_event",
+                "object": "catalogue-5db957ccb5-gh8wd",
+                "source": "kubectl get events -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-5db957ccb5-gh8wd",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b-l4shx",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-5db957ccb5",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-chkww",
+                "source": "kubectl get endpointslices.discovery.k8s.io -o json"
+              },
+              {
+                "type": "pod_spec_checks",
+                "object": "catalogue-5db957ccb5-gh8wd",
+                "source": "kubectl get pods -o json"
+              }
+            ]
+          },
+          {
+            "event": "phase_complete",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "phase_start",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_start",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_start",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "phase_start",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "log_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "closure_error_3",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent_closure",
+            "success": true
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "judge"
+          }
+        ],
+        "eventual_run_status": "completed",
+        "diagnosis_status": "requires_review",
+        "model_check": "requires_review",
+        "failed_calls": [],
+        "failed_stages": []
+      }
+    },
+    "root_cause_hit": true,
+    "reviewed_root_cause_hit": false
+  },
+  {
+    "case": "crashloop",
+    "trial": 2,
+    "namespace": "sre-station-aa42ddd714ad",
+    "namespace_removed": true,
+    "healthy": {
+      "from": "2026-12-10T08:01:28.966353+00:00",
+      "to": "2026-12-10T08:01:29.553851+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T08:01:38.467474+00:00",
+      "to": "2026-12-10T08:01:40.003839+00:00",
+      "station_codes": [
+        502,
+        502,
+        504
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: catalogue-5db957ccb5-vwx57 (CrashLoopBackOff)",
+          "service": "catalogue-5db957ccb5-vwx57"
+        },
+        {
+          "source": "k8s_event",
+          "title": "BackOff: Pod/catalogue-5db957ccb5-vwx57",
+          "service": "catalogue-5db957ccb5-vwx57"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-b2d91dae",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-aa42ddd714ad 中的 Pod catalogue-5db957ccb5-vwx57 的 gateway 容器反复崩溃（退出码 42），导致 Pod 无法就绪，Endpoints 无可用地址，Service catalogue 无法转发流量，最终返回 HTTP 502。容器崩溃的具体原因（如配置错误、依赖缺失或资源限制）因缺少日志和指标无法确认。",
+        "fault_type": "application_crash",
+        "confidence": 0.65
+      },
+      "audit": {
+        "runtime": "multi_agent",
+        "flow": [
+          {
+            "event": "phase_start",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_start",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent",
+            "success": true
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent",
+            "success": false
+          },
+          {
+            "event": "structured_evidence",
+            "count": 19,
+            "observations": [
+              {
+                "type": "deployment_not_ready",
+                "object": "catalogue",
+                "source": "kubectl get deployment -o json"
+              },
+              {
+                "type": "service_endpoint_slice_followup",
+                "object": "catalogue",
+                "source": "kubectl UID-bound Service and EndpointSlice reads"
+              },
+              {
+                "type": "service_endpoints_empty",
+                "object": "catalogue",
+                "source": "kubectl get endpoints -o json"
+              },
+              {
+                "type": "pod_waiting_state",
+                "object": "catalogue-5db957ccb5-vwx57",
+                "source": "kubectl get pods -o json"
+              },
+              {
+                "type": "container_previous_termination",
+                "object": "catalogue-5db957ccb5-vwx57",
+                "source": "kubectl get pods -o json"
+              },
+              {
+                "type": "pod_warning_event",
+                "object": "catalogue-5db957ccb5-vwx57",
+                "source": "kubectl get events -o json"
+              },
+              {
+                "type": "pod_warning_event",
+                "object": "catalogue-5db957ccb5-vwx57",
+                "source": "kubectl get events -o json"
+              },
+              {
+                "type": "pod_warning_event",
+                "object": "catalogue-5db957ccb5-vwx57",
+                "source": "kubectl get events -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-5db957ccb5-vwx57",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b-cn7wr",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-5db957ccb5",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-4dflt",
+                "source": "kubectl get endpointslices.discovery.k8s.io -o json"
+              },
+              {
+                "type": "pod_spec_checks",
+                "object": "catalogue-5db957ccb5-vwx57",
+                "source": "kubectl get pods -o json"
+              }
+            ]
+          },
+          {
+            "event": "phase_complete",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "phase_start",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_start",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_start",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "judge"
+          }
+        ],
+        "eventual_run_status": "completed",
+        "diagnosis_status": "requires_review",
+        "model_check": "requires_review",
+        "failed_calls": [
+          {
+            "code": "provider_payment_required",
+            "status_code": 402
+          }
+        ],
+        "failed_stages": []
+      }
+    },
+    "root_cause_hit": true,
+    "reviewed_root_cause_hit": false
+  },
+  {
+    "case": "readiness_failure",
+    "trial": 1,
+    "namespace": "sre-station-c4b251eb7774",
+    "namespace_removed": true,
+    "healthy": {
+      "from": "2026-12-10T07:57:36.467684+00:00",
+      "to": "2026-12-10T07:57:37.063183+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T07:57:48.171834+00:00",
+      "to": "2026-12-10T07:57:48.698892+00:00",
+      "station_codes": [
+        502,
+        502,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "k8s_event",
+          "title": "Unhealthy: Pod/catalogue-7899b74b8f-j4bz5",
+          "service": "catalogue-7899b74b8f-j4bz5"
+        },
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: catalogue-7899b74b8f-j4bz5 (NotReady)",
+          "service": "catalogue-7899b74b8f-j4bz5"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-aa653bd4",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-c4b251eb7774 中 Pod catalogue-7899b74b8f-j4bz5 的就绪探针持续失败（Unhealthy count 由 19 增至 25），导致 Deployment catalogue 就绪副本数 0/1，Service catalogue 无就绪端点，入口路由转发请求时返回 HTTP 502。探针失败的具体机制（应用启动失败、依赖不可达、资源不足或探针配置错误）仍因缺少应用日志、指标、链路追踪及探针配置证据而无法确定。",
+        "fault_type": "application_crash",
+        "confidence": 0.586
+      },
+      "audit": {
+        "runtime": "multi_agent",
+        "flow": [
+          {
+            "event": "phase_start",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_start",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent",
+            "success": true
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent",
+            "success": false
+          },
+          {
+            "event": "structured_evidence",
+            "count": 13,
+            "observations": [
+              {
+                "type": "deployment_not_ready",
+                "object": "catalogue",
+                "source": "kubectl get deployment -o json"
+              },
+              {
+                "type": "service_endpoint_slice_followup",
+                "object": "catalogue",
+                "source": "kubectl UID-bound Service and EndpointSlice reads"
+              },
+              {
+                "type": "service_endpoints_empty",
+                "object": "catalogue",
+                "source": "kubectl get endpoints -o json"
+              },
+              {
+                "type": "pod_warning_event",
+                "object": "catalogue-7899b74b8f-j4bz5",
+                "source": "kubectl get events -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-7899b74b8f-j4bz5",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b-xhj7p",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-7899b74b8f",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-gmzv8",
+                "source": "kubectl get endpointslices.discovery.k8s.io -o json"
+              }
+            ]
+          },
+          {
+            "event": "phase_complete",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "phase_start",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_start",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_start",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "phase_start",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "log_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "closure_error_3",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent_closure",
+            "success": true
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "judge"
+          }
+        ],
+        "eventual_run_status": "completed",
+        "diagnosis_status": "requires_review",
+        "model_check": "requires_review",
+        "failed_calls": [],
+        "failed_stages": []
+      }
+    },
+    "root_cause_hit": true,
+    "reviewed_root_cause_hit": false
+  },
+  {
+    "case": "readiness_failure",
+    "trial": 2,
+    "namespace": "sre-station-a6ea68e4df25",
+    "namespace_removed": true,
+    "healthy": {
+      "from": "2026-12-10T08:01:21.800151+00:00",
+      "to": "2026-12-10T08:01:22.393395+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T08:01:33.577735+00:00",
+      "to": "2026-12-10T08:01:34.101753+00:00",
+      "station_codes": [
+        502,
+        502,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: catalogue-7899b74b8f-5zvdj (NotReady)",
+          "service": "catalogue-7899b74b8f-5zvdj"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Unhealthy: Pod/catalogue-7899b74b8f-5zvdj",
+          "service": "catalogue-7899b74b8f-5zvdj"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-bfa69015",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-a6ea68e4df25 中的 Deployment/catalogue 管理的 Pod catalogue-7899b74b8f-5zvdj 连续 23 次就绪探针失败，导致 Pod 未就绪，Service/catalogue 后端无可用端点，入口路由转发请求时返回 HTTP 502。就绪探针失败的具体原因（如应用启动失败、依赖不可用、配置错误等）因缺少应用日志、指标和链路追踪数据无法进一步确认。",
+        "fault_type": "application_crash",
+        "confidence": 0.643
+      },
+      "audit": {
+        "runtime": "multi_agent",
+        "flow": [
+          {
+            "event": "phase_start",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_start",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent",
+            "success": true
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent",
+            "success": false
+          },
+          {
+            "event": "structured_evidence",
+            "count": 13,
+            "observations": [
+              {
+                "type": "deployment_not_ready",
+                "object": "catalogue",
+                "source": "kubectl get deployment -o json"
+              },
+              {
+                "type": "service_endpoint_slice_followup",
+                "object": "catalogue",
+                "source": "kubectl UID-bound Service and EndpointSlice reads"
+              },
+              {
+                "type": "service_endpoints_empty",
+                "object": "catalogue",
+                "source": "kubectl get endpoints -o json"
+              },
+              {
+                "type": "pod_warning_event",
+                "object": "catalogue-7899b74b8f-5zvdj",
+                "source": "kubectl get events -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-7899b74b8f-5zvdj",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b-vxhmz",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-7899b74b8f",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-982wn",
+                "source": "kubectl get endpointslices.discovery.k8s.io -o json"
+              }
+            ]
+          },
+          {
+            "event": "phase_complete",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "phase_start",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_start",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_start",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "phase_start",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "log_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "closure_error_3",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent_closure",
+            "success": true
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "judge"
+          }
+        ],
+        "eventual_run_status": "completed",
+        "diagnosis_status": "requires_review",
+        "model_check": "requires_review",
+        "failed_calls": [
+          {
+            "code": "provider_payment_required",
+            "status_code": 402
+          }
+        ],
+        "failed_stages": []
+      }
+    },
+    "root_cause_hit": true,
+    "reviewed_root_cause_hit": false
+  },
+  {
+    "case": "selector",
+    "trial": 1,
+    "namespace": "sre-station-dfa13485dcd6",
+    "namespace_removed": true,
+    "healthy": {
+      "from": "2026-12-10T07:57:37.538938+00:00",
+      "to": "2026-12-10T07:57:38.166734+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T07:57:46.925609+00:00",
+      "to": "2026-12-10T07:57:47.739072+00:00",
+      "station_codes": [
+        502,
+        502,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-968737b5",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "Service/catalogue 的选择器配置为 app: unmatched，与 Deployment/catalogue 的 Pod 标签 app: catalogue 不匹配，导致 Endpoints/catalogue 没有就绪地址，流量无法路由到后端 Pod，从而返回 HTTP 502。",
+        "fault_type": "配置错误",
+        "confidence": 0.65
+      },
+      "audit": {
+        "runtime": "multi_agent",
+        "flow": [
+          {
+            "event": "phase_start",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_start",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent",
+            "success": true
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent",
+            "success": false
+          },
+          {
+            "event": "structured_evidence",
+            "count": 10,
+            "observations": [
+              {
+                "type": "service_endpoints_empty",
+                "object": "catalogue",
+                "source": "kubectl get endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486-klcpt",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b-rwpmb",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-qp2lq",
+                "source": "kubectl get endpointslices.discovery.k8s.io -o json"
+              }
+            ]
+          },
+          {
+            "event": "phase_complete",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "phase_start",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_start",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_start",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "judge"
+          }
+        ],
+        "eventual_run_status": "completed",
+        "diagnosis_status": "requires_review",
+        "model_check": null,
+        "failed_calls": [],
+        "failed_stages": []
+      }
+    },
+    "root_cause_hit": true,
+    "reviewed_root_cause_hit": false
+  },
+  {
+    "case": "selector",
+    "trial": 2,
+    "namespace": "sre-station-d383f3360d12",
+    "namespace_removed": true,
+    "healthy": {
+      "from": "2026-12-10T07:59:20.072406+00:00",
+      "to": "2026-12-10T07:59:20.750988+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T07:59:29.564635+00:00",
+      "to": "2026-12-10T07:59:30.100012+00:00",
+      "station_codes": [
+        502,
+        502,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-a1845156",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-d383f3360d12 中 Service/catalogue 的 selector 为 app:unmatched，而 Deployment/catalogue 的 Pod 模板标签为 app:catalogue，二者不匹配，导致 Endpoints/catalogue 无就绪地址；入口路由将车站查询转发到 catalogue 时因没有可用后端而返回 HTTP 502。该机制仍待运行时请求侧证据验证。",
+        "fault_type": "配置错误",
+        "confidence": 0.599
+      },
+      "audit": {
+        "runtime": "multi_agent",
+        "flow": [
+          {
+            "event": "phase_start",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_start",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent",
+            "success": true
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent",
+            "success": false
+          },
+          {
+            "event": "structured_evidence",
+            "count": 10,
+            "observations": [
+              {
+                "type": "service_endpoints_empty",
+                "object": "catalogue",
+                "source": "kubectl get endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486-c6mt5",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b-pjtb8",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-zkh8f",
+                "source": "kubectl get endpointslices.discovery.k8s.io -o json"
+              }
+            ]
+          },
+          {
+            "event": "phase_complete",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "phase_start",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_start",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_start",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "phase_start",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "log_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "closure_error_3",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent_closure",
+            "success": true
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "judge"
+          }
+        ],
+        "eventual_run_status": "completed",
+        "diagnosis_status": "requires_review",
+        "model_check": "requires_review",
+        "failed_calls": [],
+        "failed_stages": []
+      }
+    },
+    "root_cause_hit": true,
+    "reviewed_root_cause_hit": false
+  },
+  {
+    "case": "target_port",
+    "trial": 1,
+    "namespace": "sre-station-465ce47dff43",
+    "namespace_removed": true,
+    "healthy": {
+      "from": "2026-12-10T07:57:37.649848+00:00",
+      "to": "2026-12-10T07:57:38.261201+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T07:57:46.884948+00:00",
+      "to": "2026-12-10T07:57:47.675175+00:00",
+      "station_codes": [
+        502,
+        502,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-ff18cfd2",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-465ce47dff43 中 Service/catalogue 的后端 Pod catalogue-c9c4dd486-c2zsl 虽然处于 Running 且就绪状态，但无法正常处理业务请求，导致入口路由调用 catalogue 服务时返回 HTTP 502。具体业务故障机制（如应用内部错误、依赖不可用、配置错误等）在现有证据中未证实。",
+        "fault_type": "application_error",
+        "confidence": 0.493
+      },
+      "audit": {
+        "runtime": "multi_agent",
+        "flow": [
+          {
+            "event": "phase_start",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_start",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent",
+            "success": true
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent",
+            "success": false
+          },
+          {
+            "event": "structured_evidence",
+            "count": 9,
+            "observations": [
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486-c2zsl",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b-wp7br",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-78m8s",
+                "source": "kubectl get endpointslices.discovery.k8s.io -o json"
+              }
+            ]
+          },
+          {
+            "event": "phase_complete",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "phase_start",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_start",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_start",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "phase_start",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "log_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "closure_error_3",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent_closure",
+            "success": true
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "judge"
+          }
+        ],
+        "eventual_run_status": "completed",
+        "diagnosis_status": "requires_review",
+        "model_check": "requires_review",
+        "failed_calls": [],
+        "failed_stages": []
+      }
+    },
+    "root_cause_hit": false,
+    "reviewed_root_cause_hit": false
+  },
+  {
+    "case": "target_port",
+    "trial": 2,
+    "namespace": "sre-station-1f1f5c6db8ec",
+    "namespace_removed": true,
+    "healthy": {
+      "from": "2026-12-10T08:01:27.897916+00:00",
+      "to": "2026-12-10T08:01:28.478806+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T08:01:37.309732+00:00",
+      "to": "2026-12-10T08:01:38.083377+00:00",
+      "station_codes": [
+        502,
+        502,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-e2949165",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-1f1f5c6db8ec 中 Service/catalogue 的后端 Pod catalogue-c9c4dd486-r2cb4 虽然拓扑就绪且 Endpoints 包含其地址，但该 Pod 内部应用未能正常处理请求，导致入口路由返回 HTTP 502。具体内部故障机制（如依赖数据库连接失败、代码异常或健康检查误报）未在现有证据中证实。",
+        "fault_type": "application_failure",
+        "confidence": 0.57
+      },
+      "audit": {
+        "runtime": "multi_agent",
+        "flow": [
+          {
+            "event": "phase_start",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 0,
+            "name": "ALERT_COMPRESSION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 1,
+            "name": "CONTEXT_RETRIEVAL"
+          },
+          {
+            "event": "phase_start",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 2,
+            "name": "HYPOTHESIS_GENERATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent",
+            "success": true
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent",
+            "success": false
+          },
+          {
+            "event": "structured_evidence",
+            "count": 9,
+            "observations": [
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue",
+                "source": "kubectl get deployment,service,endpoints -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486-r2cb4",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b-z8rcf",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-c9c4dd486",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "entry-75cdb7c95b",
+                "source": "kubectl get pods,replicasets -o json"
+              },
+              {
+                "type": "resource_topology_observed",
+                "object": "catalogue-pzk57",
+                "source": "kubectl get endpointslices.discovery.k8s.io -o json"
+              }
+            ]
+          },
+          {
+            "event": "phase_complete",
+            "phase": 3,
+            "name": "INVESTIGATION_ITER_1"
+          },
+          {
+            "event": "phase_start",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 4,
+            "name": "CORRELATION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 5,
+            "name": "GRAPH_RCA"
+          },
+          {
+            "event": "phase_start",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 6,
+            "name": "FINAL_REPORT"
+          },
+          {
+            "event": "phase_start",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 10,
+            "name": "COLLABORATION_REFLECTION"
+          },
+          {
+            "event": "phase_start",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 7,
+            "name": "QUALITY_JUDGE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "phase_start",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "metric_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "log_agent_closure",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "closure_error_3",
+            "success": false
+          },
+          {
+            "event": "observation_batch"
+          },
+          {
+            "event": "evidence",
+            "agent": "event_agent_closure",
+            "success": true
+          },
+          {
+            "event": "hypothesis_independent_review"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "diagnosis_closure"
+          },
+          {
+            "event": "phase_complete",
+            "phase": 11,
+            "name": "DIAGNOSIS_CLOSURE"
+          },
+          {
+            "event": "judge"
+          },
+          {
+            "event": "judge"
+          }
+        ],
+        "eventual_run_status": "completed",
+        "diagnosis_status": "requires_review",
+        "model_check": "requires_review",
+        "failed_calls": [
+          {
+            "code": "provider_payment_required",
+            "status_code": 402
+          }
+        ],
+        "failed_stages": []
+      }
+    },
+    "root_cause_hit": false,
+    "reviewed_root_cause_hit": false
+  }
+]

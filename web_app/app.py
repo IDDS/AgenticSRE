@@ -11898,6 +11898,7 @@ async def rca_history(response: Response, limit: int = Query(20, ge=1, le=100),
                      'status': text(run.get('status')) or 'unknown', 'started_at': stamp,
                      'namespace': text(run.get('namespace')), 'cluster_id': text(run.get('cluster_id')),
                      'diagnosis_runtime': text(run.get('diagnosis_runtime')), 'service': text(run.get('service')),
+                     'diagnosis_status': text(result.get('diagnosis_status')),
                      'workswarm_status': text(result.get('workswarm_status')),
                      'duration_s': result.get('duration_s', 0),
                      'session_id': text(result.get('session_id'))})

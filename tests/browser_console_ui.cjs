@@ -54,9 +54,9 @@ async function checkNavigation(page, width) {
             const image = page.locator('#heal-recipes .heal-recipe-card').filter({has:page.getByText('ImagePullError', {exact:true})});
             const images = image.locator('xpath=ancestor::details').last();
             if (!await images.evaluate(el => el.open)) await images.locator('summary').first().click();
-            assert(await image.getByText('3/4 个动作有 QA 实测', {exact:true}).isVisible());
+            assert(await image.getByText('4/4 个动作有 QA 实测', {exact:true}).isVisible());
             await image.locator('.heal-recipe-actions-fold > summary').click();
-            assert.equal(await image.getByRole('link').count(), 3);
+            assert.equal(await image.getByRole('link').count(), 4);
             for (const link of await image.getByRole('link').all()) {
                 const receipt = await (await page.request.get(new URL(await link.getAttribute('href'), page.url()).href)).json();
                 assert.equal(receipt.recipe, 'ImagePullError');
@@ -69,6 +69,11 @@ async function checkNavigation(page, width) {
                 await page.evaluate(({plan,request}) => openHealPlanModal(plan,request), {plan,request});
                 const modal = page.locator('#heal-plan-modal');
                 assert(await modal.isVisible());
+                if (fault_type === 'ImagePullError') {
+                    assert.match(await modal.locator('#heal-plan-output').innerText(), /仓库能提供该镜像后/);
+                    const restart = plan.suggestions.find(s => s.command.startsWith('kubectl rollout restart '));
+                    assert(restart && !restart.default_selected);
+                }
                 const defaults = plan.suggestions.filter(s => s.default_selected).map(s => s.command);
                 assert.deepEqual(await page.evaluate(() => collectHealPlanActions().map(s => s.command)), defaults);
                 assert(await page.locator('#heal-plan-select-all').evaluate(el => el.indeterminate));
