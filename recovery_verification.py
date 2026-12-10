@@ -225,20 +225,8 @@ def _verify_body(response, *, assertions, max_bytes, before, latency_limit):
             'response_latency_ms': round(elapsed, 3)}
 
 
-def verify_business_recovery(infrastructure, *, profiles, cluster_id, namespace, service):
-    result = dict(infrastructure)
-    result["verification_scope"] = "infrastructure"
-    contract, settings = _compile_contract(profiles=profiles, cluster_id=cluster_id, namespace=namespace, service=service)
-    result.update(contract)
-    eligible = (result.get("status") == "verified" and result.get("recovered") is True) or (
-        result.get("reason") == "business_probe_required" and result.get("action_completed") is True)
-    if not eligible:
-        return result
-    if not contract['verification_contract_complete']:
-        return {**result, "status": "unknown", "recovered": None,
-                "reason": contract['verification_contract_reason']}
-    if settings is None:
-        return result
+def observe_business_http(settings, *, require_persistent_failure=False):
+    """Collect bounded HTTP samples under a validated operator-owned contract."""
     url, samples, interval, timeout, limit, expected, assertions, max_bytes, response_limit = (
         settings[key] for key in ('url', 'samples', 'interval', 'timeout', 'limit', 'expected', 'assertions', 'max_bytes', 'response_limit'))
 
@@ -266,25 +254,51 @@ def verify_business_recovery(infrastructure, *, profiles, cluster_id, namespace,
                         observation.update(_verify_body(response, assertions=assertions, max_bytes=max_bytes,
                                                         before=before, latency_limit=response_limit))
                     observations.append(observation)
-                if observation['passed'] is not True:
-                    outcome = observation['passed']
-                    reason = 'business_probe_incomplete' if outcome is None else 'business_probe_failed'
+                if observation['passed'] is None:
+                    outcome, reason = None, 'business_probe_incomplete'
+                    break
+                if observation['passed'] is False and not require_persistent_failure:
+                    outcome, reason = False, 'business_probe_failed'
                     break
             except (requests.RequestException, ResponseReadError, OSError):
                 observations.append({"sample": index + 1, "at": time.time(),
                                      "passed": None, "error": "probe_unavailable"})
                 outcome, reason = None, "business_probe_unavailable"
                 break
-    probe = {"type": "business_http", "cluster_id": cluster_id or "", "namespace": namespace,
-             "service": service, "required_samples": samples, "interval_seconds": interval,
-             "expected_status": expected, "max_header_latency_ms": limit,
-             'validation_level': level, 'assertion_count': len(assertions or []),
-             **({'max_body_bytes': max_bytes, 'max_response_latency_ms': response_limit} if assertions is not None else {}),
-             "elapsed_seconds": round(time.monotonic() - started, 3), "observations": observations,
-             "recovered": outcome}
+    if require_persistent_failure and outcome is not None:
+        passes = {row['passed'] for row in observations}
+        outcome = True if passes == {True} else False if passes == {False} else None
+        reason = {True: 'business_probe_passed', False: 'business_probe_failed',
+                  None: 'business_probe_unstable'}[outcome]
+    return {"type": "business_http", "required_samples": samples, "interval_seconds": interval,
+            "expected_status": expected, "max_header_latency_ms": limit,
+            'validation_level': level, 'assertion_count': len(assertions or []),
+            **({'max_body_bytes': max_bytes, 'max_response_latency_ms': response_limit} if assertions is not None else {}),
+            "elapsed_seconds": round((time.monotonic() - started), 3), "observations": observations,
+            "recovered": outcome, "reason": reason}
+
+
+def verify_business_recovery(infrastructure, *, profiles, cluster_id, namespace, service):
+    result = dict(infrastructure)
+    result["verification_scope"] = "infrastructure"
+    contract, settings = _compile_contract(profiles=profiles, cluster_id=cluster_id, namespace=namespace, service=service)
+    result.update(contract)
+    eligible = (result.get("status") == "verified" and result.get("recovered") is True) or (
+        result.get("reason") == "business_probe_required" and result.get("action_completed") is True)
+    if not eligible:
+        return result
+    if not contract['verification_contract_complete']:
+        return {**result, "status": "unknown", "recovered": None,
+                "reason": contract['verification_contract_reason']}
+    if settings is None:
+        return result
+    probe = observe_business_http(settings)
+    probe.update(cluster_id=cluster_id or "", namespace=namespace, service=service)
+    outcome = probe['recovered']
+    reason = probe.pop('reason')
     return {**result, "infrastructure_recovered": result.get("recovered"),
             "verification_scope": "infrastructure_and_business_http",
-            'business_validation': level,
+            'business_validation': probe['validation_level'],
             "status": "unknown" if outcome is None else "verified",
             "recovered": outcome, "reason": reason,
             "checks": [*(result.get("checks") or []), probe]}

@@ -1,0 +1,2757 @@
+[
+  {
+    "case": "scale_zero",
+    "trial": 1,
+    "namespace": "sre-station-7e2cf79fbee5",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-7e2cf79",
+      "deployment": "worker-fbee54a",
+      "label": "pool-1d98596",
+      "container": "app-10d5e4"
+    },
+    "healthy": {
+      "from": "2026-12-10T09:15:46.842509+00:00",
+      "to": "2026-12-10T09:15:47.477941+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T09:15:57.937211+00:00",
+      "to": "2026-12-10T09:15:59.454856+00:00",
+      "station_codes": [
+        502,
+        504,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "k8s_event",
+          "title": "Unhealthy: Pod/worker-fbee54a-b49fc5947-5x9j6",
+          "service": "worker-fbee54a-b49fc5947-5x9j6"
+        },
+        {
+          "source": "service_endpoints",
+          "title": "Service has no ready endpoints: search-7e2cf79",
+          "service": "search-7e2cf79"
+        },
+        {
+          "source": "business_http",
+          "title": "业务探测失败 · Service/search-7e2cf79",
+          "service": "search-7e2cf79"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-d2855976",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-7e2cf79fbee5 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.373,
+        "diagnosis_status": "requires_review",
+        "service_findings": [
+          {
+            "scope": {
+              "namespace": "sre-station-7e2cf79fbee5",
+              "service": "search-7e2cf79",
+              "uid": "fc0c7d84-39c4-4efd-a41a-208f8b3f5a98"
+            },
+            "endpoint_observation": {
+              "status": "unavailable",
+              "namespace": "sre-station-7e2cf79fbee5",
+              "service": "search-7e2cf79",
+              "service_uid": "fc0c7d84-39c4-4efd-a41a-208f8b3f5a98",
+              "service_resource_version": "83529022",
+              "ready_endpoints": 0,
+              "uncertain_endpoints": 0,
+              "slice_uids": [
+                "626048db-f209-4351-975b-3a92d438271f"
+              ],
+              "slice_versions": [
+                {
+                  "uid": "626048db-f209-4351-975b-3a92d438271f",
+                  "resource_version": "83529522"
+                }
+              ]
+            },
+            "observed_at": "2026-12-10T09:16:46.478051+00:00",
+            "code": "scale_zero",
+            "description": "Service/search-7e2cf79 的可用后端数为 0",
+            "details": [
+              "Deployment/worker-fbee54a · spec.replicas=0"
+            ]
+          }
+        ],
+        "business_path_observation": {
+          "cluster_id": "qa-explicit",
+          "namespace": "sre-station-7e2cf79fbee5",
+          "service": "search-7e2cf79",
+          "status": "unavailable",
+          "service_uid": "fc0c7d84-39c4-4efd-a41a-208f8b3f5a98",
+          "service_resource_version": "83529022",
+          "primary": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 1.101,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894186.4997046,
+                "status_code": 502,
+                "header_latency_ms": 32.434,
+                "passed": false
+              },
+              {
+                "sample": 2,
+                "at": 1796894187.5576115,
+                "status_code": 502,
+                "header_latency_ms": 46.609,
+                "passed": false
+              }
+            ],
+            "recovered": false,
+            "reason": "business_probe_failed"
+          },
+          "control": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 0.024,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894186.4983463,
+                "passed": null,
+                "error": "probe_unavailable"
+              }
+            ],
+            "recovered": null,
+            "reason": "business_probe_unavailable"
+          },
+          "reason": "business_probe_failed"
+        },
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.373,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": "completed"
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "case": "image_pull",
+    "trial": 1,
+    "namespace": "sre-station-3df26a4eeb74",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-3df26a4",
+      "deployment": "worker-eeb7446",
+      "label": "pool-edbbcbe",
+      "container": "app-3d7e4a"
+    },
+    "healthy": {
+      "from": "2026-12-10T09:15:46.846957+00:00",
+      "to": "2026-12-10T09:15:47.476540+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T09:15:58.031281+00:00",
+      "to": "2026-12-10T09:15:59.544539+00:00",
+      "station_codes": [
+        502,
+        504,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "service_endpoints",
+          "title": "Service has no ready endpoints: search-3df26a4",
+          "service": "search-3df26a4"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Unhealthy: Pod/worker-eeb7446-67db9bdd9-zvb4s",
+          "service": "worker-eeb7446-67db9bdd9-zvb4s"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/worker-eeb7446-7f8868df65-npgkf",
+          "service": "worker-eeb7446-7f8868df65-npgkf"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/worker-eeb7446-7f8868df65-npgkf",
+          "service": "worker-eeb7446-7f8868df65-npgkf"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/worker-eeb7446-7f8868df65-npgkf",
+          "service": "worker-eeb7446-7f8868df65-npgkf"
+        },
+        {
+          "source": "business_http",
+          "title": "业务探测失败 · Service/search-3df26a4",
+          "service": "search-3df26a4"
+        },
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: worker-eeb7446-7f8868df65-npgkf (ErrImagePull)",
+          "service": "worker-eeb7446-7f8868df65-npgkf"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-85294a39",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-3df26a4eeb74 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.373,
+        "diagnosis_status": "requires_review",
+        "service_findings": [
+          {
+            "scope": {
+              "namespace": "sre-station-3df26a4eeb74",
+              "service": "search-3df26a4",
+              "uid": "a22f3a6d-3bb4-4c91-9680-45cbcb7f0656"
+            },
+            "endpoint_observation": {
+              "status": "unavailable",
+              "namespace": "sre-station-3df26a4eeb74",
+              "service": "search-3df26a4",
+              "service_uid": "a22f3a6d-3bb4-4c91-9680-45cbcb7f0656",
+              "service_resource_version": "83529030",
+              "ready_endpoints": 0,
+              "uncertain_endpoints": 0,
+              "slice_uids": [
+                "d87c04de-963e-4b88-a984-e56ab5d1f9fa"
+              ],
+              "slice_versions": [
+                {
+                  "uid": "d87c04de-963e-4b88-a984-e56ab5d1f9fa",
+                  "resource_version": "83529579"
+                }
+              ]
+            },
+            "observed_at": "2026-12-10T09:16:38.380413+00:00",
+            "code": "image_pull",
+            "description": "Service/search-3df26a4 的可用后端数为 0",
+            "details": [
+              "Pod/worker-eeb7446-7f8868df65-npgkf · app-3d7e4a · 镜像拉取失败（ImagePullBackOff）"
+            ]
+          }
+        ],
+        "business_path_observation": {
+          "cluster_id": "qa-explicit",
+          "namespace": "sre-station-3df26a4eeb74",
+          "service": "search-3df26a4",
+          "status": "unavailable",
+          "service_uid": "a22f3a6d-3bb4-4c91-9680-45cbcb7f0656",
+          "service_resource_version": "83529030",
+          "primary": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 1.064,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894184.26588,
+                "status_code": 502,
+                "header_latency_ms": 22.984,
+                "passed": false
+              },
+              {
+                "sample": 2,
+                "at": 1796894185.3018265,
+                "status_code": 502,
+                "header_latency_ms": 18.471,
+                "passed": false
+              }
+            ],
+            "recovered": false,
+            "reason": "business_probe_failed"
+          },
+          "control": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 0.004,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894184.2506208,
+                "passed": null,
+                "error": "probe_unavailable"
+              }
+            ],
+            "recovered": null,
+            "reason": "business_probe_unavailable"
+          },
+          "reason": "business_probe_failed"
+        },
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.373,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": "completed"
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "case": "crashloop",
+    "trial": 1,
+    "namespace": "sre-station-a3c10184fdc1",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-a3c1018",
+      "deployment": "worker-4fdc14a",
+      "label": "pool-248b90d",
+      "container": "app-568358"
+    },
+    "healthy": {
+      "from": "2026-12-10T09:15:46.919339+00:00",
+      "to": "2026-12-10T09:15:47.490060+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T09:15:58.128631+00:00",
+      "to": "2026-12-10T09:15:59.653588+00:00",
+      "station_codes": [
+        502,
+        502,
+        504
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "service_endpoints",
+          "title": "Service has no ready endpoints: search-a3c1018",
+          "service": "search-a3c1018"
+        },
+        {
+          "source": "business_http",
+          "title": "业务探测失败 · Service/search-a3c1018",
+          "service": "search-a3c1018"
+        },
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: worker-4fdc14a-6cbd456c75-sm64z (CrashLoopBackOff)",
+          "service": "worker-4fdc14a-6cbd456c75-sm64z"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Unhealthy: Pod/worker-4fdc14a-6d6fb86764-5cwrw",
+          "service": "worker-4fdc14a-6d6fb86764-5cwrw"
+        },
+        {
+          "source": "k8s_event",
+          "title": "BackOff: Pod/worker-4fdc14a-6cbd456c75-sm64z",
+          "service": "worker-4fdc14a-6cbd456c75-sm64z"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-7cffbaef",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-a3c10184fdc1 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.373,
+        "diagnosis_status": "requires_review",
+        "service_findings": [
+          {
+            "scope": {
+              "namespace": "sre-station-a3c10184fdc1",
+              "service": "search-a3c1018",
+              "uid": "b92d5bac-2f13-4e5d-9a8c-8fba2ed429bf"
+            },
+            "endpoint_observation": {
+              "status": "unavailable",
+              "namespace": "sre-station-a3c10184fdc1",
+              "service": "search-a3c1018",
+              "service_uid": "b92d5bac-2f13-4e5d-9a8c-8fba2ed429bf",
+              "service_resource_version": "83529051",
+              "ready_endpoints": 0,
+              "uncertain_endpoints": 0,
+              "slice_uids": [
+                "8eee01f1-9b52-4dd2-be28-5b18ac38f253"
+              ],
+              "slice_versions": [
+                {
+                  "uid": "8eee01f1-9b52-4dd2-be28-5b18ac38f253",
+                  "resource_version": "83529598"
+                }
+              ]
+            },
+            "observed_at": "2026-12-10T09:16:58.351344+00:00",
+            "code": "crashloop",
+            "description": "Service/search-a3c1018 的可用后端数为 0",
+            "details": [
+              "Pod/worker-4fdc14a-6cbd456c75-sm64z · app-568358 · 容器反复退出并进入重启退避（CrashLoopBackOff）"
+            ]
+          }
+        ],
+        "business_path_observation": {
+          "cluster_id": "qa-explicit",
+          "namespace": "sre-station-a3c10184fdc1",
+          "service": "search-a3c1018",
+          "status": "unavailable",
+          "service_uid": "b92d5bac-2f13-4e5d-9a8c-8fba2ed429bf",
+          "service_resource_version": "83529051",
+          "primary": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 1.121,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894200.6088068,
+                "status_code": 502,
+                "header_latency_ms": 58.518,
+                "passed": false
+              },
+              {
+                "sample": 2,
+                "at": 1796894201.6653583,
+                "status_code": 502,
+                "header_latency_ms": 31.414,
+                "passed": false
+              }
+            ],
+            "recovered": false,
+            "reason": "business_probe_failed"
+          },
+          "control": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 0.022,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894200.614516,
+                "passed": null,
+                "error": "probe_unavailable"
+              }
+            ],
+            "recovered": null,
+            "reason": "business_probe_unavailable"
+          },
+          "reason": "business_probe_failed"
+        },
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.373,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": "completed"
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "case": "readiness_failure",
+    "trial": 1,
+    "namespace": "sre-station-001f5f224ff3",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-001f5f2",
+      "deployment": "worker-24ff34c",
+      "label": "pool-e2a4422",
+      "container": "app-92d293"
+    },
+    "healthy": {
+      "from": "2026-12-10T09:15:46.808357+00:00",
+      "to": "2026-12-10T09:15:47.383316+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T09:15:58.502448+00:00",
+      "to": "2026-12-10T09:15:59.283896+00:00",
+      "station_codes": [
+        502,
+        502,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "k8s_event",
+          "title": "Unhealthy: Pod/worker-24ff34c-6f9456bd5b-d9hv4",
+          "service": "worker-24ff34c-6f9456bd5b-d9hv4"
+        },
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: worker-24ff34c-6f9456bd5b-d9hv4 (NotReady)",
+          "service": "worker-24ff34c-6f9456bd5b-d9hv4"
+        },
+        {
+          "source": "business_http",
+          "title": "业务探测失败 · Service/search-001f5f2",
+          "service": "search-001f5f2"
+        },
+        {
+          "source": "service_endpoints",
+          "title": "Service has no ready endpoints: search-001f5f2",
+          "service": "search-001f5f2"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-2954e28d",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-001f5f224ff3 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.373,
+        "diagnosis_status": "requires_review",
+        "service_findings": [
+          {
+            "scope": {
+              "namespace": "sre-station-001f5f224ff3",
+              "service": "search-001f5f2",
+              "uid": "f4e6ff06-f8d0-43a6-88ff-4df4f21eb6c0"
+            },
+            "endpoint_observation": {
+              "status": "unavailable",
+              "namespace": "sre-station-001f5f224ff3",
+              "service": "search-001f5f2",
+              "service_uid": "f4e6ff06-f8d0-43a6-88ff-4df4f21eb6c0",
+              "service_resource_version": "83529038",
+              "ready_endpoints": 0,
+              "uncertain_endpoints": 0,
+              "slice_uids": [
+                "e244db14-1892-4905-b428-989817442846"
+              ],
+              "slice_versions": [
+                {
+                  "uid": "e244db14-1892-4905-b428-989817442846",
+                  "resource_version": "83529527"
+                }
+              ]
+            },
+            "observed_at": "2026-12-10T09:16:53.908611+00:00",
+            "code": "readiness_failure",
+            "description": "Service/search-001f5f2 的可用后端数为 0",
+            "details": [
+              "Pod/worker-24ff34c-6f9456bd5b-d9hv4 · Ready=False，近两分钟内 kubelet 报告就绪探针失败"
+            ]
+          }
+        ],
+        "business_path_observation": {
+          "cluster_id": "qa-explicit",
+          "namespace": "sre-station-001f5f224ff3",
+          "service": "search-001f5f2",
+          "status": "unavailable",
+          "service_uid": "f4e6ff06-f8d0-43a6-88ff-4df4f21eb6c0",
+          "service_resource_version": "83529038",
+          "primary": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 1.138,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894187.550646,
+                "status_code": 502,
+                "header_latency_ms": 46.098,
+                "passed": false
+              },
+              {
+                "sample": 2,
+                "at": 1796894188.6371696,
+                "status_code": 502,
+                "header_latency_ms": 76.912,
+                "passed": false
+              }
+            ],
+            "recovered": false,
+            "reason": "business_probe_failed"
+          },
+          "control": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 1.051,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894187.5260656,
+                "status_code": 503,
+                "header_latency_ms": 16.795,
+                "passed": false
+              },
+              {
+                "sample": 2,
+                "at": 1796894188.5539968,
+                "status_code": 503,
+                "header_latency_ms": 26.36,
+                "passed": false
+              }
+            ],
+            "recovered": false,
+            "reason": "business_probe_failed"
+          },
+          "reason": "business_probe_failed"
+        },
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.373,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": "completed"
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "case": "selector",
+    "trial": 1,
+    "namespace": "sre-station-d7223cf73d73",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-d7223cf",
+      "deployment": "worker-73d7344",
+      "label": "pool-7abbbae",
+      "container": "app-b61af1"
+    },
+    "healthy": {
+      "from": "2026-12-10T09:15:46.786163+00:00",
+      "to": "2026-12-10T09:15:47.397952+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T09:15:57.667480+00:00",
+      "to": "2026-12-10T09:15:59.168739+00:00",
+      "station_codes": [
+        502,
+        502,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "service_endpoints",
+          "title": "Service has no ready endpoints: search-d7223cf",
+          "service": "search-d7223cf"
+        },
+        {
+          "source": "business_http",
+          "title": "业务探测失败 · Service/search-d7223cf",
+          "service": "search-d7223cf"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-a08f0805",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-d7223cf73d73 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.373,
+        "diagnosis_status": "requires_review",
+        "service_findings": [
+          {
+            "scope": {
+              "namespace": "sre-station-d7223cf73d73",
+              "service": "search-d7223cf",
+              "uid": "af893347-f1f0-446b-abe6-bef197eec107"
+            },
+            "endpoint_observation": {
+              "status": "unavailable",
+              "namespace": "sre-station-d7223cf73d73",
+              "service": "search-d7223cf",
+              "service_uid": "af893347-f1f0-446b-abe6-bef197eec107",
+              "service_resource_version": "83529443",
+              "ready_endpoints": 0,
+              "uncertain_endpoints": 0,
+              "slice_uids": [
+                "3add8c25-4ad0-409f-86e7-a4b9fd7e641d"
+              ],
+              "slice_versions": [
+                {
+                  "uid": "3add8c25-4ad0-409f-86e7-a4b9fd7e641d",
+                  "resource_version": "83529444"
+                }
+              ]
+            },
+            "observed_at": "2026-12-10T09:16:27.833052+00:00",
+            "code": "selector_without_matching_pods",
+            "description": "Service/search-d7223cf 的可用后端数为 0",
+            "details": [
+              "当前 Service 选择器未匹配任何现存 Pod，未找到匹配的 Deployment 模板"
+            ]
+          }
+        ],
+        "business_path_observation": {
+          "cluster_id": "qa-explicit",
+          "namespace": "sre-station-d7223cf73d73",
+          "service": "search-d7223cf",
+          "status": "unavailable",
+          "service_uid": "af893347-f1f0-446b-abe6-bef197eec107",
+          "service_resource_version": "83529443",
+          "primary": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 1.055,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894177.6481998,
+                "status_code": 502,
+                "header_latency_ms": 14.739,
+                "passed": false
+              },
+              {
+                "sample": 2,
+                "at": 1796894178.6831117,
+                "status_code": 502,
+                "header_latency_ms": 29.455,
+                "passed": false
+              }
+            ],
+            "recovered": false,
+            "reason": "business_probe_failed"
+          },
+          "control": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 1.066,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894177.659755,
+                "status_code": 200,
+                "header_latency_ms": 23.526,
+                "passed": true,
+                "assertions_passed": true,
+                "assertion_results": [
+                  {
+                    "index": 1,
+                    "op": "equals",
+                    "passed": true
+                  },
+                  {
+                    "index": 2,
+                    "op": "non_empty",
+                    "passed": true
+                  }
+                ],
+                "body_bytes": 1051,
+                "response_latency_ms": 23.787
+              },
+              {
+                "sample": 2,
+                "at": 1796894178.7008376,
+                "status_code": 200,
+                "header_latency_ms": 35.914,
+                "passed": true,
+                "assertions_passed": true,
+                "assertion_results": [
+                  {
+                    "index": 1,
+                    "op": "equals",
+                    "passed": true
+                  },
+                  {
+                    "index": 2,
+                    "op": "non_empty",
+                    "passed": true
+                  }
+                ],
+                "body_bytes": 1051,
+                "response_latency_ms": 36.272
+              }
+            ],
+            "recovered": true,
+            "reason": "business_probe_passed"
+          },
+          "reason": "service_path_failed_control_healthy",
+          "port_observation": {
+            "service_port": 8080,
+            "target_port": 8080,
+            "expected_target_port": 8080
+          }
+        },
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.373,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": "completed"
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "case": "target_port",
+    "trial": 1,
+    "namespace": "sre-station-80a3393ad0c6",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-80a3393",
+      "deployment": "worker-ad0c64d",
+      "label": "pool-caaeb02",
+      "container": "app-9d05bb"
+    },
+    "healthy": {
+      "from": "2026-12-10T09:15:46.847524+00:00",
+      "to": "2026-12-10T09:15:47.401269+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T09:15:57.405269+00:00",
+      "to": "2026-12-10T09:15:58.182088+00:00",
+      "station_codes": [
+        502,
+        502,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "business_http",
+          "title": "业务探测失败 · Service/search-80a3393",
+          "service": "search-80a3393"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "recovered": {
+      "statuses": [
+        200,
+        200,
+        200
+      ],
+      "valid": [
+        true,
+        true,
+        true
+      ],
+      "target_alert_sources": []
+    },
+    "probe_unavailable_negative": {
+      "underlying_business_healthy": true,
+      "target_alerts": [],
+      "cached": false,
+      "degraded": false
+    },
+    "rca": {
+      "run_id": "rca-cccd8fbf",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-80a3393ad0c6 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.373,
+        "diagnosis_status": "requires_review",
+        "business_path_observation": {
+          "cluster_id": "qa-explicit",
+          "namespace": "sre-station-80a3393ad0c6",
+          "service": "search-80a3393",
+          "status": "unavailable",
+          "service_uid": "371b2282-e013-4542-8a96-cd52ce618662",
+          "service_resource_version": "83529440",
+          "primary": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 1.057,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894176.799843,
+                "status_code": 502,
+                "header_latency_ms": 40.158,
+                "passed": false
+              },
+              {
+                "sample": 2,
+                "at": 1796894177.8163495,
+                "status_code": 502,
+                "header_latency_ms": 15.611,
+                "passed": false
+              }
+            ],
+            "recovered": false,
+            "reason": "business_probe_failed"
+          },
+          "control": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 1.052,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894176.798684,
+                "status_code": 200,
+                "header_latency_ms": 26.142,
+                "passed": true,
+                "assertions_passed": true,
+                "assertion_results": [
+                  {
+                    "index": 1,
+                    "op": "equals",
+                    "passed": true
+                  },
+                  {
+                    "index": 2,
+                    "op": "non_empty",
+                    "passed": true
+                  }
+                ],
+                "body_bytes": 1051,
+                "response_latency_ms": 26.355
+              },
+              {
+                "sample": 2,
+                "at": 1796894177.8232749,
+                "status_code": 200,
+                "header_latency_ms": 19.582,
+                "passed": true,
+                "assertions_passed": true,
+                "assertion_results": [
+                  {
+                    "index": 1,
+                    "op": "equals",
+                    "passed": true
+                  },
+                  {
+                    "index": 2,
+                    "op": "non_empty",
+                    "passed": true
+                  }
+                ],
+                "body_bytes": 1051,
+                "response_latency_ms": 19.812
+              }
+            ],
+            "recovered": true,
+            "reason": "business_probe_passed"
+          },
+          "reason": "service_target_port_mismatch",
+          "port_observation": {
+            "service_port": 8080,
+            "target_port": 18081,
+            "expected_target_port": 8080
+          }
+        },
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.373,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": "completed"
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "degraded"
+        }
+      ]
+    }
+  },
+  {
+    "case": "missing_config",
+    "trial": 1,
+    "namespace": "sre-station-16c2b296fd06",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-16c2b29",
+      "deployment": "worker-6fd064d",
+      "label": "pool-2e892e0",
+      "container": "app-6f59fc"
+    },
+    "healthy": {
+      "from": "2026-12-10T09:15:46.803487+00:00",
+      "to": "2026-12-10T09:15:47.384449+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T09:15:57.766484+00:00",
+      "to": "2026-12-10T09:15:59.296199+00:00",
+      "station_codes": [
+        502,
+        504,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "business_http",
+          "title": "业务探测失败 · Service/search-16c2b29",
+          "service": "search-16c2b29"
+        },
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: worker-6fd064d-556f98cd67-kngm9 (CreateContainerConfigError)",
+          "service": "worker-6fd064d-556f98cd67-kngm9"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/worker-6fd064d-556f98cd67-kngm9",
+          "service": "worker-6fd064d-556f98cd67-kngm9"
+        },
+        {
+          "source": "service_endpoints",
+          "title": "Service has no ready endpoints: search-16c2b29",
+          "service": "search-16c2b29"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-d6556c8a",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-16c2b296fd06 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.373,
+        "diagnosis_status": "requires_review",
+        "service_findings": [
+          {
+            "scope": {
+              "namespace": "sre-station-16c2b296fd06",
+              "service": "search-16c2b29",
+              "uid": "875286df-d48b-4d45-965f-1a22f913b9a2"
+            },
+            "endpoint_observation": {
+              "status": "unavailable",
+              "namespace": "sre-station-16c2b296fd06",
+              "service": "search-16c2b29",
+              "service_uid": "875286df-d48b-4d45-965f-1a22f913b9a2",
+              "service_resource_version": "83529026",
+              "ready_endpoints": 0,
+              "uncertain_endpoints": 0,
+              "slice_uids": [
+                "d1d30594-c680-4586-9070-d4d1ddc62ddd"
+              ],
+              "slice_versions": [
+                {
+                  "uid": "d1d30594-c680-4586-9070-d4d1ddc62ddd",
+                  "resource_version": "83529583"
+                }
+              ]
+            },
+            "observed_at": "2026-12-10T09:16:48.350327+00:00",
+            "code": "missing_config",
+            "description": "Service/search-16c2b29 的可用后端数为 0",
+            "details": [
+              "Pod/worker-6fd064d-556f98cd67-kngm9 · app-6f59fc · 找不到容器引用的 ConfigMap/settings-5346f59fc（CreateContainerConfigError）"
+            ]
+          }
+        ],
+        "business_path_observation": {
+          "cluster_id": "qa-explicit",
+          "namespace": "sre-station-16c2b296fd06",
+          "service": "search-16c2b29",
+          "status": "unavailable",
+          "service_uid": "875286df-d48b-4d45-965f-1a22f913b9a2",
+          "service_resource_version": "83529026",
+          "primary": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 1.08,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894189.995875,
+                "status_code": 502,
+                "header_latency_ms": 39.317,
+                "passed": false
+              },
+              {
+                "sample": 2,
+                "at": 1796894191.0305817,
+                "status_code": 502,
+                "header_latency_ms": 24.037,
+                "passed": false
+              }
+            ],
+            "recovered": false,
+            "reason": "business_probe_failed"
+          },
+          "control": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 0.029,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894190.0219545,
+                "passed": null,
+                "error": "probe_unavailable"
+              }
+            ],
+            "recovered": null,
+            "reason": "business_probe_unavailable"
+          },
+          "reason": "business_probe_failed"
+        },
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.373,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": "completed"
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "case": "bad_payload",
+    "trial": 1,
+    "namespace": "sre-station-b6d1dc9bd8e0",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-b6d1dc9",
+      "deployment": "worker-bd8e044",
+      "label": "pool-239d99b",
+      "container": "app-817e30"
+    },
+    "healthy": {
+      "from": "2026-12-10T09:15:46.943629+00:00",
+      "to": "2026-12-10T09:15:47.500166+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T09:15:57.929928+00:00",
+      "to": "2026-12-10T09:15:58.429480+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "business_http",
+          "title": "业务探测失败 · Service/search-b6d1dc9",
+          "service": "search-b6d1dc9"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "recovered": {
+      "statuses": [
+        200,
+        200,
+        200
+      ],
+      "valid": [
+        true,
+        true,
+        true
+      ],
+      "target_alert_sources": []
+    },
+    "rca": {
+      "run_id": "rca-1ed05ff7",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-b6d1dc9bd8e0 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.373,
+        "diagnosis_status": "requires_review",
+        "business_path_observation": {
+          "cluster_id": "qa-explicit",
+          "namespace": "sre-station-b6d1dc9bd8e0",
+          "service": "search-b6d1dc9",
+          "status": "unavailable",
+          "service_uid": "324e0eba-ee64-41bb-8f90-c73cf75a7e9f",
+          "service_resource_version": "83529042",
+          "primary": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 1.069,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894177.1955445,
+                "status_code": 200,
+                "header_latency_ms": 31.169,
+                "passed": false,
+                "assertions_passed": false,
+                "assertion_results": [
+                  {
+                    "index": 1,
+                    "op": "equals",
+                    "passed": false
+                  },
+                  {
+                    "index": 2,
+                    "op": "non_empty",
+                    "passed": false
+                  }
+                ],
+                "error": "json_assertion_mismatch",
+                "body_bytes": 22,
+                "response_latency_ms": 31.352
+              },
+              {
+                "sample": 2,
+                "at": 1796894178.2323203,
+                "status_code": 200,
+                "header_latency_ms": 27.163,
+                "passed": false,
+                "assertions_passed": false,
+                "assertion_results": [
+                  {
+                    "index": 1,
+                    "op": "equals",
+                    "passed": false
+                  },
+                  {
+                    "index": 2,
+                    "op": "non_empty",
+                    "passed": false
+                  }
+                ],
+                "error": "json_assertion_mismatch",
+                "body_bytes": 22,
+                "response_latency_ms": 27.353
+              }
+            ],
+            "recovered": false,
+            "reason": "business_probe_failed"
+          },
+          "control": {
+            "type": "business_http",
+            "required_samples": 2,
+            "interval_seconds": 1,
+            "expected_status": 200,
+            "max_header_latency_ms": 1000,
+            "validation_level": "json_assertions",
+            "assertion_count": 2,
+            "max_body_bytes": 65536,
+            "max_response_latency_ms": 1000,
+            "elapsed_seconds": 1.108,
+            "observations": [
+              {
+                "sample": 1,
+                "at": 1796894177.2216482,
+                "status_code": 200,
+                "header_latency_ms": 45.756,
+                "passed": false,
+                "assertions_passed": false,
+                "assertion_results": [
+                  {
+                    "index": 1,
+                    "op": "equals",
+                    "passed": false
+                  },
+                  {
+                    "index": 2,
+                    "op": "non_empty",
+                    "passed": false
+                  }
+                ],
+                "error": "json_assertion_mismatch",
+                "body_bytes": 22,
+                "response_latency_ms": 45.961
+              },
+              {
+                "sample": 2,
+                "at": 1796894178.2833622,
+                "status_code": 200,
+                "header_latency_ms": 53.669,
+                "passed": false,
+                "assertions_passed": false,
+                "assertion_results": [
+                  {
+                    "index": 1,
+                    "op": "equals",
+                    "passed": false
+                  },
+                  {
+                    "index": 2,
+                    "op": "non_empty",
+                    "passed": false
+                  }
+                ],
+                "error": "json_assertion_mismatch",
+                "body_bytes": 22,
+                "response_latency_ms": 53.84
+              }
+            ],
+            "recovered": false,
+            "reason": "business_probe_failed"
+          },
+          "reason": "business_probe_failed"
+        },
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.373,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "BUSINESS_PATH_VERIFICATION",
+          "status": "completed"
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "degraded"
+        }
+      ]
+    }
+  }
+]

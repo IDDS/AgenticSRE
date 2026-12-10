@@ -221,6 +221,7 @@ const RCA_AGENT_LABELS = {
     log_agent: '日志智能体',
     trace_agent: '链路智能体',
     event_agent: '事件智能体',
+    business_path_agent: '业务路径取证',
     llm_inference_agent: '智算推理智能体',
     structured_evidence: '结构化证据',
     correlation: '跨信号关联',
@@ -1855,6 +1856,7 @@ const SOURCE_CONFIG = {
     pod_health:  { label: 'Pod健康',    icon: '&#9673;', cls: 'source-pod' },
     node_health: { label: '节点健康',   icon: '&#9633;', cls: 'source-node' },
     metric_anomaly: { label: '指标异常', icon: '&#9650;', cls: 'source-metric' },
+    business_http: { label: '业务 HTTP 探测', icon: '&#9678;', cls: 'source-metric' },
 };
 
 async function loadAlertList() {
@@ -1890,6 +1892,7 @@ function renderAlertSourceStats(alerts, meta = {}) {
         pod_health:  { label: 'Pod健康',    color: 'var(--danger)' },
         node_health: { label: '节点健康',   color: 'var(--warning)' },
         metric_anomaly: { label: '指标异常', color: 'var(--success)' },
+        business_http: { label: '业务 HTTP 探测', color: 'var(--info)' },
     };
 
     const activeTotal = Number(meta.active_total ?? alerts.filter(a => a.active !== false).length);
@@ -4509,6 +4512,7 @@ const PHASE_NAMES = {
     10:'协作反思',
     11:'诊断闭环',
     12:'Service 现场核验',
+    13:'业务路径核验',
     agent_skill_context_retrieval:'上下文检索',
     agent_skill_context:'上下文解析',
     agent_skill_hypothesis:'假设生成',
@@ -4820,6 +4824,28 @@ function renderRCAFinalResult(result) {
                         service_resource_version:finding.endpoint_observation?.service_resource_version, slices}, null, 2))}</pre></details>`;
         }
         html += '</section>';
+    }
+    if (rca.business_path_observation) {
+        const observed = rca.business_path_observation;
+        const reasons = {
+            service_target_port_mismatch:'业务请求失败，对照后端正常，Service 转发端口偏离配置契约',
+            service_path_failed_control_healthy:'业务请求失败，对照后端正常',
+            business_probe_failed:'业务响应连续未通过',
+            business_probe_passed:'业务响应连续通过',
+            business_probe_unstable:'采样结果不一致',
+            service_changed_during_sampling:'采样期间 Service 发生变更',
+            business_probe_unavailable:'探测连接不可用',
+        };
+        const pathText = probe => (probe?.observations || []).map(row =>
+            row.status_code ? `HTTP ${row.status_code} · ${row.passed === true ? '通过' : row.passed === false ? '失败' : '待核验'}` : '未取得响应'
+        ).join(' / ');
+        const port = observed.port_observation;
+        html += `<section class="rca-remediation" aria-label="业务路径核验"><h4>业务路径核验</h4>
+            <p><strong>${escapeHtml(reasons[observed.reason] || '业务探测缺少有效观测')}</strong> · ${escapeHtml(observed.service || '')}</p>
+            ${observed.primary ? `<p>业务入口 · ${escapeHtml(pathText(observed.primary))}</p>` : ''}
+            ${observed.control ? `<p>对照后端 · ${escapeHtml(pathText(observed.control))}</p>` : ''}
+            ${port ? `<p>Service 端口 ${escapeHtml(port.service_port)} · 实测转发端口 ${escapeHtml(port.target_port)} · 契约端口 ${escapeHtml(port.expected_target_port)}</p>` : ''}
+            </section>`;
     }
     if (rca.citation_validation) {
         const citation = rca.citation_validation;

@@ -121,3 +121,17 @@ def test_unavailable_probe_is_unknown():
         result = run([profile(f'http://127.0.0.1:{port}', timeout_seconds=.1)])
     assert result['recovered'] is None
     assert result['reason'] == 'business_probe_unavailable'
+
+
+@pytest.mark.parametrize('path,expected,reason', [
+    ('/healthy', True, 'business_probe_passed'),
+    ('/fail', False, 'business_probe_failed'),
+    ('/flaky', None, 'business_probe_unstable'),
+])
+def test_detection_requires_consistent_real_http_samples(endpoint, path, expected, reason):
+    from recovery_verification import _profile_settings, observe_business_http
+    url, counts = endpoint
+    observation = observe_business_http(_profile_settings(profile(url + path)), require_persistent_failure=True)
+    assert observation['recovered'] is expected
+    assert observation['reason'] == reason
+    assert counts[path] == 2

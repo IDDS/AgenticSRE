@@ -70,6 +70,8 @@ class DetectionAgent:
         self.critical_event_reasons = set(det.critical_event_reasons)
         self.critical_pod_reasons = set(det.critical_pod_reasons)
         self.discover_service_endpoints = getattr(det, "discover_service_endpoints", False)
+        self.business_http_probes = getattr(det, "business_http_probes", [])
+        self.cluster_id = getattr(cfg.kubernetes, "cluster_id", "")
         self.watched_service_endpoints = getattr(det, "watched_service_endpoints", [])
         self._detection_cfg = {
             "default_detect_methods": getattr(det, "default_detect_methods", ["threshold", "zscore"]),
@@ -101,10 +103,37 @@ class DetectionAgent:
         if self.sources_enabled.get("service_endpoints"):
             checks.append(("service_endpoints", lambda: self._check_service_endpoints(namespace), 6))
 
+        if self.sources_enabled.get("business_http"):
+            checks.append(("business_http", lambda: self._check_business_http(namespace), 7))
+
         signals.extend(self._run_source_checks(checks))
 
         logger.info(f"Detection cycle: found {len(signals)} signals")
         return signals
+
+    def _check_business_http(self, namespace: str) -> List[DetectionSignal]:
+        from agents.business_http_probe import observe_business_service, probe_profiles
+        profiles = probe_profiles(self.business_http_probes, self.cluster_id, namespace)
+        kubectl = self.registry.get("kubectl")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(profiles))) as executor:
+            tasks = {executor.submit(observe_business_service, kubectl, self.cluster_id,
+                                     profile['namespace'], profile['service'], profile)
+                     for profile in profiles}
+            signals = []
+            for task in concurrent.futures.as_completed(tasks):
+                try:
+                    finding = task.result()
+                except Exception:
+                    logger.warning("Business observation failed")
+                    continue
+                if finding['status'] == 'unavailable':
+                    description = ('业务 HTTP 探测连续失败；对照后端正常，且 Service 转发端口偏离配置契约。'
+                                   if finding['reason'] == 'service_target_port_mismatch'
+                                   else '业务 HTTP 探测连续失败，检查状态码、延迟或响应断言。')
+                    signals.append(DetectionSignal('', 'business_http', 'critical',
+                        f"业务探测失败 · Service/{finding['service']}", description,
+                        namespace=finding['namespace'], service=finding['service'], raw_data=finding))
+            return signals
 
     def _check_service_endpoints(self, namespace: str = "") -> List[DetectionSignal]:
         """Observe pinned Service UIDs or discover Services inside an explicit namespace."""

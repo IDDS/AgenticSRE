@@ -932,6 +932,48 @@ async def run_rca(
             session.complete_phase(5)
             emit({"event": "phase_complete", "phase": 5, "name": "GRAPH_RCA"})
 
+        from agents.evidence import make_evidence_item
+        from orchestrator.service_findings import named_service, service_findings
+        service_name = named_service(incident_query)
+        business_path = None
+        if namespace and service_name and cfg.detection.sources_enabled.get('business_http'):
+            from agents.business_http_probe import observe_business_service, probe_profiles
+            profiles = probe_profiles(cfg.detection.business_http_probes, memory_scope.cluster_id, namespace)
+            profile = next((item for item in profiles if item['service'] == service_name), None)
+            if profile is not None:
+                phase_name = 'BUSINESS_PATH_VERIFICATION'
+                session.add_phase(13, phase_name)
+                emit({'event': 'phase_start', 'phase': 13, 'name': phase_name})
+                try:
+                    observation = await asyncio.wait_for(asyncio.to_thread(
+                        observe_business_service, registry.get('kubectl'), memory_scope.cluster_id,
+                        namespace, service_name, profile), timeout=9)
+                except (TimeoutError, OSError):
+                    observation = {'status': 'unknown', 'reason': 'business_observation_unavailable',
+                                   'namespace': namespace, 'service': service_name}
+                business_path = observation
+                primary = (observation.get('primary') or {}).get('observations', [])
+                control = (observation.get('control') or {}).get('observations', [])
+                primary_codes = [row.get('status_code') for row in primary]
+                control_codes = [row.get('status_code') for row in control]
+                label = (f"Service/{service_name} 业务路径核验 · {observation['reason']}，"
+                         f"入口 HTTP {primary_codes}，对照后端 HTTP {control_codes}。")
+                if port := observation.get('port_observation'):
+                    label += f"实际转发端口 {port['target_port']}，配置契约端口 {port['expected_target_port']}。"
+                raw = {**observation, 'kind': 'Service', 'name': service_name,
+                       'uid': observation.get('service_uid', ''), 'resource_version': observation.get('service_resource_version', '')}
+                item = make_evidence_item('service_business_http_observed', label, service=service_name,
+                                          source='configured HTTP business checks and Kubernetes Service read', raw_ref=raw)
+                evidence_record = {'summary': label, 'evidence_items': [item]}
+                record_evidence('business_path_agent', evidence_record)
+                reasoning_evidence = {**reasoning_evidence, 'business_path_agent': evidence_record}
+                emit({'event': 'evidence', 'agent': 'business_path_agent', 'summary': label,
+                      'success': observation['status'] != 'unknown'})
+                emit({'event': 'business_path_observation', 'data': observation})
+                status = 'degraded' if observation['status'] == 'unknown' else 'completed'
+                session.complete_phase(13, status=status)
+                emit({'event': 'phase_complete', 'phase': 13, 'name': phase_name, 'status': status})
+
         # ── Step 6: Final Report ──
         session.add_phase(6, "FINAL_REPORT")
         emit({"event": "phase_start", "phase": 6, "name": "FINAL_REPORT"})
@@ -1325,8 +1367,6 @@ async def run_rca(
         final_result, judge_result = apply_investigation_readiness_gate(
             final_result, judge_result, session.strategy_history)
         # Record directly checkable Service facts independently of model conclusions.
-        from orchestrator.service_findings import named_service, service_findings
-        service_name = named_service(incident_query)
         if namespace and service_name:
             phase_name = 'KUBERNETES_SERVICE_VERIFICATION'
             session.add_phase(12, phase_name)
@@ -1340,6 +1380,8 @@ async def run_rca(
             verification_status = 'completed' if findings else 'degraded'
             session.complete_phase(12, status=verification_status)
             emit({'event': 'phase_complete', 'phase': 12, 'name': phase_name, 'status': verification_status})
+        if business_path is not None:
+            final_result['business_path_observation'] = business_path
         action_blockers = list(judge_result.get('review_blockers', []))
         if judge_result.get('needs_review') is not False:
             action_blockers.append('quality_review_required')
