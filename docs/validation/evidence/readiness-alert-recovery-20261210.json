@@ -1,0 +1,279 @@
+{
+  "namespace": "sre-station-8148f432b05a",
+  "namespace_removed": true,
+  "phases": {
+    "baseline": {
+      "samples": [
+        {
+          "station_http": 200,
+          "station_valid": true,
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "station_http": 200,
+          "station_valid": true,
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "station_http": 200,
+          "station_valid": true,
+          "route_http": 200,
+          "route_valid": true
+        }
+      ],
+      "alerts": [
+        {
+          "before_current": [],
+          "after_current": [],
+          "kubernetes": [
+            {
+              "pod": "worker-2b05a43-5b9678d5dd-dlsvr",
+              "uid": "54b8d5c5-2294-43a1-9665-bfc80b0ff65d",
+              "ready": "True",
+              "ready_since": "2026-12-10T09:58:12Z",
+              "readiness_events": []
+            }
+          ]
+        }
+      ]
+    },
+    "readiness_failure": {
+      "samples": [
+        {
+          "station_http": 502,
+          "station_valid": false,
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "station_http": 502,
+          "station_valid": false,
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "station_http": 502,
+          "station_valid": false,
+          "route_http": 200,
+          "route_valid": true
+        }
+      ],
+      "alerts": [
+        {
+          "before_current": [
+            {
+              "title": "Unhealthy: Pod/worker-2b05a43-5b9678d5dd-dlsvr",
+              "description": "Readiness probe failed: ",
+              "timestamp": 1796896703.672713,
+              "service": "worker-2b05a43-5b9678d5dd-dlsvr"
+            }
+          ],
+          "after_current": [
+            {
+              "title": "Unhealthy: Pod/worker-2b05a43-5b9678d5dd-dlsvr",
+              "description": "Readiness probe failed: ",
+              "timestamp": 1796896703.859875,
+              "service": "worker-2b05a43-5b9678d5dd-dlsvr"
+            }
+          ],
+          "kubernetes": [
+            {
+              "pod": "worker-2b05a43-5b9678d5dd-dlsvr",
+              "uid": "54b8d5c5-2294-43a1-9665-bfc80b0ff65d",
+              "ready": "False",
+              "ready_since": "2026-12-10T09:58:22Z",
+              "readiness_events": [
+                {
+                  "count": 3,
+                  "lastTimestamp": "2026-12-10T09:58:24Z",
+                  "eventTime": null,
+                  "series": null
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "recovered": {
+      "samples": [
+        {
+          "station_http": 200,
+          "station_valid": true,
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "station_http": 200,
+          "station_valid": true,
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "station_http": 200,
+          "station_valid": true,
+          "route_http": 200,
+          "route_valid": true
+        }
+      ],
+      "alerts": [
+        {
+          "before_current": [
+            {
+              "title": "Unhealthy: Pod/worker-2b05a43-5b9678d5dd-dlsvr",
+              "description": "Readiness probe failed: ",
+              "timestamp": 1796896707.8385718,
+              "service": "worker-2b05a43-5b9678d5dd-dlsvr"
+            }
+          ],
+          "after_current": [],
+          "kubernetes": [
+            {
+              "pod": "worker-2b05a43-5b9678d5dd-dlsvr",
+              "uid": "54b8d5c5-2294-43a1-9665-bfc80b0ff65d",
+              "ready": "True",
+              "ready_since": "2026-12-10T09:58:26Z",
+              "readiness_events": [
+                {
+                  "count": 3,
+                  "lastTimestamp": "2026-12-10T09:58:24Z",
+                  "eventTime": null,
+                  "series": null
+                }
+              ]
+            }
+          ],
+          "after_history": [
+            {
+              "title": "Unhealthy: Pod/worker-2b05a43-5b9678d5dd-dlsvr",
+              "description": "Readiness probe failed: ",
+              "timestamp": 1796896704.9288466,
+              "service": "worker-2b05a43-5b9678d5dd-dlsvr",
+              "active": false
+            }
+          ]
+        }
+      ]
+    },
+    "repeated_fault": {
+      "samples": [
+        {
+          "station_http": 502,
+          "station_valid": false,
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "station_http": 502,
+          "station_valid": false,
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "station_http": 502,
+          "station_valid": false,
+          "route_http": 200,
+          "route_valid": true
+        }
+      ],
+      "alerts": [
+        {
+          "before_current": [
+            {
+              "title": "Unhealthy: Pod/worker-2b05a43-5b9678d5dd-dlsvr",
+              "description": "Readiness probe failed: ",
+              "timestamp": 1796896716.1651592,
+              "service": "worker-2b05a43-5b9678d5dd-dlsvr"
+            }
+          ],
+          "after_current": [
+            {
+              "title": "Unhealthy: Pod/worker-2b05a43-5b9678d5dd-dlsvr",
+              "description": "Readiness probe failed: ",
+              "timestamp": 1796896716.3245409,
+              "service": "worker-2b05a43-5b9678d5dd-dlsvr"
+            }
+          ],
+          "kubernetes": [
+            {
+              "pod": "worker-2b05a43-5b9678d5dd-dlsvr",
+              "uid": "54b8d5c5-2294-43a1-9665-bfc80b0ff65d",
+              "ready": "False",
+              "ready_since": "2026-12-10T09:58:34Z",
+              "readiness_events": [
+                {
+                  "count": 6,
+                  "lastTimestamp": "2026-12-10T09:58:36Z",
+                  "eventTime": null,
+                  "series": null
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "recovered_again": {
+      "samples": [
+        {
+          "station_http": 200,
+          "station_valid": true,
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "station_http": 200,
+          "station_valid": true,
+          "route_http": 200,
+          "route_valid": true
+        },
+        {
+          "station_http": 200,
+          "station_valid": true,
+          "route_http": 200,
+          "route_valid": true
+        }
+      ],
+      "alerts": [
+        {
+          "before_current": [
+            {
+              "title": "Unhealthy: Pod/worker-2b05a43-5b9678d5dd-dlsvr",
+              "description": "Readiness probe failed: ",
+              "timestamp": 1796896721.9523222,
+              "service": "worker-2b05a43-5b9678d5dd-dlsvr"
+            }
+          ],
+          "after_current": [],
+          "kubernetes": [
+            {
+              "pod": "worker-2b05a43-5b9678d5dd-dlsvr",
+              "uid": "54b8d5c5-2294-43a1-9665-bfc80b0ff65d",
+              "ready": "True",
+              "ready_since": "2026-12-10T09:58:40Z",
+              "readiness_events": [
+                {
+                  "count": 7,
+                  "lastTimestamp": "2026-12-10T09:58:38Z",
+                  "eventTime": null,
+                  "series": null
+                }
+              ]
+            }
+          ],
+          "after_history": [
+            {
+              "title": "Unhealthy: Pod/worker-2b05a43-5b9678d5dd-dlsvr",
+              "description": "Readiness probe failed: ",
+              "timestamp": 1796896717.3555703,
+              "service": "worker-2b05a43-5b9678d5dd-dlsvr",
+              "active": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

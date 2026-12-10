@@ -5,6 +5,7 @@ Phase 1 of the 5-phase pipeline.
 """
 
 import time
+import json
 import hashlib
 import logging
 import concurrent.futures
@@ -276,49 +277,55 @@ class DetectionAgent:
         return signals
 
     def _check_k8s_events(self, namespace: str = "") -> List[DetectionSignal]:
-        """Check for K8s Warning events."""
-        signals = []
+        """Read current warnings and retire readiness events with verified recovery."""
+        from agents.kubernetes_readiness_events import recovered_readiness_events
+
         kubectl = self.registry.get("kubectl")
         if kubectl is None:
-            return signals
-        
+            return []
+
+        started = time.monotonic()
         cmd = "get events --field-selector type=Warning --sort-by='.lastTimestamp' -o json"
         if namespace:
             cmd += f" -n {namespace}"
         else:
             cmd += " --all-namespaces"
-        
+
         result = kubectl.execute(command=cmd, namespace=namespace, timeout=15)
         if not result.success:
-            return signals
-        
-        import json
+            return []
+
         try:
             data = json.loads(result.data) if isinstance(result.data, str) else result.data
-            events = (data or {}).get("items", [])
-            for event in events[-20:]:
-                obj = event.get("involvedObject", {})
-                msg = event.get("message", "")
-                reason = event.get("reason", "")
-                
-                # Determine severity
-                severity = "warning"
-                if reason in self.critical_event_reasons:
-                    severity = "critical"
-                
-                signals.append(DetectionSignal(
-                    signal_id="",
-                    source="k8s_event",
-                    severity=severity,
-                    title=f"{reason}: {obj.get('kind', '')}/{obj.get('name', '')}",
-                    description=msg[:500],
-                    namespace=obj.get("namespace", event.get("metadata", {}).get("namespace", "")),
-                    service=obj.get("name", ""),
-                    raw_data=event,
-                ))
         except (json.JSONDecodeError, TypeError):
-            pass
-        
+            return []
+        items = data.get("items") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            return []
+
+        events = items[-20:]
+        remaining = min(1.5, 5.5 - (time.monotonic() - started))
+        recovered = recovered_readiness_events(kubectl, events, namespace, remaining)
+        signals = []
+        for position, event in enumerate(events):
+            if position in recovered or not isinstance(event, dict):
+                continue
+            obj = event.get("involvedObject") or event.get("regarding") or {}
+            metadata = event.get("metadata") or {}
+            if not isinstance(obj, dict) or not isinstance(metadata, dict):
+                continue
+            event_namespace = obj.get("namespace") or metadata.get("namespace") or ""
+            if namespace and event_namespace != namespace:
+                continue
+            msg = event.get("message") or event.get("note") or ""
+            reason = str(event.get("reason") or "")
+            signals.append(DetectionSignal(
+                signal_id="", source="k8s_event",
+                severity="critical" if reason in self.critical_event_reasons else "warning",
+                title=f"{reason}: {obj.get('kind', '')}/{obj.get('name', '')}",
+                description=str(msg)[:500], namespace=event_namespace,
+                service=obj.get("name", ""), raw_data=event,
+            ))
         return signals
 
     def _check_pod_health(self, namespace: str = "") -> List[DetectionSignal]:
