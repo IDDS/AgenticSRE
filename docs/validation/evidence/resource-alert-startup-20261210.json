@@ -1,0 +1,1309 @@
+{
+  "live_comparison": {
+    "cpu": {
+      "started": "2026-12-10T09:49:04.545494+00:00",
+      "targets": {
+        "service": "search-6957c60",
+        "deployment": "worker-db09b49",
+        "label": "pool-8092c8f",
+        "container": "app-aae2ec"
+      },
+      "namespace": "sre-station-6957c60db09b",
+      "node": "lsy-2",
+      "baseline": {
+        "started": "2026-12-10T09:49:12.320550+00:00",
+        "samples": [
+          {
+            "at": "2026-12-10T09:49:12.432885+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-db09b49-7946ff8547-j6b2b",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:49:12.690150+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-db09b49-7946ff8547-j6b2b",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:49:12.947497+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-db09b49-7946ff8547-j6b2b",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-10T09:49:12.947872+00:00",
+        "serving_replicas": [
+          "worker-db09b49-7946ff8547-j6b2b"
+        ]
+      },
+      "short_startup_cpu_stimulus_s": 12,
+      "resource_truth": {
+        "mechanism": "cpu_quota",
+        "limit": "300m",
+        "healthy_delta": {
+          "usage_usec": 949310,
+          "user_usec": 887165,
+          "system_usec": 62145,
+          "core_sched.force_idle_usec": 0,
+          "nr_periods": 32,
+          "nr_throttled": 32,
+          "throttled_usec": 3417039,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "fault_delta": {
+          "usage_usec": 951283,
+          "user_usec": 889821,
+          "system_usec": 61462,
+          "core_sched.force_idle_usec": 0,
+          "nr_periods": 32,
+          "nr_throttled": 32,
+          "throttled_usec": 4335643,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      "measured": {
+        "baseline": [
+          {
+            "elapsed_seconds": 1.69,
+            "before": {
+              "usable": true,
+              "signals": []
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 10.64,
+            "before": {
+              "usable": true,
+              "signals": []
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 19.71,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-db09b49-7946ff8547-j6b2b = 0.806",
+                  "service": "worker-db09b49"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 28.66,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-db09b49-7946ff8547-j6b2b = 0.787",
+                  "service": "worker-db09b49"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 37.62,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-db09b49-7946ff8547-j6b2b = 0.642",
+                  "service": "worker-db09b49"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          }
+        ],
+        "settled": [
+          {
+            "elapsed_seconds": 1.76,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-db09b49-7946ff8547-j6b2b = 0.641",
+                  "service": "worker-db09b49"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 10.72,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-db09b49-7946ff8547-j6b2b = 0.590",
+                  "service": "worker-db09b49"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 19.62,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-db09b49-7946ff8547-j6b2b = 0.262",
+                  "service": "worker-db09b49"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          }
+        ],
+        "cpu_quota": [
+          {
+            "elapsed_seconds": 1.84,
+            "before": {
+              "usable": true,
+              "signals": []
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 10.76,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-db09b49-7946ff8547-j6b2b = 0.340",
+                  "service": "worker-db09b49"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 19.82,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-db09b49-7946ff8547-j6b2b = 0.619",
+                  "service": "worker-db09b49"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 28.96,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-db09b49-7946ff8547-j6b2b = 0.725",
+                  "service": "worker-db09b49"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 37.85,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-db09b49-7946ff8547-j6b2b = 0.825",
+                  "service": "worker-db09b49"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 46.96,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "container_cpu: worker-db09b49-7946ff8547-j6b2b at 85.6%",
+                  "service": "worker-db09b49-7946ff8547-j6b2b"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-db09b49-7946ff8547-j6b2b = 0.945",
+                  "service": "worker-db09b49"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "container_cpu: worker-db09b49-7946ff8547-j6b2b at 85.6%",
+                  "service": "worker-db09b49-7946ff8547-j6b2b"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-db09b49-7946ff8547-j6b2b = 0.945",
+                  "service": "worker-db09b49"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "settled": {
+        "started": "2026-12-10T09:49:54.574295+00:00",
+        "samples": [
+          {
+            "at": "2026-12-10T09:49:54.629123+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-db09b49-7946ff8547-j6b2b",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:49:54.884722+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-db09b49-7946ff8547-j6b2b",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:49:55.139151+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-db09b49-7946ff8547-j6b2b",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-10T09:49:55.140208+00:00",
+        "serving_replicas": [
+          "worker-db09b49-7946ff8547-j6b2b"
+        ]
+      },
+      "cpu_quota": {
+        "started": "2026-12-10T09:50:18.718233+00:00",
+        "samples": [
+          {
+            "at": "2026-12-10T09:50:18.834398+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-db09b49-7946ff8547-j6b2b",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:50:19.100914+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-db09b49-7946ff8547-j6b2b",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:50:19.366530+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-db09b49-7946ff8547-j6b2b",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-10T09:50:19.367827+00:00",
+        "serving_replicas": [
+          "worker-db09b49-7946ff8547-j6b2b"
+        ]
+      },
+      "namespace_removed": true
+    },
+    "readiness": {
+      "started": "2026-12-10T09:49:04.542652+00:00",
+      "targets": {
+        "service": "search-1fa9be5",
+        "deployment": "worker-2f5ee4d",
+        "label": "pool-289ff71",
+        "container": "app-ccd624"
+      },
+      "namespace": "sre-station-1fa9be52f5ee",
+      "node": "lsy-2",
+      "baseline": {
+        "started": "2026-12-10T09:49:36.650882+00:00",
+        "samples": [
+          {
+            "at": "2026-12-10T09:49:36.719836+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-2f5ee4d-76d9bfb458-sgg9c",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:49:36.970670+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-2f5ee4d-76d9bfb458-sgg9c",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:49:37.214111+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-2f5ee4d-76d9bfb458-sgg9c",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-10T09:49:37.214481+00:00",
+        "serving_replicas": [
+          "worker-2f5ee4d-76d9bfb458-sgg9c"
+        ]
+      },
+      "measured": {
+        "baseline": [
+          {
+            "elapsed_seconds": 1.64,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.452",
+                  "service": "worker-2f5ee4d"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 10.58,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.405",
+                  "service": "worker-2f5ee4d"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 19.76,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.365",
+                  "service": "worker-2f5ee4d"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 28.71,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.344",
+                  "service": "worker-2f5ee4d"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 37.63,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.337",
+                  "service": "worker-2f5ee4d"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          }
+        ],
+        "settled": [
+          {
+            "elapsed_seconds": 1.61,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.337",
+                  "service": "worker-2f5ee4d"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 10.65,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.361",
+                  "service": "worker-2f5ee4d"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          },
+          {
+            "elapsed_seconds": 19.65,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.365",
+                  "service": "worker-2f5ee4d"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": []
+            }
+          }
+        ],
+        "readiness_failure": [
+          {
+            "elapsed_seconds": 1.66,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.369",
+                  "service": "worker-2f5ee4d"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            }
+          },
+          {
+            "elapsed_seconds": 10.67,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.387",
+                  "service": "worker-2f5ee4d"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            }
+          },
+          {
+            "elapsed_seconds": 19.61,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.376",
+                  "service": "worker-2f5ee4d"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            }
+          },
+          {
+            "elapsed_seconds": 28.88,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.363",
+                  "service": "worker-2f5ee4d"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                },
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            }
+          },
+          {
+            "elapsed_seconds": 37.69,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.300",
+                  "service": "worker-2f5ee4d"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            }
+          },
+          {
+            "elapsed_seconds": 46.63,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                },
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "ContainerCPUThrottle: worker-2f5ee4d-76d9bfb458-sgg9c = 0.274",
+                  "service": "worker-2f5ee4d"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            }
+          },
+          {
+            "elapsed_seconds": 55.73,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            }
+          },
+          {
+            "elapsed_seconds": 64.66,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            }
+          },
+          {
+            "elapsed_seconds": 73.7,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                },
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            }
+          },
+          {
+            "elapsed_seconds": 82.75,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                },
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            }
+          },
+          {
+            "elapsed_seconds": 91.72,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "pod_health",
+                  "title": "Unhealthy Pod: worker-2f5ee4d-76d9bfb458-sgg9c (NotReady)",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                }
+              ]
+            }
+          }
+        ],
+        "recovered": [
+          {
+            "elapsed_seconds": 1.7,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            }
+          },
+          {
+            "elapsed_seconds": 10.71,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                }
+              ]
+            }
+          },
+          {
+            "elapsed_seconds": 19.62,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                },
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "metric_anomaly",
+                  "title": "DeploymentUnavailable: worker-2f5ee4d = 1.000replicas",
+                  "service": "worker"
+                },
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            }
+          },
+          {
+            "elapsed_seconds": 28.69,
+            "before": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            },
+            "after": {
+              "usable": true,
+              "signals": [
+                {
+                  "source": "k8s_event",
+                  "title": "Unhealthy: Pod/worker-2f5ee4d-76d9bfb458-sgg9c",
+                  "service": "worker-2f5ee4d-76d9bfb458-sgg9c"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "settled": {
+        "started": "2026-12-10T09:50:14.874181+00:00",
+        "samples": [
+          {
+            "at": "2026-12-10T09:50:14.926868+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-2f5ee4d-76d9bfb458-sgg9c",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:50:15.174485+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-2f5ee4d-76d9bfb458-sgg9c",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:50:15.435699+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-2f5ee4d-76d9bfb458-sgg9c",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-10T09:50:15.436692+00:00",
+        "serving_replicas": [
+          "worker-2f5ee4d-76d9bfb458-sgg9c"
+        ]
+      },
+      "readiness_failure": {
+        "started": "2026-12-10T09:50:37.110647+00:00",
+        "samples": [
+          {
+            "at": "2026-12-10T09:50:37.154757+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:50:37.398684+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:50:37.649259+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-10T09:50:37.650840+00:00",
+        "serving_replicas": []
+      },
+      "recovered": {
+        "started": "2026-12-10T09:52:09.888681+00:00",
+        "samples": [
+          {
+            "at": "2026-12-10T09:52:09.940959+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:52:10.185544+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:52:10.429813+00:00",
+            "station_http": 502,
+            "station_valid": false,
+            "replica": null,
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:52:10.697870+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-2f5ee4d-76d9bfb458-sgg9c",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:52:10.955219+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-2f5ee4d-76d9bfb458-sgg9c",
+            "route_http": 200,
+            "route_valid": true
+          },
+          {
+            "at": "2026-12-10T09:52:11.209464+00:00",
+            "station_http": 200,
+            "station_valid": true,
+            "replica": "worker-2f5ee4d-76d9bfb458-sgg9c",
+            "route_http": 200,
+            "route_valid": true
+          }
+        ],
+        "ended": "2026-12-10T09:52:11.212534+00:00",
+        "serving_replicas": [
+          "worker-2f5ee4d-76d9bfb458-sgg9c"
+        ]
+      },
+      "namespace_removed": true
+    }
+  },
+  "historical_startup_replay": {
+    "namespace": "sre-station-65d23effa102",
+    "deployment": "worker-fa1024e",
+    "healthy_codes": [
+      200,
+      200,
+      200
+    ],
+    "start": 1796895788.545429,
+    "end": 1796895808.812532,
+    "results": {
+      "before": [
+        {
+          "metric": {
+            "__name__": "kube_deployment_status_replicas_unavailable",
+            "container": "kube-state-metrics",
+            "deployment": "worker-fa1024e",
+            "endpoint": "http",
+            "instance": "10.244.0.51:8080",
+            "job": "kube-state-metrics",
+            "namespace": "sre-station-65d23effa102",
+            "pod": "kube-prom-kube-state-metrics-7d99cc775f-8pqp8",
+            "service": "kube-prom-kube-state-metrics"
+          },
+          "values": [
+            [
+              1796895788.545,
+              "1"
+            ],
+            [
+              1796895793.545,
+              "1"
+            ],
+            [
+              1796895798.545,
+              "1"
+            ],
+            [
+              1796895803.545,
+              "1"
+            ],
+            [
+              1796895808.545,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "after": []
+    }
+  }
+}

@@ -19,7 +19,7 @@ import re
 import time
 import logging
 from typing import Any, Dict, List, Optional, Tuple
-from agents.pod_metric_queries import pod_cpu_cores, pod_cpu_limit_ratio, pod_memory_limit_ratio
+from agents.pod_metric_queries import cpu_pressure_ratio, pod_cpu_cores, pod_cpu_limit_ratio, pod_memory_limit_ratio
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,7 @@ DEFAULT_THRESHOLDS = {
     "node_net_err_warn": 1.0, "node_net_err_crit": 5.0,
     # Category 2: Application
     "cfs_throttle_warn": 0.25, "cfs_throttle_crit": 0.50,
+    "cfs_min_pod_age_s": 60, "cfs_min_cpu_utilization": 0.75,
     "container_mem_warn": 0.80, "container_mem_crit": 0.90,
     # Category 3: Business
     "biz_mem_warn": 0.80, "biz_mem_crit": 0.90,
@@ -51,6 +52,7 @@ DEFAULT_THRESHOLDS = {
     "db_mem_warn": 0.80, "db_mem_crit": 0.90,
     # K8s Workload
     "pod_restart_warn": 2, "pod_restart_crit": 5,
+    "deployment_unavailable_window_s": 90, "deployment_unavailable_min_samples": 3,
 }
 
 
@@ -235,13 +237,7 @@ class MetricAnomalyDetector:
 
         # Explicit namespace scans collect this signal separately under a short deadline.
         if self.check_cpu_throttle:
-            signals.extend(self._threshold_check(
-                "ContainerCPUThrottle",
-                f'sum by(pod, namespace)(rate(container_cpu_cfs_throttled_periods_total{ns_filter}[5m])) '
-                f'/ sum by(pod, namespace)(rate(container_cpu_cfs_periods_total{ns_filter}[5m]))',
-                self.thresholds["cfs_throttle_warn"], self.thresholds["cfs_throttle_crit"],
-                level="container", unit="", label_key="pod", ns_key="namespace", ns=ns,
-            ))
+            signals.extend(self.check_cpu_pressure(ns))
 
         # ContainerCPUSpike — z-score
         signals.extend(self._zscore_check(
@@ -367,11 +363,15 @@ class MetricAnomalyDetector:
             level="pod", unit="restarts", label_key="pod", ns_key="namespace", ns=ns,
         ))
 
-        # DeploymentUnavailable — discrete event (unavailable > 0)
+        # Require multiple unavailable samples, a recent sample, so an isolated startup observation cannot fire.
+        window = self._setting("deployment_unavailable_window_s", 30, 600)
+        minimum = self._setting("deployment_unavailable_min_samples", 2, 20)
+        series = f"kube_deployment_status_replicas_unavailable{ns_filter}"
+        windowed = (f"({series} > 0) and (min_over_time({series}[{int(window)}s]) > 0) "
+                    f"and (count_over_time({series}[{int(window)}s]) >= {int(minimum)}) "
+                    f"and ((time() - timestamp({series})) <= {int(window)})")
         signals.extend(self._threshold_check(
-            "DeploymentUnavailable",
-            f"kube_deployment_status_replicas_unavailable{ns_filter}",
-            warn=0.5, crit=1.0,
+            "DeploymentUnavailable", windowed, warn=0.5, crit=1.0,
             level="deployment", unit="replicas", label_key="deployment",
             ns_key="namespace", ns=ns,
         ))
@@ -381,6 +381,18 @@ class MetricAnomalyDetector:
     # ═════════════════════════════════════════════════════════════════
     # Generic detection methods for category checks
     # ═════════════════════════════════════════════════════════════════
+
+    def _setting(self, name, lower, upper):
+        value = self.thresholds.get(name)
+        return value if type(value) in (int, float) and lower <= value <= upper else DEFAULT_THRESHOLDS[name]
+
+    def check_cpu_pressure(self, namespace):
+        query = cpu_pressure_ratio(namespace,
+            min_age_seconds=self._setting("cfs_min_pod_age_s", 0, 600),
+            min_utilization=self._setting("cfs_min_cpu_utilization", 0, 1))
+        return self._threshold_check("ContainerCPUThrottle", query,
+            self.thresholds["cfs_throttle_warn"], self.thresholds["cfs_throttle_crit"],
+            level="container", unit="", label_key="pod", ns_key="namespace", ns=namespace)
 
     def _threshold_check(self, check_name: str, query: str,
                          warn: float, crit: float, *,

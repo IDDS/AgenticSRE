@@ -178,6 +178,32 @@ def test_scoped_detection_emits_one_cpu_quota_signal():
     registry = SimpleNamespace(get=lambda name: tool if name == 'prometheus' else None)
     signal, = DetectionAgent(None, registry, config).detect('shop')
     assert len(tool.throttle_queries) == 1
-    assert '[1m]' in tool.throttle_queries[0] and 'namespace="shop"' in tool.throttle_queries[0]
+    query = tool.throttle_queries[0]
+    assert '[1m]' in query and 'namespace="shop"' in query
+    assert 'kube_pod_start_time' in query and '>= 60' in query
+    assert 'kube_pod_container_resource_limits' in query and '>= 0.75' in query
     assert signal.namespace == 'shop' and signal.severity == 'critical'
     assert signal.title.startswith('ContainerCPUThrottle: workload-x')
+
+
+def test_rollout_alert_requires_a_recent_and_persistent_unavailable_series():
+    from agents.metric_anomaly_detector import MetricAnomalyDetector
+
+    class Capture:
+        def __init__(self):
+            self.queries = []
+        def execute(self, *, query, **kwargs):
+            self.queries.append(query)
+            return ToolResult(success=True, data={'results': []})
+
+    source = Capture()
+    detector = MetricAnomalyDetector(source, [], {'thresholds': {
+        'deployment_unavailable_window_s': 60,
+        'deployment_unavailable_min_samples': 4,
+    }})
+    detector._check_k8s_workload('shop')
+    query, = (q for q in source.queries if 'kube_deployment_status_replicas_unavailable' in q)
+    assert 'min_over_time(' in query and '[60s]) > 0' in query
+    assert 'count_over_time(' in query and '[60s]) >= 4' in query
+    assert 'time() - timestamp(' in query and '<= 60' in query
+    assert 'namespace="shop"' in query
