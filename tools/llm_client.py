@@ -19,6 +19,13 @@ from tools.llm_receipt import JSONCompletion, completion_metadata
 
 logger = logging.getLogger(__name__)
 
+TERMINAL_PROVIDER_ERRORS = {
+    401: 'provider_authentication_failed',
+    402: 'provider_payment_required',
+    403: 'provider_permission_denied',
+    404: 'provider_endpoint_unavailable',
+}
+
 
 class ModelCallError(RuntimeError):
     """A safe failure receipt; provider bodies and credentials stay private."""
@@ -299,13 +306,11 @@ class DeadlineLLMClient(LLMClient):
         except Exception as exc:
             status = getattr(exc, 'status_code', None)
             status = status if type(status) is int and 100 <= status <= 599 else None
-            terminal_codes = {401:'provider_authentication_failed',402:'provider_payment_required',
-                              403:'provider_permission_denied',404:'provider_endpoint_unavailable'}
-            code = terminal_codes.get(status, 'model_call_failed')
+            code = TERMINAL_PROVIDER_ERRORS.get(status, 'model_call_failed')
             failure = {'code':code,'status_code':status}
             self.failed_calls = [*getattr(self, 'failed_calls', []), failure][-16:]
             self.failed_call_count = getattr(self, 'failed_call_count', 0) + 1
-            if status in terminal_codes:
+            if status in TERMINAL_PROVIDER_ERRORS:
                 self.terminal_failure = dict(failure)
             # Never pass an SDK exception body to callers that may persist it.
             raise ModelCallError(code, status) from None

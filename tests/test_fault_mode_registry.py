@@ -3,6 +3,9 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 import sys
+from types import SimpleNamespace
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -157,6 +160,39 @@ def test_platform_config_llm_test_uses_effective_model(monkeypatch) -> None:
     assert payload["response_preview"] == "AGENTICSRE_LLM_OK"
     assert calls["configured_model"] == "deepseek-v4-pro"
     assert calls["requested_model"] == "deepseek-v4-pro"
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (401, "provider_authentication_failed"),
+        (402, "provider_payment_required"),
+        (403, "provider_permission_denied"),
+        (404, "provider_endpoint_unavailable"),
+        (429, "model_call_failed"),
+        (503, "model_call_failed"),
+        (None, "model_call_failed"),
+    ],
+)
+def test_platform_config_llm_test_returns_safe_provider_failure(monkeypatch, caplog, status, code):
+    import web_app.app as dashboard
+
+    async def fail(*args, **kwargs):
+        error = RuntimeError("fixture response detail")
+        error.status_code = status
+        raise error
+
+    monkeypatch.setattr(dashboard, "LLMClient", lambda _: SimpleNamespace(async_chat=fail))
+    monkeypatch.setattr(dashboard, "_llm_configured", lambda _: True)
+    response = TestClient(dashboard.app).post("/api/platform/config/test-llm")
+
+    assert response.status_code == 502
+    detail = response.json()["detail"]
+    assert detail["code"] == code
+    assert detail["provider_status"] == status
+    if status is not None:
+        assert f"HTTP {status}" in detail["message"]
+    assert "fixture response detail" not in response.text + caplog.text
 
 
 def test_platform_config_persists_and_reloads(tmp_path: Path, monkeypatch) -> None:

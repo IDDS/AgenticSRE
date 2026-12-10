@@ -2583,6 +2583,7 @@ def _llm_fault_environment() -> Dict[str, Any]:
 
 from configs.config_loader import apply_connection_overrides, get_config, reload_config
 from tools import build_tool_registry, LLMClient
+from tools.llm_client import TERMINAL_PROVIDER_ERRORS
 from agents import DetectionAgent, AlertAgent
 from agents.alert_compression import CompressionStore, compress_alerts, propose_relations
 from agents.alert_semantics import enrich_retrieval, build_scag, kubernetes_topology
@@ -10987,8 +10988,19 @@ async def platform_config_test_llm():
     except asyncio.TimeoutError as exc:
         raise HTTPException(504, f"大模型连接测试超时：{model}") from exc
     except Exception as exc:
-        logger.warning("LLM configuration test failed for model=%s: %s", model, exc)
-        raise HTTPException(502, f"大模型连接测试失败：{exc}") from exc
+        status = getattr(exc, "status_code", None)
+        status = status if type(status) is int and 400 <= status <= 599 else None
+        code = TERMINAL_PROVIDER_ERRORS.get(status, "model_call_failed")
+        message = {
+            "provider_authentication_failed": "身份验证失败，请核对当前 API Key",
+            "provider_payment_required": "模型服务要求付款，请检查账户余额或计费状态",
+            "provider_permission_denied": "模型访问被拒绝，请核对账户的模型访问权限",
+            "provider_endpoint_unavailable": "模型服务入口不存在，请核对服务地址和模型名称",
+        }.get(code, "模型服务调用失败，请检查服务状态后重试")
+        if status is not None:
+            message += f"（HTTP {status}）"
+        logger.warning("LLM configuration test failed: code=%s status=%s", code, status)
+        raise HTTPException(502, {"message": message, "code": code, "provider_status": status}) from None
 
     elapsed_ms = round((time.perf_counter() - started_at) * 1000)
     preview = str(content or "").strip()[:240]

@@ -25,7 +25,7 @@ from skill_runtime.service_evidence import (
 from skill_runtime.pod_termination_evidence import observed_terminations
 from tools.base_tool import ToolResult
 from tools.llm_receipt import JSONCompletion
-from tools.llm_client import ModelCallError
+from tools.llm_client import ModelCallError, TERMINAL_PROVIDER_ERRORS
 from orchestrator.confidence_calibrator import calibrate_rca_confidence
 from orchestrator.skill_review import review_skill_diagnosis
 from orchestrator.skill_scale_evidence import assess_scale_zero_evidence
@@ -1839,9 +1839,10 @@ class SkillAgent:
             return
         status = getattr(error, 'status_code', None)
         if type(status) is int and 400 <= status <= 599:
-            codes = {401: 'provider_authentication_failed', 402: 'provider_payment_required',
-                     403: 'provider_permission_denied', 404: 'provider_endpoint_unavailable'}
-            self._model_failure = {'code': codes.get(status, 'model_call_failed'), 'status_code': status}
+            self._model_failure = {
+                'code': TERMINAL_PROVIDER_ERRORS.get(status, 'model_call_failed'),
+                'status_code': status,
+            }
 
     def _call_llm_json(
         self,
