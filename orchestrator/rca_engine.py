@@ -1324,6 +1324,22 @@ async def run_rca(
         from diagnostic_strategy import apply_investigation_readiness_gate
         final_result, judge_result = apply_investigation_readiness_gate(
             final_result, judge_result, session.strategy_history)
+        # Record directly checkable Service facts independently of model conclusions.
+        from orchestrator.service_findings import named_service, service_findings
+        service_name = named_service(incident_query)
+        if namespace and service_name:
+            phase_name = 'KUBERNETES_SERVICE_VERIFICATION'
+            session.add_phase(12, phase_name)
+            emit({'event': 'phase_start', 'phase': 12, 'name': phase_name})
+            event_snapshot = session.evidence.get('event_agent_closure') or session.evidence.get('event_agent') or {}
+            findings = await asyncio.to_thread(service_findings, registry.get('kubectl'),
+                                               service_name, namespace, event_snapshot)
+            if findings:
+                final_result['service_findings'] = findings
+                emit({'event': 'service_findings', 'data': findings})
+            verification_status = 'completed' if findings else 'degraded'
+            session.complete_phase(12, status=verification_status)
+            emit({'event': 'phase_complete', 'phase': 12, 'name': phase_name, 'status': verification_status})
         action_blockers = list(judge_result.get('review_blockers', []))
         if judge_result.get('needs_review') is not False:
             action_blockers.append('quality_review_required')

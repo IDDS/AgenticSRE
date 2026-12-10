@@ -69,6 +69,7 @@ class DetectionAgent:
         self.metric_checks = det.metric_checks or self._default_metric_checks()
         self.critical_event_reasons = set(det.critical_event_reasons)
         self.critical_pod_reasons = set(det.critical_pod_reasons)
+        self.discover_service_endpoints = getattr(det, "discover_service_endpoints", False)
         self.watched_service_endpoints = getattr(det, "watched_service_endpoints", [])
         self._detection_cfg = {
             "default_detect_methods": getattr(det, "default_detect_methods", ["threshold", "zscore"]),
@@ -106,8 +107,8 @@ class DetectionAgent:
         return signals
 
     def _check_service_endpoints(self, namespace: str = "") -> List[DetectionSignal]:
-        """Observe only explicitly configured Service incarnations."""
-        from agents.service_endpoint_detector import inspect_service_endpoints
+        """Observe pinned Service UIDs or discover Services inside an explicit namespace."""
+        from agents.service_endpoint_detector import inspect_service_endpoints, observe_namespace_endpoints
         watches = self.watched_service_endpoints
         if not isinstance(watches, list) or len(watches) > 16:
             logger.warning("Service endpoint watch list invalid or over limit")
@@ -122,6 +123,11 @@ class DetectionAgent:
             if namespace and ns != namespace:
                 continue
             eligible.append((ns, watch.get("name"), watch.get("uid")))
+        if namespace and getattr(self, "discover_service_endpoints", False):
+            pinned = {name: uid for _, name, uid in eligible if isinstance(name, str)}
+            rows = [r for r in observe_namespace_endpoints(kubectl, namespace)
+                    if r.get('service') not in pinned or pinned[r['service']] == r.get('service_uid')]
+            return self._endpoint_signals(rows)
         if not eligible:
             return []
         executor = concurrent.futures.ThreadPoolExecutor(max_workers=len(eligible))
@@ -132,13 +138,19 @@ class DetectionAgent:
         executor.shutdown(wait=False, cancel_futures=True)
         if pending:
             logger.warning("Service endpoint watch incomplete: %s timed out", len(pending))
-        signals = []
+        rows = []
         for future in done:
             try:
-                result = future.result()
+                rows.append(future.result())
             except Exception:
                 logger.warning("Service endpoint observation failed", exc_info=True)
                 continue
+        return self._endpoint_signals(rows)
+
+    @staticmethod
+    def _endpoint_signals(rows):
+        signals = []
+        for result in rows:
             if result['status'] == 'unknown':
                 logger.warning("Service endpoint observation unknown: %s", result.get('reason'))
             elif result['status'] == 'unavailable':

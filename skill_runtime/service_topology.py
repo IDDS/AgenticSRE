@@ -81,6 +81,14 @@ def project_resource(resource):
     status = _dict(resource.get('status'))
     projected['status'] = {k: copy.deepcopy(status[k]) for k in
         ('phase', 'readyReplicas', 'availableReplicas', 'containerStatuses', 'podIP', 'podIPs') if k in status}
+    if resource['kind'] == 'Pod':
+        conditions = status.get('conditions')
+        if isinstance(conditions, list):
+            ready = [row.get('status') for row in conditions if isinstance(row, dict) and row.get('type') == 'Ready']
+            if len(ready) == 1 and ready[0] in ('True', 'False', 'Unknown'):
+                projected['status']['ready_condition'] = ready[0]
+        elif status.get('ready_condition') in ('True', 'False', 'Unknown'):
+            projected['status']['ready_condition'] = status['ready_condition']
     if resource['kind'] == 'Endpoints':
         try:
             projected['subsets'] = project_endpoint_subsets(resource.get('subsets'))

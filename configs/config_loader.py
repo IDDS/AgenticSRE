@@ -230,6 +230,7 @@ class DetectionConfig:
         "metric_anomaly": True,
         "service_endpoints": False,
     })
+    discover_service_endpoints: bool = False
     watched_service_endpoints: List[Dict[str, str]] = field(default_factory=list)
     metric_checks: List[Dict[str, Any]] = field(default_factory=list)
     critical_event_reasons: List[str] = field(
@@ -437,6 +438,7 @@ def _load_detection_config(data: dict) -> DetectionConfig:
     cfg = DetectionConfig()
     if "sources_enabled" in data and isinstance(data["sources_enabled"], dict):
         cfg.sources_enabled.update(data["sources_enabled"])
+    cfg.discover_service_endpoints = data.get("discover_service_endpoints") is True
     if "watched_service_endpoints" in data and isinstance(data["watched_service_endpoints"], list):
         cfg.watched_service_endpoints = data["watched_service_endpoints"]
     if "metric_checks" in data and isinstance(data["metric_checks"], list):

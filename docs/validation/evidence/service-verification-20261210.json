@@ -1,0 +1,1743 @@
+[
+  {
+    "case": "scale_zero",
+    "trial": 1,
+    "namespace": "sre-station-f125b670b582",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-f125b67",
+      "deployment": "worker-0b5824d",
+      "label": "pool-7e85e5d",
+      "container": "app-ccc4c0"
+    },
+    "healthy": {
+      "from": "2026-12-10T08:57:20.603271+00:00",
+      "to": "2026-12-10T08:57:21.201544+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T08:57:30.150699+00:00",
+      "to": "2026-12-10T08:57:31.657852+00:00",
+      "station_codes": [
+        502,
+        502,
+        504
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "service_endpoints",
+          "title": "Service has no ready endpoints: search-f125b67",
+          "service": "search-f125b67"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Unhealthy: Pod/worker-0b5824d-84dd49b8f9-mp6lt",
+          "service": "worker-0b5824d-84dd49b8f9-mp6lt"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-edef3f9b",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-f125b670b582 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.342,
+        "diagnosis_status": "requires_review",
+        "service_findings": [
+          {
+            "scope": {
+              "namespace": "sre-station-f125b670b582",
+              "service": "search-f125b67",
+              "uid": "1c56f7fc-6934-4d4d-9e6d-bc6dc68a7312"
+            },
+            "endpoint_observation": {
+              "status": "unavailable",
+              "namespace": "sre-station-f125b670b582",
+              "service": "search-f125b67",
+              "service_uid": "1c56f7fc-6934-4d4d-9e6d-bc6dc68a7312",
+              "service_resource_version": "83523166",
+              "ready_endpoints": 0,
+              "uncertain_endpoints": 0,
+              "slice_uids": [
+                "eb088e97-6a51-4f3f-b4a1-42980aaf07d2"
+              ],
+              "slice_versions": [
+                {
+                  "uid": "eb088e97-6a51-4f3f-b4a1-42980aaf07d2",
+                  "resource_version": "83523650"
+                }
+              ]
+            },
+            "observed_at": "2026-12-10T08:58:03.468596+00:00",
+            "code": "scale_zero",
+            "description": "Service/search-f125b67 的可用后端数为 0",
+            "details": [
+              "Deployment/worker-0b5824d · spec.replicas=0"
+            ]
+          }
+        ],
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.342,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "case": "image_pull",
+    "trial": 1,
+    "namespace": "sre-station-4dcce55aac31",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-4dcce55",
+      "deployment": "worker-aac314c",
+      "label": "pool-2ea698d",
+      "container": "app-2215ed"
+    },
+    "healthy": {
+      "from": "2026-12-10T08:57:19.605656+00:00",
+      "to": "2026-12-10T08:57:20.214349+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T08:57:29.336623+00:00",
+      "to": "2026-12-10T08:57:30.854686+00:00",
+      "station_codes": [
+        502,
+        502,
+        504
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "k8s_event",
+          "title": "Unhealthy: Pod/worker-aac314c-845f888b6-xbvlt",
+          "service": "worker-aac314c-845f888b6-xbvlt"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/worker-aac314c-66ddf54c49-lpwv6",
+          "service": "worker-aac314c-66ddf54c49-lpwv6"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/worker-aac314c-66ddf54c49-lpwv6",
+          "service": "worker-aac314c-66ddf54c49-lpwv6"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/worker-aac314c-66ddf54c49-lpwv6",
+          "service": "worker-aac314c-66ddf54c49-lpwv6"
+        },
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: worker-aac314c-66ddf54c49-lpwv6 (ErrImagePull)",
+          "service": "worker-aac314c-66ddf54c49-lpwv6"
+        },
+        {
+          "source": "service_endpoints",
+          "title": "Service has no ready endpoints: search-4dcce55",
+          "service": "search-4dcce55"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-49c5a6d7",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-4dcce55aac31 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.342,
+        "diagnosis_status": "requires_review",
+        "service_findings": [
+          {
+            "scope": {
+              "namespace": "sre-station-4dcce55aac31",
+              "service": "search-4dcce55",
+              "uid": "bfb6b0bb-b5d5-479e-94fc-83f7de05be91"
+            },
+            "endpoint_observation": {
+              "status": "unavailable",
+              "namespace": "sre-station-4dcce55aac31",
+              "service": "search-4dcce55",
+              "service_uid": "bfb6b0bb-b5d5-479e-94fc-83f7de05be91",
+              "service_resource_version": "83523173",
+              "ready_endpoints": 0,
+              "uncertain_endpoints": 0,
+              "slice_uids": [
+                "f209ba4a-e4b9-4c1f-be33-90eddaa7eb47"
+              ],
+              "slice_versions": [
+                {
+                  "uid": "f209ba4a-e4b9-4c1f-be33-90eddaa7eb47",
+                  "resource_version": "83523665"
+                }
+              ]
+            },
+            "observed_at": "2026-12-10T08:58:10.733885+00:00",
+            "code": "image_pull",
+            "description": "Service/search-4dcce55 的可用后端数为 0",
+            "details": [
+              "Pod/worker-aac314c-66ddf54c49-lpwv6 · app-2215ed · 镜像拉取失败（ImagePullBackOff）"
+            ]
+          }
+        ],
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.342,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "case": "crashloop",
+    "trial": 1,
+    "namespace": "sre-station-e606b327bbc6",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-e606b32",
+      "deployment": "worker-7bbc649",
+      "label": "pool-4688b44",
+      "container": "app-e18ec1"
+    },
+    "healthy": {
+      "from": "2026-12-10T08:57:18.665937+00:00",
+      "to": "2026-12-10T08:57:19.257864+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T08:57:28.438682+00:00",
+      "to": "2026-12-10T08:57:29.964384+00:00",
+      "station_codes": [
+        502,
+        504,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: worker-7bbc649-f598b4544-hvr26 (CrashLoopBackOff)",
+          "service": "worker-7bbc649-f598b4544-hvr26"
+        },
+        {
+          "source": "k8s_event",
+          "title": "BackOff: Pod/worker-7bbc649-f598b4544-hvr26",
+          "service": "worker-7bbc649-f598b4544-hvr26"
+        },
+        {
+          "source": "service_endpoints",
+          "title": "Service has no ready endpoints: search-e606b32",
+          "service": "search-e606b32"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-8a195d95",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-e606b327bbc6 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.353,
+        "diagnosis_status": "requires_review",
+        "service_findings": [
+          {
+            "scope": {
+              "namespace": "sre-station-e606b327bbc6",
+              "service": "search-e606b32",
+              "uid": "b99af8f5-903c-43f3-a7af-fdfc2d37a0b0"
+            },
+            "endpoint_observation": {
+              "status": "unavailable",
+              "namespace": "sre-station-e606b327bbc6",
+              "service": "search-e606b32",
+              "service_uid": "b99af8f5-903c-43f3-a7af-fdfc2d37a0b0",
+              "service_resource_version": "83523154",
+              "ready_endpoints": 0,
+              "uncertain_endpoints": 0,
+              "slice_uids": [
+                "8570b4c1-84f8-4d42-9ae4-c1ed95ca5441"
+              ],
+              "slice_versions": [
+                {
+                  "uid": "8570b4c1-84f8-4d42-9ae4-c1ed95ca5441",
+                  "resource_version": "83523662"
+                }
+              ]
+            },
+            "observed_at": "2026-12-10T08:57:59.494864+00:00",
+            "code": "crashloop",
+            "description": "Service/search-e606b32 的可用后端数为 0",
+            "details": [
+              "Pod/worker-7bbc649-f598b4544-hvr26 · app-e18ec1 · 容器反复退出并进入重启退避（CrashLoopBackOff）"
+            ]
+          }
+        ],
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.353,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "case": "readiness_failure",
+    "trial": 1,
+    "namespace": "sre-station-39906133f227",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-3990613",
+      "deployment": "worker-3f22741",
+      "label": "pool-70a6e96",
+      "container": "app-c34b90"
+    },
+    "healthy": {
+      "from": "2026-12-10T08:57:19.611260+00:00",
+      "to": "2026-12-10T08:57:20.231314+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T08:57:30.230955+00:00",
+      "to": "2026-12-10T08:57:30.747937+00:00",
+      "station_codes": [
+        502,
+        502,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "service_endpoints",
+          "title": "Service has no ready endpoints: search-3990613",
+          "service": "search-3990613"
+        },
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: worker-3f22741-6b5f84cc4-k66jl (NotReady)",
+          "service": "worker-3f22741-6b5f84cc4-k66jl"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Unhealthy: Pod/worker-3f22741-6b5f84cc4-k66jl",
+          "service": "worker-3f22741-6b5f84cc4-k66jl"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-1a40d3d7",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-39906133f227 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.342,
+        "diagnosis_status": "requires_review",
+        "service_findings": [
+          {
+            "scope": {
+              "namespace": "sre-station-39906133f227",
+              "service": "search-3990613",
+              "uid": "25d1ab58-d791-43d0-a535-5bccf725bd2f"
+            },
+            "endpoint_observation": {
+              "status": "unavailable",
+              "namespace": "sre-station-39906133f227",
+              "service": "search-3990613",
+              "service_uid": "25d1ab58-d791-43d0-a535-5bccf725bd2f",
+              "service_resource_version": "83523170",
+              "ready_endpoints": 0,
+              "uncertain_endpoints": 0,
+              "slice_uids": [
+                "56594d70-df75-4e08-9abe-af811a065c8e"
+              ],
+              "slice_versions": [
+                {
+                  "uid": "56594d70-df75-4e08-9abe-af811a065c8e",
+                  "resource_version": "83523603"
+                }
+              ]
+            },
+            "observed_at": "2026-12-10T08:58:11.054205+00:00",
+            "code": "readiness_failure",
+            "description": "Service/search-3990613 的可用后端数为 0",
+            "details": [
+              "Pod/worker-3f22741-6b5f84cc4-k66jl · Ready=False，近两分钟内 kubelet 报告就绪探针失败"
+            ]
+          }
+        ],
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.342,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "case": "selector",
+    "trial": 1,
+    "namespace": "sre-station-5c551016e3eb",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-5c55101",
+      "deployment": "worker-6e3eb4c",
+      "label": "pool-eeb2d5c",
+      "container": "app-379978"
+    },
+    "healthy": {
+      "from": "2026-12-10T08:57:19.585412+00:00",
+      "to": "2026-12-10T08:57:20.262582+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T08:57:29.221553+00:00",
+      "to": "2026-12-10T08:57:30.833544+00:00",
+      "station_codes": [
+        502,
+        502,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "service_endpoints",
+          "title": "Service has no ready endpoints: search-5c55101",
+          "service": "search-5c55101"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-c2334425",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-5c551016e3eb 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.342,
+        "diagnosis_status": "requires_review",
+        "service_findings": [
+          {
+            "scope": {
+              "namespace": "sre-station-5c551016e3eb",
+              "service": "search-5c55101",
+              "uid": "a0804ae6-c1e9-4bb4-8c96-aa7b6f96afe6"
+            },
+            "endpoint_observation": {
+              "status": "unavailable",
+              "namespace": "sre-station-5c551016e3eb",
+              "service": "search-5c55101",
+              "service_uid": "a0804ae6-c1e9-4bb4-8c96-aa7b6f96afe6",
+              "service_resource_version": "83523578",
+              "ready_endpoints": 0,
+              "uncertain_endpoints": 0,
+              "slice_uids": [
+                "0a3a2503-b1d9-4785-8673-6b969516780b"
+              ],
+              "slice_versions": [
+                {
+                  "uid": "0a3a2503-b1d9-4785-8673-6b969516780b",
+                  "resource_version": "83523581"
+                }
+              ]
+            },
+            "observed_at": "2026-12-10T08:58:11.328357+00:00",
+            "code": "selector_without_matching_pods",
+            "description": "Service/search-5c55101 的可用后端数为 0",
+            "details": [
+              "当前 Service 选择器未匹配任何现存 Pod，未找到匹配的 Deployment 模板"
+            ]
+          }
+        ],
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.342,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "case": "target_port",
+    "trial": 1,
+    "namespace": "sre-station-306c9e8f23f4",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-306c9e8",
+      "deployment": "worker-f23f44c",
+      "label": "pool-7cb76d9",
+      "container": "app-69c5f6"
+    },
+    "healthy": {
+      "from": "2026-12-10T08:57:18.567388+00:00",
+      "to": "2026-12-10T08:57:19.234291+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T08:57:27.933637+00:00",
+      "to": "2026-12-10T08:57:28.721511+00:00",
+      "station_codes": [
+        502,
+        502,
+        502
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-a5e961ef",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-306c9e8f23f4 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.342,
+        "diagnosis_status": "requires_review",
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.342,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "degraded"
+        }
+      ]
+    }
+  },
+  {
+    "case": "missing_config",
+    "trial": 1,
+    "namespace": "sre-station-21121bb237d4",
+    "namespace_removed": true,
+    "targets": {
+      "service": "search-21121bb",
+      "deployment": "worker-237d442",
+      "label": "pool-049bc99",
+      "container": "app-53abbf"
+    },
+    "healthy": {
+      "from": "2026-12-10T08:57:18.574961+00:00",
+      "to": "2026-12-10T08:57:19.234597+00:00",
+      "station_codes": [
+        200,
+        200,
+        200
+      ],
+      "station_valid": [
+        true,
+        true,
+        true
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "fault": {
+      "from": "2026-12-10T08:57:28.175483+00:00",
+      "to": "2026-12-10T08:57:29.699734+00:00",
+      "station_codes": [
+        502,
+        502,
+        504
+      ],
+      "station_valid": [
+        false,
+        false,
+        false
+      ],
+      "route_valid": [
+        true,
+        true,
+        true
+      ],
+      "signals": [
+        {
+          "source": "service_endpoints",
+          "title": "Service has no ready endpoints: search-21121bb",
+          "service": "search-21121bb"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Unhealthy: Pod/worker-237d442-58d97b7f49-tjh2m",
+          "service": "worker-237d442-58d97b7f49-tjh2m"
+        },
+        {
+          "source": "k8s_event",
+          "title": "Failed: Pod/worker-237d442-799b977774-g225m",
+          "service": "worker-237d442-799b977774-g225m"
+        },
+        {
+          "source": "pod_health",
+          "title": "Unhealthy Pod: worker-237d442-799b977774-g225m (CreateContainerConfigError)",
+          "service": "worker-237d442-799b977774-g225m"
+        }
+      ],
+      "degraded": false,
+      "cached": false,
+      "scan_error": null
+    },
+    "rca": {
+      "run_id": "rca-4f168cd7",
+      "status": "completed",
+      "diagnosis": {
+        "root_cause": "命名空间 sre-station-21121bb237d4 的本次调查 的根因尚未完成模型核验；模型报告不可用，现有观测和候选仅供人工复核。",
+        "fault_type": "unknown",
+        "confidence": 0.342,
+        "diagnosis_status": "requires_review",
+        "service_findings": [
+          {
+            "scope": {
+              "namespace": "sre-station-21121bb237d4",
+              "service": "search-21121bb",
+              "uid": "d6d32cfe-1d3c-42c9-b901-6da91a49e6d2"
+            },
+            "endpoint_observation": {
+              "status": "unavailable",
+              "namespace": "sre-station-21121bb237d4",
+              "service": "search-21121bb",
+              "service_uid": "d6d32cfe-1d3c-42c9-b901-6da91a49e6d2",
+              "service_resource_version": "83523158",
+              "ready_endpoints": 0,
+              "uncertain_endpoints": 0,
+              "slice_uids": [
+                "9bba1a8b-110f-47a5-ae13-513431a38a3c"
+              ],
+              "slice_versions": [
+                {
+                  "uid": "9bba1a8b-110f-47a5-ae13-513431a38a3c",
+                  "resource_version": "83523626"
+                }
+              ]
+            },
+            "observed_at": "2026-12-10T08:57:58.624537+00:00",
+            "code": "missing_config",
+            "description": "Service/search-21121bb 的可用后端数为 0",
+            "details": [
+              "Pod/worker-237d442-799b977774-g225m · app-53abbf · 找不到容器引用的 ConfigMap/settings-e6953abbf（CreateContainerConfigError）"
+            ]
+          }
+        ],
+        "automation_gate": {
+          "allowed": false,
+          "blockers": [
+            "reviewer_failed_or_invalid",
+            "incomplete_model_execution",
+            "quality_review_required",
+            "collaboration_review_required"
+          ]
+        },
+        "model_response_validation": {
+          "status": "requires_review",
+          "incomplete_responses": [],
+          "call_timeouts": 0,
+          "failed_calls": [
+            {
+              "code": "provider_payment_required",
+              "status_code": 402
+            }
+          ],
+          "failed_stages": [
+            {
+              "stage": "hypothesis_generation",
+              "code": "hypothesis_generation_failed"
+            },
+            {
+              "stage": "investigation_plan",
+              "code": "model_plan_unavailable_or_invalid"
+            },
+            {
+              "stage": "final_report",
+              "code": "provider_payment_required"
+            }
+          ],
+          "confidence_before_cap": 0.342,
+          "confidence_cap": 0.65
+        }
+      },
+      "phases": [
+        {
+          "event": "phase_start",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "ALERT_COMPRESSION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CONTEXT_RETRIEVAL",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "HYPOTHESIS_GENERATION",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "INVESTIGATION_ITER_1",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "CORRELATION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "GRAPH_RCA",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "FINAL_REPORT",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "FINAL_REPORT",
+          "status": "degraded"
+        },
+        {
+          "event": "phase_start",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "COLLABORATION_REFLECTION",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "QUALITY_JUDGE",
+          "status": null
+        },
+        {
+          "event": "phase_start",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": null
+        },
+        {
+          "event": "phase_complete",
+          "name": "KUBERNETES_SERVICE_VERIFICATION",
+          "status": "completed"
+        }
+      ]
+    }
+  }
+]

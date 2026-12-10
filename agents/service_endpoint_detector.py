@@ -6,6 +6,109 @@ _NAME = re.compile(r'^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$')
 _NAMESPACE = re.compile(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$')
 
 
+def _complete_items(listing):
+    if not isinstance(listing, dict):
+        return None
+    meta = listing.get('metadata') or {}
+    items = listing.get('items')
+    if (not isinstance(meta, dict) or meta.get('continue') or not isinstance(items, list)
+            or len(items) > 2048 or any(not isinstance(item, dict) for item in items)):
+        return None
+    return items
+
+
+def observe_namespace_endpoints(kubectl, namespace):
+    """Read two bounded namespace inventories and join slices by Service UID."""
+    if kubectl is None or not isinstance(namespace, str) or not _NAMESPACE.fullmatch(namespace):
+        return []
+    try:
+        inventories = []
+        for resource in ('services', 'endpointslices'):
+            result = kubectl.execute(command=f'get {resource} -o json', namespace=namespace, timeout=2)
+            if not result.success:
+                return []
+            rows = _complete_items(json.loads(result.data) if isinstance(result.data, str) else result.data)
+            if rows is None:
+                return []
+            inventories.append(rows)
+        services, slices = inventories
+        by_service = {}
+        for item in slices:
+            metadata = item.get('metadata') or {}
+            labels = metadata.get('labels') if isinstance(metadata, dict) else {}
+            name = labels.get('kubernetes.io/service-name') if isinstance(labels, dict) else None
+            if isinstance(name, str) and name:
+                by_service.setdefault(name, []).append(item)
+        states = []
+        seen = set()
+        for service in services:
+            meta, spec = service.get('metadata'), service.get('spec')
+            if service.get('kind') != 'Service' or not isinstance(meta, dict) or not isinstance(spec, dict):
+                return []
+            name, uid, version = meta.get('name'), meta.get('uid'), meta.get('resourceVersion')
+            if (meta.get('namespace') != namespace or not isinstance(name, str) or not _NAME.fullmatch(name)
+                    or not isinstance(uid, str) or not uid or not isinstance(version, str) or not version
+                    or name in seen):
+                return []
+            seen.add(name)
+            if (meta.get('deletionTimestamp') or not isinstance(spec.get('selector'), dict) or not spec['selector']
+                    or spec.get('type') == 'ExternalName' or spec.get('publishNotReadyAddresses') is True):
+                continue
+            states.append(_endpoint_state(by_service.get(name, []), namespace, name, uid, version))
+        return states
+    except (ValueError, TypeError, AttributeError, TimeoutError):
+        return []
+
+
+def _endpoint_state(items, namespace, service, service_uid, resource_version):
+    if not items or len(items) > 1000:
+        return {'status': 'unknown', 'reason': 'missing_or_incomplete_endpointslice_list'}
+    ready = uncertain = 0
+    seen = set()
+    slice_versions = []
+    for item in items:
+        if not isinstance(item, dict):
+            return {'status': 'unknown', 'reason': 'invalid_endpointslice'}
+        m = item.get('metadata') or {}
+        if not isinstance(m, dict):
+            return {'status': 'unknown', 'reason': 'invalid_endpointslice_metadata'}
+        refs = m.get('ownerReferences') or []
+        owners = [r for r in refs if isinstance(r, dict) and r.get('controller') is True] if isinstance(refs, list) else []
+        labels = m.get('labels') or {}
+        if (item.get('kind') != 'EndpointSlice' or m.get('namespace') != namespace
+                or not isinstance(m.get('uid'), str) or not m['uid'].strip()
+                or not isinstance(m.get('resourceVersion'), str) or not m['resourceVersion'].strip()
+                or m.get('deletionTimestamp')
+                or m['uid'] in seen or not isinstance(labels, dict)
+                or labels.get('kubernetes.io/service-name') != service or len(owners) != 1
+                or owners[0].get('kind') != 'Service' or owners[0].get('name') != service
+                or owners[0].get('uid') != service_uid or 'endpoints' not in item):
+            return {'status': 'unknown', 'reason': 'endpointslice_identity_unverified'}
+        seen.add(m['uid'])
+        slice_versions.append({'uid': m['uid'], 'resource_version': m['resourceVersion']})
+        endpoints = item['endpoints']
+        if endpoints is None:
+            endpoints = []
+        if not isinstance(endpoints, list):
+            return {'status': 'unknown', 'reason': 'invalid_endpoint_array'}
+        for endpoint in endpoints:
+            if not isinstance(endpoint, dict) or not isinstance(endpoint.get('conditions'), dict):
+                uncertain += 1
+                continue
+            condition = endpoint['conditions']
+            if condition.get('terminating') is True:
+                continue
+            if condition.get('ready') is True:
+                ready += 1
+            elif condition.get('ready') is not False:
+                uncertain += 1
+    status = 'healthy' if ready else 'unknown' if uncertain else 'unavailable'
+    return {'status': status, 'namespace': namespace, 'service': service, 'service_uid': service_uid,
+            'service_resource_version': resource_version, 'ready_endpoints': ready,
+            'uncertain_endpoints': uncertain, 'slice_uids': sorted(seen),
+            'slice_versions': sorted(slice_versions, key=lambda row: row['uid'])}
+
+
 def inspect_service_endpoints(kubectl, namespace, service, service_uid):
     """Return healthy/unavailable/unknown; missing data is never an outage."""
     if (not isinstance(namespace, str) or not _NAMESPACE.fullmatch(namespace)
@@ -36,54 +139,8 @@ def inspect_service_endpoints(kubectl, namespace, service, service_uid):
         listing = json.loads(response.data) if isinstance(response.data, str) else response.data
         if not isinstance(listing, dict) or not isinstance(listing.get('items'), list):
             return {'status': 'unknown', 'reason': 'invalid_endpointslice_response'}
-        items = listing['items']
-        listing_meta = listing.get('metadata') or {}
-        if not isinstance(listing_meta, dict) or listing_meta.get('continue') or not 1 <= len(items) <= 1000:
-            return {'status': 'unknown', 'reason': 'missing_or_incomplete_endpointslice_list'}
-        ready = uncertain = 0
-        seen = set()
-        slice_versions = []
-        for item in items:
-            if not isinstance(item, dict):
-                return {'status': 'unknown', 'reason': 'invalid_endpointslice'}
-            m = item.get('metadata') or {}
-            if not isinstance(m, dict):
-                return {'status': 'unknown', 'reason': 'invalid_endpointslice_metadata'}
-            refs = m.get('ownerReferences') or []
-            owners = [r for r in refs if isinstance(r, dict) and r.get('controller') is True] if isinstance(refs, list) else []
-            labels = m.get('labels') or {}
-            if (item.get('kind') != 'EndpointSlice' or m.get('namespace') != namespace
-                    or not isinstance(m.get('uid'), str) or not m['uid'].strip()
-                    or not isinstance(m.get('resourceVersion'), str) or not m['resourceVersion'].strip()
-                    or m.get('deletionTimestamp')
-                    or m['uid'] in seen or not isinstance(labels, dict)
-                    or labels.get('kubernetes.io/service-name') != service or len(owners) != 1
-                    or owners[0].get('kind') != 'Service' or owners[0].get('name') != service
-                    or owners[0].get('uid') != service_uid or 'endpoints' not in item):
-                return {'status': 'unknown', 'reason': 'endpointslice_identity_unverified'}
-            seen.add(m['uid'])
-            slice_versions.append({'uid': m['uid'], 'resource_version': m['resourceVersion']})
-            endpoints = item['endpoints']
-            if endpoints is None:
-                endpoints = []
-            if not isinstance(endpoints, list):
-                return {'status': 'unknown', 'reason': 'invalid_endpoint_array'}
-            for endpoint in endpoints:
-                if not isinstance(endpoint, dict) or not isinstance(endpoint.get('conditions'), dict):
-                    uncertain += 1
-                    continue
-                condition = endpoint['conditions']
-                if condition.get('terminating') is True:
-                    continue
-                if condition.get('ready') is True:
-                    ready += 1
-                elif condition.get('ready') is not False:
-                    uncertain += 1
-        status = 'healthy' if ready else 'unknown' if uncertain else 'unavailable'
-        return {'status': status, 'namespace': namespace, 'service': service, 'service_uid': service_uid,
-                'service_resource_version': meta['resourceVersion'], 'ready_endpoints': ready,
-                'uncertain_endpoints': uncertain, 'slice_uids': sorted(seen),
-                'slice_versions': sorted(slice_versions, key=lambda row: row['uid'])}
+        items = _complete_items(listing)
+        return _endpoint_state(items or [], namespace, service, service_uid, meta['resourceVersion'])
     except (ValueError, TypeError, KeyError, AttributeError):
         return {'status': 'unknown', 'reason': 'malformed_or_unavailable_observation'}
     except Exception:

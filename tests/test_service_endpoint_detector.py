@@ -93,3 +93,27 @@ class ServiceEndpointDetectorTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_namespace_discovery_joins_endpoint_slices_to_service_uid():
+    from agents.service_endpoint_detector import observe_namespace_endpoints
+
+    service, slices = fixture()
+    calls = []
+
+    class Inventory:
+        def execute(self, *, command, namespace, timeout):
+            calls.append((namespace, command))
+            value = {'items': [service]} if command == 'get services -o json' else slices
+            return ToolResult(success=True, data=json.dumps(value))
+
+    kube = Inventory()
+    assert observe_namespace_endpoints(kube, '') == []
+    assert not calls
+    assert observe_namespace_endpoints(kube, 'testbed')[0]['status'] == 'healthy'
+    slices['items'][0]['endpoints'] = []
+    assert observe_namespace_endpoints(kube, 'testbed')[0]['status'] == 'unavailable'
+    slices['items'][0]['metadata']['ownerReferences'][0]['uid'] = 'prior-service'
+    assert observe_namespace_endpoints(kube, 'testbed')[0]['status'] == 'unknown'
+    slices['metadata']['continue'] = 'some-page-token'
+    assert observe_namespace_endpoints(kube, 'testbed') == []

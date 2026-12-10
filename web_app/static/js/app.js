@@ -4508,6 +4508,7 @@ const PHASE_NAMES = {
     9:'自愈修复',
     10:'协作反思',
     11:'诊断闭环',
+    12:'Service 现场核验',
     agent_skill_context_retrieval:'上下文检索',
     agent_skill_context:'上下文解析',
     agent_skill_hypothesis:'假设生成',
@@ -4806,6 +4807,19 @@ function renderRCAFinalResult(result) {
     if (needsReview) html += '<p class="text-muted">诊断尚有未满足的通用准入条件；实际动作和恢复状态以对象策略与下方记录为准。</p>';
     if (rca.model_response_validation?.failed_calls?.length || rca.model_response_validation?.failed_stages?.length) {
         html += '<div class="rca-remediation rca-model-failure" role="status"><strong>模型调用或报告生成失败</strong><p>本次模型执行未完成，现有观测与候选仅供人工复核，自动动作已阻断。</p></div>';
+    }
+    if (Array.isArray(rca.service_findings) && rca.service_findings.length) {
+        html += '<section class="rca-remediation" aria-label="Kubernetes 现场核验"><h4>Kubernetes 现场核验</h4>';
+        for (const finding of rca.service_findings) {
+            const scope = finding.scope || {};
+            const slices = finding.endpoint_observation?.slice_versions || [];
+            html += `<p><strong>${escapeHtml(finding.description)}</strong> · ${escapeHtml(scope.namespace || '')}</p>
+                <ul>${(finding.details || []).map(detail => `<li>${escapeHtml(detail)}</li>`).join('')}</ul>
+                <details><summary>Service 与 EndpointSlice 观测</summary>
+                    <pre>${escapeHtml(JSON.stringify({observed_at:finding.observed_at, service_uid:scope.uid,
+                        service_resource_version:finding.endpoint_observation?.service_resource_version, slices}, null, 2))}</pre></details>`;
+        }
+        html += '</section>';
     }
     if (rca.citation_validation) {
         const citation = rca.citation_validation;
