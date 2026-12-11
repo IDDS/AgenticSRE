@@ -26,6 +26,9 @@ from skill_runtime.pod_termination_evidence import observed_terminations
 from tools.base_tool import ToolResult
 from tools.llm_receipt import JSONCompletion
 from tools.llm_client import ModelCallError, TERMINAL_PROVIDER_ERRORS
+from agents.service_resource_evidence import (
+    CPU_THROTTLE_SIGNAL, describe_service_cpu_pressure, observe_service_cpu_pressure,
+)
 from orchestrator.confidence_calibrator import calibrate_rca_confidence
 from orchestrator.skill_review import review_skill_diagnosis
 from orchestrator.skill_scale_evidence import assess_scale_zero_evidence
@@ -112,6 +115,8 @@ class SkillAgentResult:
             "skill_runtime_result": self.skill_runtime_result,
             "agent_skill_bridge": self.agent_skill_bridge,
             "agent_evidence": self.agent_evidence,
+            "resource_observations": (self.agent_evidence.get('agent_evidence_collection') or {}).get(
+                'resource_observations', []),
             "events": self.events,
             "diagnostic_strategy": self.agent_evidence.get("diagnostic_strategy") or {},
             "history_retrieval": next((event['data'] for event in reversed(self.events)
@@ -136,6 +141,7 @@ class SkillAgent:
         context_provider: Optional[ContextProvider] = None,
         llm_client: Any = None,
         llm_timeout_s: Optional[float] = None,
+        detection_thresholds: Optional[Dict[str, Any]] = None,
     ) -> None:
         self.registry = registry
         self.skills_dir = Path(skills_dir)
@@ -147,6 +153,7 @@ class SkillAgent:
         self.events: List[Dict[str, Any]] = []
         self._last_context: Dict[str, Any] = {}
         self.llm_hypothesis_timeout_s = float(llm_timeout_s or 90)
+        self.detection_thresholds = detection_thresholds or {}
         self.require_llm = True
         self._last_decision: Dict[str, Any] = {}
         self._model_failure: Dict[str, Any] = {}
@@ -212,6 +219,18 @@ class SkillAgent:
             "checks": [],
         }
         evidence = self.collect_evidence(request, verification_plan=verification_plan)
+        payload = workflow.get('payload') if isinstance(workflow.get('payload'), dict) else {}
+        if (hypotheses and set(stages) <= {'detect', 'diagnose'} and 'diagnose' in stages
+                and (payload.get('domain') or workflow.get('domain')) == 'k8s'
+                and (payload.get('cluster_id') or payload.get('target_cluster_id'))
+                and request.namespace and payload.get('namespace') == request.namespace):
+            observations = observe_service_cpu_pressure(
+                self.registry, request.namespace, payload.get('service'), self.detection_thresholds)
+            if observations:
+                evidence['agent_evidence_collection']['resource_observations'] = observations
+                for observation in observations:
+                    self._emit({'event': 'evidence', 'agent': self.name, 'source': 'prometheus',
+                                'summary': describe_service_cpu_pressure(observation), 'success': True})
         skill_result = self.select_and_invoke_skills(
             request,
             evidence=evidence,
@@ -473,6 +492,7 @@ class SkillAgent:
                         "evidence_summary": {
                             "observation": payload.get("observation") if isinstance(payload.get("observation"), dict) else {},
                             "signals": payload.get("evidence") if isinstance(payload.get("evidence"), list) else [],
+                            "resource_observations": (evidence.get("agent_evidence_collection") or {}).get("resource_observations", []),
                             "readonly_checks": [
                                 {
                                     "command": item.get("command"),
@@ -577,7 +597,10 @@ class SkillAgent:
                     "summary": "LLM 已确认 Top1 但省略 Skill 调用，已选择与真实只读证据匹配的专项 Skill 做独立验证。",
                     "skill_id": evidence_call["skill_id"],
                 })
-        elif evidence_call and valid_call_ids[0] != evidence_call["skill_id"]:
+        elif (evidence_call and valid_call_ids[0] != evidence_call["skill_id"]
+                and (evidence_call["skill_id"] != 'k8s.resource_pressure'
+                     or valid_call_ids[0].startswith(('generic.', 'tool.'))
+                     or valid_call_ids[0] == 'k8s.service_unavailable')):
             llm_selection = selection
             calls = [evidence_call]
             selection_mode = "agent_evidence_specificity_override"
@@ -793,6 +816,15 @@ class SkillAgent:
             item for item in command_records
             if isinstance(item, dict) and item.get("success") and item.get("sample")
         ]
+        resource = (evidence.get('agent_evidence_collection') or {}).get('resource_observations', [])
+        if (set(requested_stages) <= {'detect', 'diagnose'}
+                and any(row.get('signal') == CPU_THROTTLE_SIGNAL for row in resource)
+                and any(item.get('id') == 'k8s.resource_pressure' for item in catalog)):
+            return {
+                'skill_id': 'k8s.resource_pressure',
+                'stages': requested_stages,
+                'reason': '就绪后端 Pod 的节流指标超过阈值，调用资源压力 Skill 检查资源证据。',
+            }
         if not observed:
             return None
 

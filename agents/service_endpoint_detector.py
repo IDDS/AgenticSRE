@@ -60,10 +60,11 @@ def observe_namespace_endpoints(kubectl, namespace):
         return []
 
 
-def _endpoint_state(items, namespace, service, service_uid, resource_version):
+def _endpoint_state(items, namespace, service, service_uid, resource_version, *, include_ready_pods=False):
     if not items or len(items) > 1000:
         return {'status': 'unknown', 'reason': 'missing_or_incomplete_endpointslice_list'}
     ready = uncertain = 0
+    ready_pods = set()
     seen = set()
     slice_versions = []
     for item in items:
@@ -100,20 +101,38 @@ def _endpoint_state(items, namespace, service, service_uid, resource_version):
                 continue
             if condition.get('ready') is True:
                 ready += 1
+                if include_ready_pods:
+                    ref = endpoint.get('targetRef')
+                    if (isinstance(ref, dict) and ref.get('kind') == 'Pod'
+                            and ref.get('namespace') == namespace
+                            and isinstance(ref.get('name'), str) and _NAME.fullmatch(ref['name'])
+                            and isinstance(ref.get('uid'), str) and 0 < len(ref['uid']) <= 256):
+                        ready_pods.add((ref['name'], ref['uid']))
             elif condition.get('ready') is not False:
                 uncertain += 1
     status = 'healthy' if ready else 'unknown' if uncertain else 'unavailable'
     return {'status': status, 'namespace': namespace, 'service': service, 'service_uid': service_uid,
             'service_resource_version': resource_version, 'ready_endpoints': ready,
             'uncertain_endpoints': uncertain, 'slice_uids': sorted(seen),
-            'slice_versions': sorted(slice_versions, key=lambda row: row['uid'])}
+            'slice_versions': sorted(slice_versions, key=lambda row: row['uid']),
+            **({'ready_pods': sorted(ready_pods)} if include_ready_pods else {})}
 
 
 def inspect_service_endpoints(kubectl, namespace, service, service_uid):
     """Return healthy/unavailable/unknown; missing data is never an outage."""
+    if not isinstance(service_uid, str) or not service_uid.strip() or len(service_uid) > 256:
+        return {'status': 'unknown', 'reason': 'invalid_watched_identity'}
+    return _inspect_service_endpoints(kubectl, namespace, service, service_uid)
+
+
+def observe_service_backend_pods(kubectl, namespace, service):
+    """Resolve the requested Service and collect its ready EndpointSlice Pod identities."""
+    return _inspect_service_endpoints(kubectl, namespace, service, None, include_ready_pods=True)
+
+
+def _inspect_service_endpoints(kubectl, namespace, service, service_uid, *, include_ready_pods=False):
     if (not isinstance(namespace, str) or not _NAMESPACE.fullmatch(namespace)
-            or not isinstance(service, str) or not _NAME.fullmatch(service)
-            or not isinstance(service_uid, str) or not service_uid.strip() or len(service_uid) > 256):
+            or not isinstance(service, str) or not _NAME.fullmatch(service)):
         return {'status': 'unknown', 'reason': 'invalid_watched_identity'}
     if kubectl is None:
         return {'status': 'unknown', 'reason': 'kubectl_unavailable'}
@@ -127,7 +146,9 @@ def inspect_service_endpoints(kubectl, namespace, service, service_uid):
         meta, spec = data.get('metadata') or {}, data.get('spec') or {}
         if (data.get('kind') != 'Service' or not isinstance(meta, dict) or not isinstance(spec, dict)
                 or meta.get('namespace') != namespace or meta.get('name') != service
-                or meta.get('uid') != service_uid or not isinstance(meta.get('resourceVersion'), str)
+                or not isinstance(meta.get('uid'), str) or not meta['uid'].strip() or len(meta['uid']) > 256
+                or (service_uid is not None and meta['uid'] != service_uid)
+                or not isinstance(meta.get('resourceVersion'), str)
                 or not meta['resourceVersion'].strip()
                 or meta.get('deletionTimestamp') or not isinstance(spec.get('selector'), dict)
                 or not spec.get('selector') or spec.get('type') == 'ExternalName'):
@@ -140,7 +161,8 @@ def inspect_service_endpoints(kubectl, namespace, service, service_uid):
         if not isinstance(listing, dict) or not isinstance(listing.get('items'), list):
             return {'status': 'unknown', 'reason': 'invalid_endpointslice_response'}
         items = _complete_items(listing)
-        return _endpoint_state(items or [], namespace, service, service_uid, meta['resourceVersion'])
+        return _endpoint_state(items or [], namespace, service, meta['uid'], meta['resourceVersion'],
+                               include_ready_pods=include_ready_pods)
     except (ValueError, TypeError, KeyError, AttributeError):
         return {'status': 'unknown', 'reason': 'malformed_or_unavailable_observation'}
     except Exception:

@@ -85,20 +85,27 @@ def pod_memory_limit_ratio(namespace='', pod_pattern=''):
     return '(' + primary + ') or on (namespace,pod) (' + fallback + ')'
 
 
-def cpu_throttle_ratio(namespace=''):
+def cpu_throttle_ratio(namespace='', pod_pattern=''):
     """Share of active CPU quota periods that were throttled in the last minute."""
-    labels = _labels(namespace)
+    labels = _labels(namespace, pod_pattern)
     throttled = ('sum by (namespace,pod) (rate(container_cpu_cfs_throttled_periods_total{'
                  + labels + '}[1m]))')
     periods = ('sum by (namespace,pod) (rate(container_cpu_cfs_periods_total{'
                + labels + '}[1m]))')
     return throttled + ' / (' + periods + ' > 0)'
 
-def cpu_pressure_ratio(namespace, *, min_age_seconds, min_utilization):
+def cpu_pressure_ratio(namespace, *, min_age_seconds, min_utilization, pod_pattern=''):
     """Keep raw throttling for pods with enough age and concurrent quota utilization."""
     pod_start = ('max by (namespace,pod) (kube_pod_start_time{'
-                 + _labels(namespace) + '})')
-    quota_use = pod_cpu_limit_ratio(namespace, cgroup_window='1m')
-    return (f'({cpu_throttle_ratio(namespace)}) and on (namespace,pod) '
+                 + _labels(namespace, pod_pattern) + '})')
+    quota_use = pod_cpu_limit_ratio(namespace, pod_pattern, cgroup_window='1m')
+    return (f'({cpu_throttle_ratio(namespace, pod_pattern)}) and on (namespace,pod) '
             f'((time() - {pod_start}) >= {min_age_seconds}) and on (namespace,pod) '
             f'(({quota_use}) >= {min_utilization})')
+
+
+def backend_cpu_pressure_ratio(namespace, pod_pattern, *, min_age_seconds, min_utilization):
+    pressure = cpu_pressure_ratio(namespace, pod_pattern=pod_pattern,
+                                  min_age_seconds=min_age_seconds, min_utilization=min_utilization)
+    return (f'({pressure}) * on (namespace,pod) group_left(pod_uid) '
+            f'{_current_pods(namespace, pod_pattern)}')

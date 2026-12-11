@@ -11754,6 +11754,7 @@ async def rca_run(request: Request):
                 context_provider=_agent_skill_context_provider,
                 llm_client=llm_client,
                 llm_timeout_s=agent_llm_timeout_s,
+                detection_thresholds=agent_cfg.detection.thresholds,
             )
             result = agent.run(SkillAgentRequest(
                 query=query,

@@ -4823,6 +4823,16 @@ function renderRCAFinalResult(result) {
     if (rca.model_response_validation?.failed_calls?.length || rca.model_response_validation?.failed_stages?.length) {
         html += '<div class="rca-remediation rca-model-failure" role="status"><strong>模型调用或报告生成失败</strong><p>本次模型执行未完成，现有观测与候选仅供人工复核，自动动作已阻断。</p></div>';
     }
+    const backendPressure = Array.isArray(rca.resource_observations)
+        ? rca.resource_observations.filter(row => row.signal === 'service_backend_cpu_throttle')
+        : [];
+    if (backendPressure.length) {
+        html += `<section class="rca-remediation" aria-label="后端资源观测"><h4>后端资源观测</h4>
+            <ul>${backendPressure.map(row => `<li>Service/${escapeHtml(row.service)} · Pod/${escapeHtml(row.pod)} ·
+                近一分钟 CPU 节流 ${escapeHtml(formatConfidence(row.cpu_throttle_ratio))}（阈值 ${escapeHtml(formatConfidence(row.threshold))}）</li>`).join('')}</ul>
+            <p class="text-muted">Pod 已与就绪端点的 UID 核对，业务影响待结合请求指标或探测结果核验。</p>
+            </section>`;
+    }
     if (Array.isArray(rca.service_findings) && rca.service_findings.length) {
         html += '<section class="rca-remediation" aria-label="Kubernetes 现场核验"><h4>Kubernetes 现场核验</h4>';
         for (const finding of rca.service_findings) {

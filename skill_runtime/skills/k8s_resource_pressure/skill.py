@@ -2,9 +2,25 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Tuple
 
+from agents.service_resource_evidence import CPU_THROTTLE_SIGNAL, describe_service_cpu_pressure
+
 
 def _payload(context: Dict[str, Any]) -> Dict[str, Any]:
     return context.get("payload") or {}
+
+
+def _backend_cpu_evidence(payload):
+    evidence = payload.get('agent_evidence')
+    collection = evidence.get('agent_evidence_collection') if isinstance(evidence, dict) else None
+    observations = collection.get('resource_observations') if isinstance(collection, dict) else None
+    return [row for row in observations
+            if isinstance(row, dict) and row.get('signal') == CPU_THROTTLE_SIGNAL
+            and row.get('namespace') == payload.get('namespace') and row.get('service') == payload.get('service')
+            and row.get('service_uid') and row.get('pod_uid') and row.get('pod')
+            and type(row.get('cpu_throttle_ratio')) in (float, int)
+            and type(row.get('threshold')) in (float, int)
+            and 0 <= row['threshold'] <= 1 and 0 < row['cpu_throttle_ratio'] <= 1
+            and row['cpu_throttle_ratio'] >= row['threshold']] if isinstance(observations, list) else []
 
 
 def _text(payload: Dict[str, Any]) -> str:
@@ -115,6 +131,10 @@ def _infer_fault_type(text: str, payload: Dict[str, Any]) -> str:
 
 def detect(context: Dict[str, Any]) -> Dict[str, Any]:
     payload = _payload(context)
+    resource = _backend_cpu_evidence(payload)
+    if resource:
+        return {'status': 'matched', 'confidence': 0.82, 'summary': '就绪后端 Pod 存在 CPU 配额节流',
+                'evidence': [describe_service_cpu_pressure(row) for row in resource]}
     text = _text(payload)
     node_cpu = _number(payload, "node_cpu_usage", "container_cpu_usage")
     node_memory = _number(payload, "node_memory_usage", "container_memory_usage")
@@ -165,6 +185,13 @@ def detect(context: Dict[str, Any]) -> Dict[str, Any]:
 
 def diagnose(context: Dict[str, Any]) -> Dict[str, Any]:
     payload = _payload(context)
+    resource = _backend_cpu_evidence(payload)
+    if resource:
+        descriptions = [describe_service_cpu_pressure(row) for row in resource]
+        return {'status': 'ok', 'confidence': 0.68, 'summary': descriptions[0],
+                'fault_type': 'ContainerCPUThrottle', 'root_cause': descriptions[0],
+                'root_cause_component': resource[0]['pod'], 'evidence': descriptions,
+                'resource_observations': resource}
     diagnosis = payload.get("diagnosis") if isinstance(payload.get("diagnosis"), dict) else {}
     text = _text(payload)
     fault_type = _infer_fault_type(text, payload)
