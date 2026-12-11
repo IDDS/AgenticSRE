@@ -20,7 +20,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional
 from skill_runtime.executor import SkillExecutor
 from skill_runtime.kubectl_safety import readonly_kubectl_args
 from skill_runtime.service_evidence import (
-    collect_service_evidence, decode_projection, projection_request, evidence_sample, evidence_observed_at, observed_entity_catalog, bind_root_entity,
+    collect_service_evidence, decode_projection, projection_command, projection_request, evidence_sample,
+    evidence_observed_at, observed_entity_catalog, bind_root_entity,
 )
 from skill_runtime.pod_termination_evidence import observed_terminations
 from tools.base_tool import ToolResult
@@ -30,11 +31,11 @@ from agents.service_resource_evidence import (
     CPU_THROTTLE_SIGNAL, describe_service_cpu_pressure, observe_service_cpu_pressure,
 )
 from orchestrator.confidence_calibrator import calibrate_rca_confidence
-from orchestrator.skill_review import review_skill_diagnosis
+from orchestrator.skill_review import MAX_RESOURCE_OBSERVATIONS, bind_resource_review_facts, review_skill_diagnosis
 from orchestrator.skill_scale_evidence import assess_scale_zero_evidence
 from orchestrator.skill_followup import collect_followup
 from orchestrator.selector_ownership_evidence import collect_selector_ownership, merge_cited_catalog
-from diagnostic_strategy import InvestigationController, tool_evidence_catalog
+from diagnostic_strategy import InvestigationController, evidence_catalog_item, tool_evidence_catalog
 
 
 EventSink = Callable[[Dict[str, Any]], None]
@@ -1234,13 +1235,42 @@ class SkillAgent:
             if isinstance(evidence.get("agent_evidence_collection"), dict)
             else []
         )
-        hypothesis_before = json.loads(json.dumps(hypotheses, default=str))
-        hypothesis_catalog = tool_evidence_catalog(command_records)
-        success_commands = [item for item in command_records if isinstance(item, dict) and item.get("success")]
         workflow_payload = request.skill_workflow.get('payload') or {}
-        entity_catalog = observed_entity_catalog(command_records,
-            workflow_payload.get('cluster_id') or workflow_payload.get('target_cluster_id') or '',
-            request.namespace or workflow_payload.get('namespace') or 'default')
+        cluster_id = workflow_payload.get('cluster_id') or workflow_payload.get('target_cluster_id') or ''
+        namespace = request.namespace or workflow_payload.get('namespace') or 'default'
+        resources = (evidence.get('agent_evidence_collection') or {}).get('resource_observations') or []
+        # Resource readings are gathered by this Agent, outside incoming
+        # workflow payloads. Add the named, projected Pod read needed to
+        # check the metric's incarnation against the investigation snapshot.
+        entity_catalog = observed_entity_catalog(command_records, cluster_id, namespace)
+        pod_names = {item['name'] for item in entity_catalog if item['kind'] == 'Pod'}
+        for observation in resources[:MAX_RESOURCE_OBSERVATIONS]:
+            if (not isinstance(observation, dict) or observation.get('signal') != CPU_THROTTLE_SIGNAL
+                    or observation.get('namespace') != namespace
+                    or observation.get('service') != workflow_payload.get('service')):
+                continue
+            pod = observation.get('pod')
+            if not isinstance(pod, str) or pod in pod_names:
+                continue
+            try:
+                command = projection_command('Pod', namespace, pod)
+            except ValueError:
+                continue
+            pod_names.add(pod)
+            record = self._run_kubectl(command, namespace, payload=workflow_payload,
+                                       kubectl_available=bool(self.kubectl_runner) or self._tool_available('kubectl'))
+            command_records.append(record)
+            self._emit({'event': 'tool_call', 'agent': self.name, 'tool': 'kubectl',
+                        'command': record['command'], 'namespace': namespace, 'cluster_id': cluster_id,
+                        'success': record['success'], 'executed': record['executed'],
+                        'source': 'resource_observation_identity'})
+        entity_catalog = observed_entity_catalog(command_records, cluster_id, namespace)
+        resource_facts = bind_resource_review_facts(
+            resources, entity_catalog, cluster_id=cluster_id, namespace=namespace)
+        hypothesis_before = json.loads(json.dumps(hypotheses, default=str))
+        resource_catalog = [evidence_catalog_item(item, agent=self.name) for item in resource_facts]
+        hypothesis_catalog = resource_catalog + tool_evidence_catalog(command_records, limit=12 - len(resource_catalog))
+        success_commands = [item for item in command_records if isinstance(item, dict) and item.get("success")]
         service_scope = (evidence.get('agent_evidence_collection') or {}).get('service_scope')
         termination_evidence = observed_terminations(command_records,
             cluster_id=workflow_payload.get('cluster_id') or workflow_payload.get('target_cluster_id') or '',
@@ -1300,6 +1330,7 @@ class SkillAgent:
             # Put observed outputs first so prompt size limits cannot leave the
             # model with only hypotheses and an unexecuted-looking plan.
             "observed_entity_catalog": entity_catalog,
+            "resource_observation_catalog": resource_catalog,
             "service_scope": service_scope,
             "readonly_checks": readonly_checks,
             "hypothesis_evidence_catalog": hypothesis_catalog,
@@ -1320,7 +1351,7 @@ class SkillAgent:
             "output_schema": {
                 "root_cause": "自包含的中文结论：已证实的完整对象名、当前异常状态及因果关系；证据不足则明确说明",
                 "confidence": 0.0,
-                "root_entity": "从 observed_entity_catalog 原样选择 cluster_id/namespace/kind/name/uid/resource_version；根因对象未证实则为 null",
+                "root_entity": "从 observed_entity_catalog 原样选择身份；仅有直接资源观测时可选择被测 Pod 作为资源结论的对象；无可绑定对象时为 null",
                 "reasoning_chain": "中文证据链",
                 "evidence": ["关键证据"],
                 "hypothesis_assessments": [{"id":"已有 H 编号", "confidence":0.5,
@@ -1343,6 +1374,8 @@ class SkillAgent:
                         "只能把已观测的队列、延迟、资源、进程或服务发现异常作为结论。"
                         "readonly_checks 中 success=true 且 sample 非空的条目是已经执行的真实证据，不得称其未执行；"
                         "skill_diagnose_stages 中 status=ok 的结果必须与对应只读输出一起裁决。"
+                        "resource_observation_catalog 只支持该对象在采样窗口内的资源状态；缺少同窗请求指标时，"
+                        "将业务影响和负载成因保持未确定，不得把资源异常等同于业务故障或下游因果关系。"
                         "root_cause 会独立展示，必须保留已证实的实际对象完整名称和导致故障的具体观测状态，"
                         "不能只写‘服务自身故障’等症状概括，也不能把关键定位信息仅放在 reasoning_chain 中。"
                         "currently_ready_pods 来自当前成功执行的 Pod 状态查询；这些 Pod 的旧 Warning 或启动时"
@@ -1546,9 +1579,8 @@ class SkillAgent:
         review_event_start = len(self.events)
         judge = review_skill_diagnosis(root_cause=root, reasoning=reasoning_chain, confidence=confidence,
             root_entity=bound_entity, commands=command_records,
-            cluster_id=workflow_payload.get('cluster_id') or workflow_payload.get('target_cluster_id') or '',
-            namespace=request.namespace or workflow_payload.get('namespace') or 'default',
-            service_scope=service_scope, hypotheses=[h.to_dict() for h in assessed],
+            cluster_id=cluster_id, namespace=namespace, service_scope=service_scope,
+            hypotheses=[h.to_dict() for h in assessed], resource_observations=resources,
             call_model=lambda messages: self._call_llm_json('independent_review', messages, max_tokens=1800,
                 request_timeout_s=self.llm_hypothesis_timeout_s, max_retries=0, require_complete=True))
         judge['skill_review']['provider_receipt'] = next((e.get('provider_receipt') for e in reversed(self.events[review_event_start:])
@@ -1634,9 +1666,8 @@ class SkillAgent:
             review_event_start = len(self.events)
             judge = review_skill_diagnosis(root_cause=root, reasoning=reasoning_chain, confidence=confidence,
                 root_entity=bound_entity, commands=command_records,
-                cluster_id=workflow_payload.get('cluster_id') or workflow_payload.get('target_cluster_id') or '',
-                namespace=request.namespace or workflow_payload.get('namespace') or 'default',
-                service_scope=service_scope, hypotheses=[h.to_dict() for h in assessed],
+                cluster_id=cluster_id, namespace=namespace, service_scope=service_scope,
+                hypotheses=[h.to_dict() for h in assessed], resource_observations=resources,
                 call_model=lambda messages: self._call_llm_json('independent_review', messages, max_tokens=1800,
                     request_timeout_s=min(20, self.llm_hypothesis_timeout_s), max_retries=0, require_complete=True))
             judge['skill_review']['provider_receipt'] = next((e.get('provider_receipt') for e in reversed(self.events[review_event_start:])
@@ -2691,7 +2722,9 @@ class SkillAgent:
         def captured_output(stdout):
             try:
                 if projection_request(command, namespace) is not None:
-                    data = json.dumps(decode_projection(command, namespace, stdout), ensure_ascii=False)
+                    projected = decode_projection(command, namespace, stdout)
+                    record['timestamp'] = projected['observed_at']
+                    data = json.dumps(projected, ensure_ascii=False)
                     return data, evidence_sample(data)
             except (ValueError, TypeError, IndexError):
                 record.update(success=False, error='invalid_service_projection',

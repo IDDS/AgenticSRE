@@ -171,16 +171,19 @@ def observation_semantics(item: dict, *, cluster_id: str = "", namespace: str = 
         entity = _legacy_metric_entity(item, cluster_id=cluster_id, namespace=namespace)
         if entity:
             basis["identity_basis"] = "verified_legacy_metric_labels"
+    backend_metric = signal == "service_backend_cpu_throttle"
     return {"entity": entity, **basis,
-            "observed_at": raw.get("observed_at") or item.get("collected_at") or None,
+            "observed_at": raw.get("observed_at") or item.get("collected_at")
+                or (raw.get("collected_at") if backend_metric else None),
             "event_time": item.get("timestamp") if signal.endswith("warning_event") else None,
-            "sampled_at": item.get("timestamp") if signal == "metric_series_observed" else None,
+            "sampled_at": item.get("timestamp") if signal == "metric_series_observed" or backend_metric else None,
             "resource_version": None if reference else version,
             **({"event_resource_version": version, "referenced_resource_version": reference.get("resourceVersion")}
                if reference else {}),
             "temporality": "historical" if raw.get("previous") or raw.get("stale")
             or item.get("signal_type") == "container_previous_termination" else "observed",
-            "unit": raw.get("unit"), "value_type": raw.get("value_type"),
+            "unit": "ratio" if backend_metric else raw.get("unit"),
+            "value_type": "ratio" if backend_metric else raw.get("value_type"),
             "is_causal_proof": False}
 
 
@@ -283,6 +286,11 @@ def build_investigation(run: dict) -> dict:
     layers = result_envelopes(run)
     report = next((r for r in reversed(layers) if "root_cause" in r), {})
     judge = next((_dict(r.get("judge")) for r in layers if isinstance(r.get("judge"), dict)), {})
+    review = _dict(judge.get("skill_review"))
+    resource_ids = {value for value in _rows(review.get("resource_observation_ids")) if isinstance(value, str)}
+    resource_observations = [item for item in _rows(review.get("resource_observations"))
+                             if isinstance(item, dict) and observation_id(item) in resource_ids]
+    resource_ids = {observation_id(item) for item in resource_observations}
     events = [e for e in _rows(run.get("events")) if isinstance(e, dict)]
     candidates = []
     # New runs preserve the complete collector contract. Legacy review catalogs
@@ -298,14 +306,16 @@ def build_investigation(run: dict) -> dict:
             if event.get("event") == "structured_evidence":
                 candidates.extend((item, "legacy_event_excerpt") for item in _rows(event.get("items")) if isinstance(item, dict))
         for fact in _rows(judge.get("review_evidence")):
-            if isinstance(fact, dict):
+            if isinstance(fact, dict) and observation_id(fact) not in resource_ids:
                 candidates.append(({**fact, "source_agent": fact.get("agent", "review_catalog")}, "review_excerpt"))
     commands = _skill_commands(layers)
     for call in commands:
         candidates.extend((item, "committed_tool") for item in _command_observations(call))
+    candidates.extend((item, "committed_metric") for item in resource_observations)
     # Deduplication must retain complete host observations ahead of matching
     # reviewer excerpts, otherwise topology silently loses valid source data.
-    source_priority = {"collector": 0, "committed_tool": 1, "legacy_event_excerpt": 2, "review_excerpt": 3}
+    source_priority = {"collector": 0, "committed_tool": 1, "committed_metric": 1,
+                       "legacy_event_excerpt": 2, "review_excerpt": 3}
     candidates.sort(key=lambda row: source_priority.get(row[1], 4))
     objects, observations, links, seen = {}, [], [], set()
     for item, origin in candidates:

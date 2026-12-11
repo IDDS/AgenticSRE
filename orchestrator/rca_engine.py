@@ -937,7 +937,7 @@ async def run_rca(
 
         from agents.evidence import make_evidence_item
         from agents.service_resource_evidence import (
-            describe_service_cpu_pressure, observe_service_cpu_pressure,
+            cpu_pressure_evidence_item, observe_service_cpu_pressure,
         )
         from orchestrator.service_findings import named_service, service_findings
         service_name = named_service(incident_query)
@@ -948,14 +948,9 @@ async def run_rca(
         if resource_observations:
             items = []
             for observation in resource_observations:
-                description = describe_service_cpu_pressure(observation)
-                items.append(make_evidence_item(
-                    observation['signal'], description, service=observation['pod'],
-                    source='Prometheus with Kubernetes EndpointSlice and Pod UID',
-                    timestamp=str(observation['timestamp']),
-                    raw_ref={**observation, 'cluster_id': memory_scope.cluster_id,
-                             'kind': 'Pod', 'name': observation['pod'], 'uid': observation['pod_uid']}))
-                emit({'event': 'evidence', 'agent': 'metric_agent', 'summary': description, 'success': True})
+                item = cpu_pressure_evidence_item(observation, memory_scope.cluster_id)
+                items.append(item)
+                emit({'event': 'evidence', 'agent': 'metric_agent', 'summary': item['observation'], 'success': True})
             record = {'evidence_items': items}
             record_evidence('service_resource_agent', record)
             reasoning_evidence = {'service_resource_agent': record, **reasoning_evidence}

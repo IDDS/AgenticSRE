@@ -3,6 +3,7 @@
 import re
 import time
 
+from agents.evidence import make_evidence_item
 from agents.metric_anomaly_detector import DEFAULT_THRESHOLDS
 from agents.pod_metric_queries import backend_cpu_pressure_ratio
 from agents.service_endpoint_detector import observe_service_backend_pods
@@ -55,8 +56,9 @@ def observe_service_cpu_pressure(registry, namespace, service, thresholds):
             continue
         observations.append({
             'signal': CPU_THROTTLE_SIGNAL, 'namespace': namespace, 'service': service,
-            'service_uid': backend['service_uid'], 'pod': pod, 'pod_uid': pod_uid,
-            'cpu_throttle_ratio': ratio, 'timestamp': timestamp, 'threshold': warning,
+            'service_uid': backend['service_uid'], 'service_resource_version': backend['service_resource_version'],
+            'pod': pod, 'pod_uid': pod_uid, 'cpu_throttle_ratio': ratio, 'timestamp': timestamp,
+            'collected_at': now, 'threshold': warning,
         })
     return observations
 
@@ -66,3 +68,12 @@ def describe_service_cpu_pressure(observation):
             f"近一分钟 CPU 配额节流周期占比 {observation['cpu_throttle_ratio']:.1%}，"
             f"阈值 {observation['threshold']:.1%}。该读数描述资源压力，"
             "业务影响仍需结合同窗的延迟、错误率或探测结果核对。")
+
+
+def cpu_pressure_evidence_item(observation, cluster_id):
+    return make_evidence_item(
+        CPU_THROTTLE_SIGNAL, describe_service_cpu_pressure(observation), service=observation['pod'],
+        source='Prometheus with Kubernetes EndpointSlice and Pod UID',
+        timestamp=str(observation['timestamp']),
+        raw_ref={**observation, 'cluster_id': cluster_id, 'kind': 'Pod',
+                 'name': observation['pod'], 'uid': observation['pod_uid']})

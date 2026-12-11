@@ -459,3 +459,20 @@ def test_agent_chain_commits_scoped_trace_and_binds_explicit_root(cluster_key):
     assert all(c['timestamp'] for c in records)
     assert exported['agent_evidence']['agent_evidence_collection']['service_scope']['status'] == 'collected'
     assert any(c['command'].startswith('get deployment/engine ') for c in records)
+
+
+def test_direct_pod_projection_records_host_collection_time():
+    from operational_ontology import committed_tool_observations
+    from orchestrator.skill_agent import SkillAgent
+    from skill_runtime.ontology_history import collection_time
+    from skill_runtime.service_evidence import projection_command
+
+    cluster = Cluster([resource('Pod', 'worker-a', status={'phase': 'Running'})])
+    agent = SkillAgent(registry=None, skills_dir=Path(__file__).parents[1] / 'skill_runtime/skills',
+        kubectl_runner=lambda command, ns, _: cluster.execute('kubectl', command=command, namespace=ns))
+    record = agent._run_kubectl(projection_command('Pod', 'shop', 'worker-a'), 'shop',
+        kubectl_available=True, payload={'cluster_id': 'east'})
+    assert record['success'] is True
+    assert collection_time(record['timestamp']) is not None
+    assert record['timestamp'] == json.loads(record['data'])['observed_at']
+    assert committed_tool_observations(record)[0]['timestamp'] == record['timestamp']

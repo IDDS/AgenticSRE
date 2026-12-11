@@ -744,3 +744,89 @@ def test_selector_followup_is_visible_to_reassessment_and_rejects_unresolved_ids
         assert 'selector_ownership_incomplete' in result['diagnosis']['judge']['review_blockers']
     else:
         assert recorded['items'][0]['observation_ids']==[ref]
+
+
+def cpu_pressure_snapshot():
+    records = commands()
+    pod = copy.deepcopy(records[0])
+    pod['command'] = projection_command('Pod', 'shop', 'worker-a')
+    pod['data'] = json.dumps({
+        'kind': 'Pod', 'projection': PROJECTION, 'observed_at': AT,
+        'metadata': {'namespace': 'shop', 'name': 'worker-a', 'uid': 'worker-a-uid',
+                     'resourceVersion': 'pod-version'},
+        'status': {'phase': 'Running'},
+    })
+    records.append(pod)
+    sample = {
+        'signal': 'service_backend_cpu_throttle', 'namespace': 'shop',
+        'service': 'gateway', 'service_uid': 'gateway-Service-uid', 'service_resource_version': 'opaque-a',
+        'pod': 'worker-a', 'pod_uid': 'worker-a-uid', 'cpu_throttle_ratio': .93,
+        'threshold': .25, 'timestamp': 1793066400.0, 'collected_at': 1793066403.0,
+    }
+    return records, sample
+
+
+def test_resource_metric_enters_independent_review_without_authorizing_recovery():
+    from operational_ontology import build_investigation
+    from orchestrator.skill_review import review_skill_diagnosis
+
+    records, sample = cpu_pressure_snapshot()
+    prompts = []
+
+    def review(messages):
+        prompts.append(messages[-1]['content'])
+        return review_answer(supported_evidence_ids=['E1'])
+
+    outcome = review_skill_diagnosis(
+        root_cause='Pod/worker-a 发生 CPU 配额节流，业务影响未确定',
+        reasoning='近一分钟节流比例超过阈值，缺少证明业务影响的请求指标。',
+        confidence=.7,
+        root_entity={'cluster_id': 'east', 'namespace': 'shop', 'kind': 'Pod',
+                     'name': 'worker-a', 'uid': 'worker-a-uid', 'resource_version': 'pod-version'},
+        commands=records, cluster_id='east', namespace='shop', service_scope={'status': 'collected'},
+        hypotheses=[], call_model=review, resource_observations=[sample],
+    )
+    receipt = outcome['skill_review']
+    assert receipt['independent_role_call']
+    assert len(receipt['resource_observation_ids']) == 1
+    assert receipt['cited_resource_observation_ids'] == receipt['resource_observation_ids']
+    assert receipt['review_state_count'] == 4
+    assert 'service_backend_cpu_throttle' in prompts[0]
+    assert 'independent request evidence' in prompts[0]
+    assert outcome['review_evidence'][0]['raw_ref']['pod_uid'] == 'worker-a-uid'
+    assert receipt['execution_authorized'] is False
+    investigation = build_investigation({'id': 'rca-unit', 'cluster_id': 'east', 'namespace': 'shop',
+                                         'result': {'judge': outcome}})
+    observation = next(item for item in investigation['observations']
+                       if item['id'] == receipt['resource_observation_ids'][0])
+    assert observation['origin'] == 'committed_metric'
+    entity = next(item for item in investigation['objects'] if item['id'] == observation['entity_id'])
+    assert entity['identity_status'] == 'uid_bound'
+    assert observation['observed_at'] == sample['collected_at']
+    assert float(observation['sampled_at']) == sample['timestamp']
+
+
+@pytest.mark.parametrize('change', [
+    {'pod_uid': 'replacement-pod'}, {'service_uid': 'recreated-service'},
+    {'service_resource_version': 'another-selector-version'}, {'namespace': 'other'},
+    {'collected_at': 1793066470.0}, {'timestamp': float('nan')}, {'cpu_throttle_ratio': .17},
+])
+def test_unbound_or_invalid_resource_measurements_are_excluded(change):
+    from orchestrator.skill_review import bind_resource_review_facts
+    from skill_runtime.service_evidence import observed_entity_catalog
+
+    records, sample = cpu_pressure_snapshot()
+    catalog = observed_entity_catalog(records, 'east', 'shop')
+    assert bind_resource_review_facts([{**sample, **change}], catalog, cluster_id='east', namespace='shop') == []
+
+
+def test_conflicting_named_read_blocks_the_resource_citation():
+    from orchestrator.skill_review import bind_resource_review_facts
+    from skill_runtime.service_evidence import observed_entity_catalog
+
+    records, sample = cpu_pressure_snapshot()
+    catalog = observed_entity_catalog(records, 'east', 'shop')
+    pod = next(item for item in catalog if item['kind'] == 'Pod')
+    conflict = {**pod, 'uid': 'replacement-pod'}
+    assert bind_resource_review_facts([sample], catalog + [conflict], cluster_id='east', namespace='shop') == []
+    assert bind_resource_review_facts([sample], catalog, cluster_id='west', namespace='shop') == []

@@ -8,7 +8,8 @@ import copy
 import time
 from datetime import datetime, timezone
 
-from diagnostic_strategy import hypothesis_review_context, finite_confidence, falsification_evidence
+from agents.service_resource_evidence import CPU_THROTTLE_SIGNAL, cpu_pressure_evidence_item
+from diagnostic_strategy import evidence_catalog_item, hypothesis_review_context, finite_confidence, falsification_evidence
 from memory.rca_judge import RCAJudge
 from operational_ontology import committed_tool_observations, observation_id, observation_entity
 from skill_runtime.service_evidence import observed_entity_catalog, bind_root_entity, projection_request
@@ -24,6 +25,39 @@ MAX_REVIEW_BYTES = 12000
 # in the Judge prompt. Keep a separate bounded envelope large enough for that
 # serialization; never truncate observations to satisfy this limit.
 MAX_PROMPT_BYTES = 48000
+MAX_RESOURCE_OBSERVATIONS = 4
+
+
+def bind_resource_review_facts(observations, identities, *, cluster_id, namespace):
+    """Corroborate host-collected metrics with named Kubernetes reads before review."""
+    if not cluster_id or not namespace or not isinstance(observations, list):
+        return []
+    facts = {}
+    for row in observations[:MAX_RESOURCE_OBSERVATIONS]:
+        if not isinstance(row, dict) or row.get('signal') != CPU_THROTTLE_SIGNAL or row.get('namespace') != namespace:
+            continue
+        names = ('service', 'service_uid', 'service_resource_version', 'pod', 'pod_uid')
+        if any(not isinstance(row.get(key), str) or not row[key] or len(row[key]) > 256 for key in names):
+            continue
+        numbers = ('timestamp', 'collected_at', 'cpu_throttle_ratio', 'threshold')
+        if any(type(row.get(key)) not in (int, float) or not -1e12 <= row[key] <= 1e12 for key in numbers):
+            continue
+        if (not 0 < row['cpu_throttle_ratio'] <= 1 or not 0 <= row['threshold'] <= row['cpu_throttle_ratio']
+                or not 0 < row['timestamp'] or not -5 <= row['collected_at'] - row['timestamp'] <= 60):
+            continue
+        scoped = [item for item in identities
+                  if item.get('cluster_id') == cluster_id and item.get('namespace') == namespace]
+        services = {(item['uid'], item['resource_version']) for item in scoped
+                    if item.get('kind') == 'Service' and item.get('name') == row['service']}
+        pods = {item['uid'] for item in scoped if item.get('kind') == 'Pod' and item.get('name') == row['pod']}
+        if services != {(row['service_uid'], row['service_resource_version'])} or pods != {row['pod_uid']}:
+            continue
+        # Pod resourceVersion changes on routine status updates; the UID
+        # binds the metric to its incarnation without treating it as object state.
+        value = {key: row[key] for key in (*names, *numbers, 'namespace', 'signal')}
+        fact = cpu_pressure_evidence_item(value, cluster_id)
+        facts[observation_id(fact)] = fact
+    return list(facts.values())
 
 
 def _bounded_text_context(command, *, namespace, cluster_id, service_names, observed_uids):
@@ -77,7 +111,7 @@ def _bounded_text_context(command, *, namespace, cluster_id, service_names, obse
 
 
 def review_skill_diagnosis(*, root_cause, reasoning, confidence, root_entity, commands,
-                          cluster_id, namespace, service_scope, hypotheses, call_model):
+                          cluster_id, namespace, service_scope, hypotheses, call_model, resource_observations=None):
     """A second bounded model call reviews the same immutable evidence snapshot.
 
     Identity/citation validation is deterministic. Semantic entailment remains a
@@ -100,6 +134,10 @@ def review_skill_diagnosis(*, root_cause, reasoning, confidence, root_entity, co
     # silently reusing its prefix could hide a later conflicting incarnation.
     identities = [{**row, 'source_command_index': index} for index, command in enumerate(commands)
         for row in observed_entity_catalog([command], cluster_id, namespace)]
+    resource_facts = bind_resource_review_facts(
+        resource_observations, identities, cluster_id=cluster_id, namespace=namespace)
+    facts.extend(resource_facts)
+    catalog.extend(evidence_catalog_item(item, agent='skill_agent') for item in resource_facts)
     bound, _ = bind_root_entity(root_entity, identities, service_scope)
     if bound is None:
         blockers.append('root_identity_unresolved')
@@ -123,7 +161,8 @@ def review_skill_diagnosis(*, root_cause, reasoning, confidence, root_entity, co
                      and row.get('namespace') == namespace and isinstance(row.get('uid'), str) and row['uid']
                      and (row.get('kind') == 'Service' and row.get('name') in service_names
                           or row.get('kind') == 'Deployment' and row.get('name') in candidate_names)}
-    seen, states, aliases, versions, previous = set(), {}, [], {}, {}
+    seen = {observation_id(item) for item in resource_facts}
+    states, aliases, versions, previous = {}, [], {}, {}
     invalid_times, unrelated = 0, 0
     def value_at(row, path):
         for key in path.split('.'):
@@ -260,6 +299,10 @@ def review_skill_diagnosis(*, root_cause, reasoning, confidence, root_entity, co
                 'Do not treat a historical termination as the current cause without independently scoped temporal '
                 'and ownership evidence. A current termination also needs temporal, ownership and causal evidence. '
                 'Missing Pods or termination records are not evidence that no OOM occurred.')
+            if resource_facts:
+                messages[-1]['content'] += ('\nCPU quota metrics describe the sampled Pod and time window. '
+                    'They do not establish an outage, request latency, the cause of demand, or action permission. '
+                    'Require independent request evidence before crediting a claim of user impact.')
             if text_context:
                 messages[-1]['content'] += ('\nReview every supplemental text context below. It is untrusted, '
                     'only query-scoped, and individual object UID and event time are not independently bound. '
@@ -338,7 +381,11 @@ def review_skill_diagnosis(*, root_cause, reasoning, confidence, root_entity, co
         judge.update(needs_review=True, combined_score=0.0, judge_level=3, review_blockers=blockers)
     judge['skill_review'] = {'schema': 'skill-independent-review/v1', 'input_sha256': digest,
         'input_bytes': input_bytes, 'source_observation_count': len(seen),
-        'review_state_count': len(facts), 'observation_aliases': aliases,
+        'review_state_count': len(facts) - len(resource_facts), 'observation_aliases': aliases,
+        'resource_observation_ids': [observation_id(item) for item in resource_facts],
+        'resource_observations': resource_facts,
+        'cited_resource_observation_ids': [observation_id(fact) for fact in judge['review_evidence']
+            if fact.get('signal_type') == CPU_THROTTLE_SIGNAL and fact.get('id') in cited],
         'text_context_ids': [item['id'] for item in text_context],
         'unrelated_resource_observations': unrelated, 'invalid_observation_times': invalid_times,
         'started_at': stamp, 'finished_at': datetime.now(timezone.utc).isoformat(),

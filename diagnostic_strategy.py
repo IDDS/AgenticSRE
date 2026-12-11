@@ -171,14 +171,18 @@ def finite_confidence(value, default=0.5):
         return default
 
 
+def evidence_catalog_item(item, *, agent):
+    return {"id": observation_id(item), "agent": agent, "signal_type": item.get("signal_type"),
+            "observation": str(item.get("observation") or "")[:1000],
+            "excerpted": True, "entity": observation_entity(item), "source": item.get("source"),
+            "semantic_fingerprint": semantic_fingerprint(item)}
+
+
 def tool_evidence_catalog(commands, *, limit=12):
     rows=[]
     for command in commands:
         for item in committed_tool_observations(command):
-            rows.append({"id":observation_id(item),"agent":"skill_agent","signal_type":item.get("signal_type"),
-                "observation":str(item.get("observation") or "")[:1000],
-                "excerpted":True,"entity":observation_entity(item),"source":item.get("source"),
-                "semantic_fingerprint":semantic_fingerprint(item)})
+            rows.append(evidence_catalog_item(item, agent="skill_agent"))
             if len(rows)>=limit:
                 return rows
     return rows
