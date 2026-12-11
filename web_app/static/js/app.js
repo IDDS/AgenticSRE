@@ -4513,6 +4513,7 @@ const PHASE_NAMES = {
     11:'诊断闭环',
     12:'Service 现场核验',
     13:'业务路径核验',
+    14:'后端资源采样',
     agent_skill_context_retrieval:'上下文检索',
     agent_skill_context:'上下文解析',
     agent_skill_hypothesis:'假设生成',
@@ -4829,7 +4830,8 @@ function renderRCAFinalResult(result) {
     if (backendPressure.length) {
         html += `<section class="rca-remediation" aria-label="后端资源观测"><h4>后端资源观测</h4>
             <ul>${backendPressure.map(row => `<li>Service/${escapeHtml(row.service)} · Pod/${escapeHtml(row.pod)} ·
-                近一分钟 CPU 节流 ${escapeHtml(formatConfidence(row.cpu_throttle_ratio))}（阈值 ${escapeHtml(formatConfidence(row.threshold))}）</li>`).join('')}</ul>
+                近一分钟 CPU 节流 ${escapeHtml(formatConfidence(row.cpu_throttle_ratio))}（阈值 ${escapeHtml(formatConfidence(row.threshold))}）
+                ${row.capture_stage ? ` · ${row.capture_stage === 'initial' ? '诊断启动采样' : '调查后补采'}` : ''}</li>`).join('')}</ul>
             <p class="text-muted">Pod 已与就绪端点的 UID 核对，业务影响待结合请求指标或探测结果核验。</p>
             </section>`;
     }

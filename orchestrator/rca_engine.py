@@ -371,6 +371,7 @@ Cross-signal correlation:
 - 根因粒度不得超过观测证据；不得猜测未采集的配置参数、参数值、内部实现或人为操作
 - Service、Deployment、ReplicaSet 和 Pod 是不同对象，各自 UID 不同属于正常现象，不能以跨对象 UID 不同认定身份冲突；对象关系须由选择器、ownerReferences 和运行时观测等证据分别验证
 - 如果证据只确认某资源达到容量上限并导致排队，应将根因停留在该资源压力机制
+- 区分本次诊断开始时的资源采样与随后读取的状态；没有同一对象同窗请求证据时，不能从节流推断业务受损
 - 未采集到的日志、Trace 或配置必须明确写为限制，不能反向编造成根因依据
 - 未验证日志字段语义时，null/空值只表示原始字段值；绝不能据此推断内部依赖缺失、配置为空或未就绪
 - 传播起点与应用内部故障机制必须区分：仅观测到服务返回 503 时，内部机制明确写为未证实
@@ -508,12 +509,107 @@ async def run_rca(
         session.hypothesis_review_history.append(record)
         emit(record)
 
+    from agents.evidence import make_evidence_item
+    from agents.service_resource_evidence import (
+        cpu_pressure_evidence_item, observe_service_cpu_pressure,
+    )
+    from orchestrator.service_findings import named_service, service_findings
+    service_name = named_service(incident_query)
+
+    async def collect_resource_observations(stage):
+        if not namespace or not service_name:
+            return []
+        if registry.get('prometheus') is None or registry.get('kubectl') is None:
+            return []
+        phase = 'SERVICE_BACKEND_RESOURCE_SAMPLING'
+        if stage == 'initial':
+            session.add_phase(14, phase)
+            emit({'event': 'phase_start', 'phase': 14, 'name': phase})
+        try:
+            observations = await asyncio.wait_for(run_sync_in_daemon_thread(
+                observe_service_cpu_pressure, registry, namespace, service_name, cfg.detection.thresholds), timeout=8)
+        except (OSError, TimeoutError):
+            observations = None
+        if stage == 'initial':
+            status = 'degraded' if observations is None else 'completed'
+            session.complete_phase(14, status=status)
+            emit({'event': 'phase_complete', 'phase': 14, 'name': phase, 'status': status})
+        if not observations:
+            return []
+        captured = [{**observation, 'capture_stage': stage} for observation in observations]
+        items = [cpu_pressure_evidence_item(observation, memory_scope.cluster_id) for observation in captured]
+        record_evidence('service_resource_agent', {'evidence_items': items})
+        for item in items:
+            emit({'event': 'evidence', 'agent': 'metric_agent', 'summary': item['observation'], 'success': True})
+        return captured
+
+    async def collect_business_path():
+        if namespace and service_name and cfg.detection.sources_enabled.get('business_http'):
+            from agents.business_http_probe import observe_business_service, probe_profiles
+            profiles = probe_profiles(cfg.detection.business_http_probes, memory_scope.cluster_id, namespace)
+            profile = next((item for item in profiles if item['service'] == service_name), None)
+            if profile is not None:
+                phase_name = 'BUSINESS_PATH_VERIFICATION'
+                session.add_phase(13, phase_name)
+                emit({'event': 'phase_start', 'phase': 13, 'name': phase_name})
+                started_at = time.time()
+                try:
+                    observation = await asyncio.wait_for(run_sync_in_daemon_thread(
+                        observe_business_service, registry.get('kubectl'), memory_scope.cluster_id,
+                        namespace, service_name, profile), timeout=9)
+                except (TimeoutError, OSError):
+                    observation = {'status': 'unknown', 'reason': 'business_observation_unavailable',
+                                   'namespace': namespace, 'service': service_name}
+                observation = {**observation, 'started_at': started_at, 'completed_at': time.time()}
+                primary = (observation.get('primary') or {}).get('observations', [])
+                control = (observation.get('control') or {}).get('observations', [])
+                primary_codes = [row.get('status_code') for row in primary]
+                control_codes = [row.get('status_code') for row in control]
+                label = (f"Service/{service_name} 业务路径核验 · {observation['reason']}，"
+                         f"入口 HTTP {primary_codes}，对照后端 HTTP {control_codes}。")
+                if port := observation.get('port_observation'):
+                    label += f"实际转发端口 {port['target_port']}，配置契约端口 {port['expected_target_port']}。"
+                raw = {**observation, 'kind': 'Service', 'name': service_name,
+                       'uid': observation.get('service_uid', ''), 'resource_version': observation.get('service_resource_version', ''),
+                       'observed_at': observation['completed_at']}
+                item = make_evidence_item('service_business_http_observed', label, service=service_name,
+                                          source='configured HTTP business checks and Kubernetes Service read',
+                                          timestamp=str(observation['completed_at']), raw_ref=raw)
+                evidence_record = {'summary': label, 'evidence_items': [item]}
+                record_evidence('business_path_agent', evidence_record)
+                emit({'event': 'evidence', 'agent': 'business_path_agent', 'summary': label,
+                      'success': observation['status'] != 'unknown'})
+                emit({'event': 'business_path_observation', 'data': observation})
+                status = 'degraded' if observation['status'] == 'unknown' else 'completed'
+                session.complete_phase(13, status=status)
+                emit({'event': 'phase_complete', 'phase': 13, 'name': phase_name, 'status': status})
+                return observation
+        return None
+
+    def attach_service_observations(report):
+        # The report may be regenerated by the model. These fields are owned
+        # by the host so report revisions cannot discard or invent them.
+        if resource_observations:
+            report['resource_observations'] = resource_observations
+        else:
+            report.pop('resource_observations', None)
+        if business_path is not None:
+            report['business_path_observation'] = business_path
+        else:
+            report.pop('business_path_observation', None)
+        return report
+
     try:
         # ── Step 0: Setup ──
         log("🔧 Initializing tools and agents...")
         if registry is None:
             registry = build_tool_registry(cfg, allow_write=cfg.runtime.enable_self_healing, isolated=True)
         
+        # Capture the current Service and its backend state before calls to
+        # history and inference can outlive the incident's active window.
+        resource_observations, business_path = await asyncio.gather(
+            collect_resource_observations('initial'), collect_business_path())
+
         llm = DeadlineLLMClient(
             cfg.llm,
             total_s=getattr(cfg.pipeline, "rca_llm_budget_s", 480),
@@ -935,63 +1031,13 @@ async def run_rca(
             session.complete_phase(5)
             emit({"event": "phase_complete", "phase": 5, "name": "GRAPH_RCA"})
 
-        from agents.evidence import make_evidence_item
-        from agents.service_resource_evidence import (
-            cpu_pressure_evidence_item, observe_service_cpu_pressure,
-        )
-        from orchestrator.service_findings import named_service, service_findings
-        service_name = named_service(incident_query)
-        resource_observations = []
-        if namespace and service_name:
-            resource_observations = await run_sync_in_daemon_thread(
-                observe_service_cpu_pressure, registry, namespace, service_name, cfg.detection.thresholds)
+        # Keep the initial snapshot if the pressure cleared during inference.
+        # An empty initial check does not preclude a later observation.
+        if not resource_observations:
+            resource_observations = await collect_resource_observations('followup')
         if resource_observations:
-            items = []
-            for observation in resource_observations:
-                item = cpu_pressure_evidence_item(observation, memory_scope.cluster_id)
-                items.append(item)
-                emit({'event': 'evidence', 'agent': 'metric_agent', 'summary': item['observation'], 'success': True})
-            record = {'evidence_items': items}
-            record_evidence('service_resource_agent', record)
-            reasoning_evidence = {'service_resource_agent': record, **reasoning_evidence}
-        business_path = None
-        if namespace and service_name and cfg.detection.sources_enabled.get('business_http'):
-            from agents.business_http_probe import observe_business_service, probe_profiles
-            profiles = probe_profiles(cfg.detection.business_http_probes, memory_scope.cluster_id, namespace)
-            profile = next((item for item in profiles if item['service'] == service_name), None)
-            if profile is not None:
-                phase_name = 'BUSINESS_PATH_VERIFICATION'
-                session.add_phase(13, phase_name)
-                emit({'event': 'phase_start', 'phase': 13, 'name': phase_name})
-                try:
-                    observation = await asyncio.wait_for(asyncio.to_thread(
-                        observe_business_service, registry.get('kubectl'), memory_scope.cluster_id,
-                        namespace, service_name, profile), timeout=9)
-                except (TimeoutError, OSError):
-                    observation = {'status': 'unknown', 'reason': 'business_observation_unavailable',
-                                   'namespace': namespace, 'service': service_name}
-                business_path = observation
-                primary = (observation.get('primary') or {}).get('observations', [])
-                control = (observation.get('control') or {}).get('observations', [])
-                primary_codes = [row.get('status_code') for row in primary]
-                control_codes = [row.get('status_code') for row in control]
-                label = (f"Service/{service_name} 业务路径核验 · {observation['reason']}，"
-                         f"入口 HTTP {primary_codes}，对照后端 HTTP {control_codes}。")
-                if port := observation.get('port_observation'):
-                    label += f"实际转发端口 {port['target_port']}，配置契约端口 {port['expected_target_port']}。"
-                raw = {**observation, 'kind': 'Service', 'name': service_name,
-                       'uid': observation.get('service_uid', ''), 'resource_version': observation.get('service_resource_version', '')}
-                item = make_evidence_item('service_business_http_observed', label, service=service_name,
-                                          source='configured HTTP business checks and Kubernetes Service read', raw_ref=raw)
-                evidence_record = {'summary': label, 'evidence_items': [item]}
-                record_evidence('business_path_agent', evidence_record)
-                reasoning_evidence = {**reasoning_evidence, 'business_path_agent': evidence_record}
-                emit({'event': 'evidence', 'agent': 'business_path_agent', 'summary': label,
-                      'success': observation['status'] != 'unknown'})
-                emit({'event': 'business_path_observation', 'data': observation})
-                status = 'degraded' if observation['status'] == 'unknown' else 'completed'
-                session.complete_phase(13, status=status)
-                emit({'event': 'phase_complete', 'phase': 13, 'name': phase_name, 'status': status})
+            reasoning_evidence = {'service_resource_agent': session.evidence['service_resource_agent'],
+                                  **reasoning_evidence}
 
         # ── Step 6: Final Report ──
         session.add_phase(6, "FINAL_REPORT")
@@ -1025,7 +1071,7 @@ async def run_rca(
             top = session.top_hypothesis()
             final_result = _unavailable_model_report(analysis_incident_query,namespace,top)
 
-        final_result = ground_state_timeline(final_result, session.evidence)
+        final_result = attach_service_observations(ground_state_timeline(final_result, session.evidence))
         final_result['diagnosis_status'] = 'pending_review'
         session.result = final_result
         log(f"\n🎯 根因：{final_result.get('root_cause', 'N/A')}")
@@ -1071,6 +1117,7 @@ async def run_rca(
                     if final_result.get("revision_error"):
                         collaboration_critique["needs_human_review"] = True
                         collaboration_critique["revision_error"] = final_result["revision_error"]
+                    final_result = attach_service_observations(final_result)
                     session.result = final_result
                     log(f"  Refined confidence: {final_result.get('confidence', 0)}")
                 log(f"  Critic quality: {collaboration_critique.get('quality_score', 0):.3f}")
@@ -1315,7 +1362,7 @@ async def run_rca(
                     )
                 if scoped_lifecycle:
                     revised=bind_report_entity(revised,session.evidence)
-                final_result = resolve_quote_selections(revised, session.evidence)
+                final_result = attach_service_observations(resolve_quote_selections(revised, session.evidence))
                 session.result = final_result
                 reasoning = final_result.get("reasoning_chain", str(final_result))
                 review_context=candidate_review_context()
@@ -1399,10 +1446,7 @@ async def run_rca(
             verification_status = 'completed' if findings else 'degraded'
             session.complete_phase(12, status=verification_status)
             emit({'event': 'phase_complete', 'phase': 12, 'name': phase_name, 'status': verification_status})
-        if business_path is not None:
-            final_result['business_path_observation'] = business_path
-        if resource_observations:
-            final_result['resource_observations'] = resource_observations
+        final_result = attach_service_observations(final_result)
         action_blockers = list(judge_result.get('review_blockers', []))
         if judge_result.get('needs_review') is not False:
             action_blockers.append('quality_review_required')
