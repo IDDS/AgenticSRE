@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/static/css/workswarm.css?v=4">
     <link rel="stylesheet" href="/static/css/console.css?v=7">
     <link rel="stylesheet" href="/static/css/workspace.css?v=11">
+    <link rel="stylesheet" href="/static/css/sources.css?v=1">
 </head>
 <body class="hold-transition layout-fixed sidebar-mini">
     <!-- Sidebar -->
@@ -76,6 +77,7 @@
                 <summary>系统管理</summary>
                 <div class="nav-group-pages">
                     <a href="?view=daemon" class="nav-item" data-view="daemon"><span aria-hidden="true" class="nav-icon console-icon ci-broadcast"></span><span class="nav-text">守护进程</span></a>
+                    <a href="?view=sources" class="nav-item" data-view="sources"><span aria-hidden="true" class="nav-icon console-icon ci-hdd-rack"></span><span class="nav-text">可观测数据源</span></a>
                     <a href="?view=configcenter" class="nav-item" data-view="configcenter"><span aria-hidden="true" class="nav-icon console-icon ci-gear"></span><span class="nav-text">配置中心</span></a>
                 </div>
             </details>
@@ -227,6 +229,7 @@
                 <select id="metrics-ns" class="select-sm" onchange="loadMetrics()">
                     <option value="">所有命名空间</option>
                 </select>
+                <button class="btn btn-sm" onclick="switchView('sources')">配置数据源</button>
                 <div class="time-range-btns" id="metrics-time-range">
                     <button class="time-range-btn" data-range="5m" onclick="setMetricRange('5m',this)">5M</button>
                     <button class="time-range-btn" data-range="10m" onclick="setMetricRange('10m',this)">10M</button>
@@ -390,6 +393,7 @@
                 </select>
                 <input type="number" id="log-lines" class="input-sm" value="200" placeholder="行数">
                 <button class="btn btn-sm btn-primary" onclick="fetchLogs()">查询</button>
+                <button class="btn btn-sm" onclick="switchView('sources')">配置数据源</button>
             </div>
             <div class="card">
                 <pre class="log-viewer" id="log-content">选择Pod后点击查询...</pre>
@@ -732,6 +736,7 @@
             <div class="card">
                 <div class="card-header">
                     <h3>链路追踪查询</h3>
+                    <button class="btn btn-sm" onclick="switchView('sources')">配置数据源</button>
                     <span class="badge badge-info" id="trace-source-badge">链路后端连接中</span>
                 </div>
                 <div class="filter-row">
@@ -1736,11 +1741,37 @@
         </section>
 
         <!-- ═══ Config Center Section ═══ -->
+        <section id="view-sources" class="view">
+            <div class="source-toolbar">
+                <label>配置范围<select id="source-scope" class="select-sm" disabled></select></label>
+                <div>
+                    <button class="btn btn-sm" id="source-refresh">刷新</button>
+                    <button class="btn btn-primary" id="source-check-all" disabled>全部检测</button>
+                </div>
+            </div>
+            <p id="source-summary" role="status"></p>
+            <div id="source-list"></div>
+            <dialog id="source-dialog" aria-labelledby="source-title">
+                <form>
+                    <h3 id="source-title"></h3>
+                    <p id="source-target"></p>
+                    <label>服务基础地址<input id="source-url" type="url" maxlength="1024" placeholder="https://host:port" autofocus></label>
+                    <p id="source-help"></p>
+                    <p>需要认证时请使用已配置认证的网关地址。请勿填写用户名、密码、令牌或查询参数。</p>
+                    <p id="source-error" role="alert"></p>
+                    <div class="source-actions">
+                        <button class="btn" id="source-cancel" type="button">取消</button>
+                        <button class="btn btn-primary" type="submit">保存并检测</button>
+                    </div>
+                </form>
+            </dialog>
+        </section>
         <section id="view-configcenter" class="view">
             <div class="card">
                 <div class="card-header">
                     <h3>配置中心</h3>
                     <div class="toolbar-actions">
+                        <button class="btn btn-sm" onclick="switchView('sources')">配置数据源</button>
                         <button class="btn btn-sm" id="cfg-refresh" onclick="loadConfigCenter({force:true})">刷新</button>
                         <button class="btn btn-sm" id="cfg-test-llm" onclick="testLLMConnection()">测试大模型</button>
                         <button class="btn btn-sm btn-primary" id="cfg-save" disabled onclick="saveConfigCenter()">保存</button>
@@ -2359,6 +2390,7 @@
     <script src="/static/js/ontology-network.js?v=2"></script>
     <script src="/static/js/ontology.js?v=9"></script>
     <script src="/static/js/workswarm.js?v=8"></script>
-    <script src="/static/js/app.js?v=198"></script>
+    <script src="/static/js/sources.js?v=1"></script>
+    <script src="/static/js/app.js?v=199"></script>
 </body>
 </html>

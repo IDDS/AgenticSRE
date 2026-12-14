@@ -405,6 +405,7 @@ const AUTO_REFRESH_VIEWS = new Set([
 
 const STATIC_REFRESH_VIEWS = new Set([
     'configcenter',
+    'sources',
     'knowledge',
     'healcenter',
     'skillops',
@@ -692,7 +693,7 @@ function switchView(viewId, options = {}) {
         overview: '运维概览', metrics: '通算指标', logs: '日志查询', ontology: '本体图谱',
         alerts: '通算告警', rca: '根因分析', traces: '链路追踪',
         daemon: '守护进程', knowledge: '故障知识库', evolution: '演化闭环',
-        configcenter: '配置中心', healcenter: '自愈中心', skillops: 'Skill 调试',
+        sources: '可观测数据源', configcenter: '配置中心', healcenter: '自愈中心', skillops: 'Skill 调试',
         faultlab: '通算故障实验', llmfaultlab: '智算故障实验', loadgen: '负载生成', aidashboard: '智算观测', aievents: '智算事件', reports: '故障报告',
         events: '事件追踪', hermes: '智能助手', workswarm: 'openJiuwen WorkSwarm 诊断'
     };
@@ -707,6 +708,7 @@ function switchView(viewId, options = {}) {
         daemon: '后台检测守护进程和实时运维信号',
         knowledge: '故障知识、专家反馈和记忆治理',
         evolution: '系统能力、人工评审队列和智能体演化遥测',
+        sources: '管理指标、日志和调用链的查询地址，核对近期数据',
         configcenter: '大模型、异常检测和自愈策略运行时配置',
         healcenter: '自愈知识库、建议、Dry-run 执行和回滚记录',
         skillops: 'Skill 匹配、执行结果和运行审计',
@@ -749,6 +751,7 @@ function refreshCurrentView(options = {}) {
         rca: () => { if (options.navigation) updateRCAPlannerStatus(); return loadRCAHistory({reset: options.navigation !== true}); },
         traces: loadTracesView,
         daemon: loadDaemonStatus,
+        sources: () => sourceManager.load(),
         configcenter: () => loadConfigCenter({ force: options.force === true, navigation: options.navigation === true }),
         healcenter: loadHealCenter,
         skillops: loadSkillOps,

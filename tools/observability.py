@@ -28,7 +28,8 @@ class PrometheusTool(SRETool):
     name = "prometheus"
     description = "Execute PromQL queries against Prometheus for metric data"
 
-    def __init__(self, base_url: str = "", llm_client=None):
+    def __init__(self, base_url: str = "", llm_client=None, *, pinned: bool = False):
+        self.pinned = pinned
         self.base_url = base_url.rstrip("/") if base_url else ""
         self.llm = llm_client
         self.session = requests.Session()
@@ -42,6 +43,8 @@ class PrometheusTool(SRETool):
             return ToolResult(success=False, error='max_results must be between 1 and 5000')
         explicit_url = (url or base_url or prometheus_url or "").strip().rstrip("/")
         original_url = self.base_url
+        if self.pinned and explicit_url and explicit_url != original_url:
+            return ToolResult(success=False, error="Query URL conflicts with the configured Prometheus scope")
         if explicit_url:
             self.base_url = explicit_url
         if not self.base_url:
@@ -55,7 +58,8 @@ class PrometheusTool(SRETool):
             return ToolResult(success=False, error="No query provided")
 
         try:
-            self._ensure_reachable()
+            if not self.pinned and not explicit_url:
+                self._ensure_reachable()
             if query_type == "range":
                 url = f"{self.base_url}/api/v1/query_range"
                 params = {"query": query, "step": step}
@@ -96,7 +100,7 @@ class PrometheusTool(SRETool):
         except requests.Timeout:
             return ToolResult(success=False, error="Prometheus query timed out")
         except Exception as e:
-            if not self._discovered:
+            if not self.pinned and not explicit_url and not self._discovered:
                 discovered = self._discover_prometheus_url()
                 if discovered:
                     self.base_url = discovered

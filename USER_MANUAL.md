@@ -138,7 +138,25 @@ UI 上 "集群概览" 页能看到节点和 Pod 列表 = 一切就绪。
 
 ### 场景 C：接入自己的可观测后端
 
-`configs/config.yaml > observability:` 段改 URL：
+打开 **系统管理 → 可观测数据源**（`/?view=sources`）。通算指标、日志查询、链路追踪和配置中心也有“配置数据源”入口。
+
+1. 在“配置范围”选择全局配置或已有集群。选择集群后，页面只检测该集群绑定的地址。集群与全局地址分开保存。
+2. 点击数据源右侧的“配置”，填写服务端可访问的 HTTP(S) 基础地址。需要认证时使用已配置认证的网关。地址中禁止包含密码、令牌、查询参数或片段。
+3. 点击“保存并检测”。配置先保存，再发起只读查询。即使检测失败，保存的地址也会保留。需要撤销时，重新填写旧地址并保存。若出现版本冲突，取消编辑并刷新后再修改。
+4. 在 Kubernetes 行选择业务所在的命名空间，点击“检测”或右上角“全部检测”。结果显示本次抽样统计，原始日志与调用链内容不会显示在检测结果中。
+
+| 数据源 | 检测内容 | 使用范围 |
+|---|---|---|
+| Prometheus、OTel Prometheus | 当前有 `up` 样本的目标数，包括 `up=0` | 集群指标和业务指标。VictoriaMetrics 可填写兼容 Prometheus 的查询基础地址 |
+| Kubernetes | 近一小时最多抽查三个运行中的 Pod | 使用已有集群连接。检测时选择的命名空间只影响本次抽查 |
+| Elasticsearch | 近一小时 `filebeat-*` 索引内带 `@timestamp` 的日志数 | 日志诊断 |
+| Jaeger、SkyWalking | 近一小时调用链。Jaeger 最多抽查三个服务 | 链路追踪查询 |
+| Loki、Tempo | 近一小时最多十条样本。Loki 要求日志带 `namespace` 标签 | 仅用于检测，尚未接入自动诊断 |
+| Grafana | 面板服务健康状态 | 仅验证连接 |
+
+“未采到数据”表示本次查询的范围内没有样本。检查时间窗口、命名空间和采集规则后重试。多智能体与 Agent + Skill 使用所选集群配置的 Prometheus、Jaeger 和 Elasticsearch 地址。未单独绑定时，诊断可继承全局配置。WorkSwarm 的 Service 诊断主要读取 Kubernetes 资源。
+
+全局设置存入 `data/platform_config.json`，优先于 YAML 默认值。集群绑定存入 `data/cluster_profiles.json`。如果通过配置文件提供默认地址，可编辑 `configs/config.yaml` 的 `observability` 段。
 
 ```yaml
 observability:
@@ -148,13 +166,13 @@ observability:
   grafana_url: "http://grafana.your-domain:3000"
 ```
 
-改后 `docker compose restart` 生效。
+修改 YAML 后运行 `docker compose restart`。页面保存的地址将在后续查询中生效，无需重启。
 
 ---
 
 ## 4. Dashboard 走查
 
-左侧导航有 14 个页面，分 4 大类：
+从左侧导航选择要查看的功能。
 
 ### 4.1 监控类（看现状）
 

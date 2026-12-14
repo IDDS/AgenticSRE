@@ -55,6 +55,13 @@ class ObservabilityConfig:
     elasticsearch_url: str = ""
     jaeger_url: str = ""
     grafana_url: str = ""
+    skywalking_url: str = ""
+    loki_url: str = ""
+    tempo_url: str = ""
+    prometheus_pinned: bool = False
+
+
+OBSERVABILITY_URLS = tuple(name for name in ObservabilityConfig.__annotations__ if name.endswith("_url"))
 
 
 @dataclass
@@ -409,7 +416,9 @@ def apply_connection_overrides(cfg: AppConfig, data: dict) -> None:
     observability = data.get("observability")
     if isinstance(observability, dict):
         obs = cfg.observability
-        for field_name in ("prometheus_url", "otel_prometheus_url", "jaeger_url", "grafana_url", "elasticsearch_url"):
+        if "prometheus_url" in observability:
+            obs.prometheus_pinned = bool(str(observability["prometheus_url"] or "").strip())
+        for field_name in OBSERVABILITY_URLS:
             if field_name in observability and hasattr(obs, field_name):
                 setattr(obs, field_name, str(observability[field_name] or "").strip())
 

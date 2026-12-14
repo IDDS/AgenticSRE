@@ -88,7 +88,8 @@ def build_tool_registry(
 
     # ── Observability Tools ──
     registry.register(
-        PrometheusTool(cfg.observability.prometheus_url, llm_client=llm),
+        PrometheusTool(cfg.observability.prometheus_url, llm_client=llm,
+                       pinned=getattr(cfg.observability, "prometheus_pinned", False)),
         "observability"
     )
     registry.register(

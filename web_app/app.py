@@ -2581,7 +2581,8 @@ def _llm_fault_environment() -> Dict[str, Any]:
         "credential_mode": "passwords are runtime-only; do not persist in AgenticSRE",
     }
 
-from configs.config_loader import apply_connection_overrides, get_config, reload_config
+from configs.config_loader import OBSERVABILITY_URLS, apply_connection_overrides, get_config, reload_config
+from web_app import source_checks
 from tools import build_tool_registry, LLMClient
 from tools.llm_client import TERMINAL_PROVIDER_ERRORS
 from agents import DetectionAgent, AlertAgent
@@ -3518,9 +3519,14 @@ def _validate_platform_config_section(section: str, raw: Dict[str, Any]) -> Dict
     elif section == "detection":
         data = _validate_detection_config_values(data)
     elif section == "observability":
-        for name in ("prometheus_url", "otel_prometheus_url", "jaeger_url", "grafana_url", "elasticsearch_url"):
+        if set(data).difference(OBSERVABILITY_URLS):
+            raise HTTPException(400, "不支持的数据源字段")
+        for name in OBSERVABILITY_URLS:
             if name in data:
-                data[name] = _validate_config_string(data[name], f"observability.{name}")
+                try:
+                    data[name] = source_checks.endpoint(data[name])
+                except ValueError:
+                    raise HTTPException(400, "请填写 HTTP(S) 基础地址，不能包含凭据、查询参数或片段")
     elif section == "remediation":
         for name in ("enabled", "dry_run", "require_approval", "canary_enabled", "require_confirmation_for_high_risk", "recommend_only"):
             if name in data:
@@ -3699,6 +3705,7 @@ def _apply_platform_config() -> None:
     cfg = _get_config()
 
     apply_connection_overrides(cfg, data)
+    _state["source_overrides"] = data.get("observability") or {}
 
     detection = data.get("detection")
     if isinstance(detection, dict):
@@ -3730,6 +3737,8 @@ def _apply_platform_config() -> None:
 
 def _reload_runtime_config() -> None:
     """Reload YAML/env config then re-apply persisted platform overrides."""
+    _clear_source_cache()
+    _state["source_overrides"] = {}
     _state["config"] = reload_config()
     if _PLATFORM_CONFIG_FILE.exists():
         _apply_platform_config()
@@ -3781,6 +3790,9 @@ def _platform_config_schema() -> Dict[str, Any]:
             "fields": {
                 "prometheus_url": {"label": "集群 Prometheus", "type": "string", "default": "", "description": "基础设施、容器、节点和告警指标查询源。"},
                 "otel_prometheus_url": {"label": "OTel Demo Prometheus", "type": "string", "default": "", "description": "OpenTelemetry Demo 原生业务指标查询源，例如请求量、延迟和 5xx。"},
+                "skywalking_url": {"label": "SkyWalking 地址", "type": "string", "default": "", "description": "GraphQL 服务基础地址。"},
+                "loki_url": {"label": "Loki 地址", "type": "string", "default": "", "description": "用于日志样本检测。"},
+                "tempo_url": {"label": "Tempo 地址", "type": "string", "default": "", "description": "用于调用链样本检测。"},
                 "jaeger_url": {"label": "Jaeger 地址", "type": "string", "default": "", "description": "链路追踪查询 API 地址。"},
                 "grafana_url": {"label": "Grafana 地址", "type": "string", "default": "", "description": "Grafana UI 地址。"},
                 "elasticsearch_url": {"label": "Elasticsearch 地址", "type": "string", "default": "", "description": "日志检索后端地址。"},
@@ -3846,11 +3858,7 @@ def _platform_config_public() -> Dict[str, Any]:
                 "thresholds": det.thresholds,
             },
             "observability": {
-                "prometheus_url": cfg.observability.prometheus_url,
-                "otel_prometheus_url": getattr(cfg.observability, "otel_prometheus_url", ""),
-                "jaeger_url": cfg.observability.jaeger_url,
-                "grafana_url": cfg.observability.grafana_url,
-                "elasticsearch_url": cfg.observability.elasticsearch_url,
+                key: getattr(cfg.observability, key, "") for key in OBSERVABILITY_URLS
             },
             "remediation": {
                 "enabled": rem.enabled,
@@ -8804,10 +8812,11 @@ def _cluster_scoped_config(cluster_id: str = ""):
         setattr(cfg.kubernetes, "context", str(cluster.get("context") or ""))
     if cluster.get("default_namespace"):
         cfg.kubernetes.namespace = str(cluster.get("default_namespace") or "")
-    if cluster.get("jaeger_url"):
-        cfg.observability.jaeger_url = str(cluster.get("jaeger_url"))
     if cluster.get("prometheus_url"):
-        cfg.observability.prometheus_url = str(cluster.get("prometheus_url") or "")
+        cfg.observability.prometheus_pinned = True
+    for key in OBSERVABILITY_URLS:
+        if cluster.get(key):
+            setattr(cfg.observability, key, str(cluster[key]))
     return cfg
 
 
@@ -9427,6 +9436,8 @@ def _discover_prometheus_url() -> str:
     fail. Prefer configured URL, then discover the Prometheus NodePort and test
     all node InternalIPs.
     """
+    if _state.get("source_overrides", {}).get("prometheus_url"):
+        return _get_config().observability.prometheus_url.rstrip("/")
     cached = _state.get("prometheus_url")
     if cached and _prometheus_api_ok(cached):
         return cached
@@ -9487,6 +9498,8 @@ def _discover_prometheus_url() -> str:
 
 def _discover_otel_prometheus_url() -> str:
     """Discover the OpenTelemetry Demo Prometheus source for service metrics."""
+    if _state.get("source_overrides", {}).get("otel_prometheus_url"):
+        return _get_config().observability.otel_prometheus_url.rstrip("/")
     cached = _state.get("otel_prometheus_url")
     if cached and _prometheus_api_ok(cached):
         return cached
@@ -9512,7 +9525,7 @@ def _discover_otel_prometheus_url() -> str:
             if addr.get("type") == "InternalIP" and addr.get("address"):
                 nodes.append(addr["address"])
 
-    spec = svc_data.get("spec") if isinstance(svc_data, dict) else {}
+    spec = (svc_data.get("spec") or {}) if isinstance(svc_data, dict) else {}
     for port in spec.get("ports", []) or []:
         port_num = port.get("port")
         if port_num != 9090:
@@ -10363,6 +10376,9 @@ def _jaeger_api_ok(base_url: str) -> tuple[bool, List[str]]:
 
 def _discover_jaeger_url(cluster_id: str = "") -> str:
     """Discover a reachable Jaeger query API endpoint."""
+    explicit = (_find_k8s_cluster(cluster_id) or {}).get("jaeger_url") if cluster_id else ""
+    if explicit or _state.get("source_overrides", {}).get("jaeger_url"):
+        return (explicit or _get_config().observability.jaeger_url).rstrip("/")
     cached_urls = _state.setdefault("jaeger_urls", {})
     cached = cached_urls.get(cluster_id or "default")
     ok, services = _jaeger_api_ok(cached or "")
@@ -10371,9 +10387,6 @@ def _discover_jaeger_url(cluster_id: str = "") -> str:
 
     cfg = _get_config()
     candidates: List[str] = []
-    cluster = _find_k8s_cluster(cluster_id) if cluster_id else None
-    if cluster and cluster.get("jaeger_url"):
-        candidates.append(str(cluster.get("jaeger_url")).rstrip("/"))
     if cfg.observability.jaeger_url:
         candidates.append(cfg.observability.jaeger_url.rstrip("/"))
 
@@ -10597,11 +10610,15 @@ def _skywalking_api_ok(url: str) -> bool:
 
 
 def _discover_skywalking_url(cluster_id: str = "") -> str:
+    explicit = (_find_k8s_cluster(cluster_id) or {}).get("skywalking_url") if cluster_id else ""
+    explicit = explicit or getattr(_get_config().observability, "skywalking_url", "") or os.environ.get("SKYWALKING_URL")
+    if explicit:
+        return explicit.rstrip("/")
     cached_urls = _state.setdefault("skywalking_urls", {})
     cached = str(cached_urls.get(cluster_id or "default") or "")
     if _skywalking_api_ok(cached):
         return cached
-    candidates = [str(os.environ.get("SKYWALKING_URL") or "").rstrip("/")]
+    candidates = []
     svc_result = _shell_sync("kubectl get svc -A -o json", 30, cluster_id or None)
     node_result = _shell_sync("kubectl get nodes -o json", 30, cluster_id or None)
     try:
@@ -10902,6 +10919,116 @@ async def rca_planner_status():
     default = getattr(cfg.pipeline, "planning_runtime", "auto")
     return {"default_runtime": default, "resolved_runtime": resolve_stage_runtime(default, NATIVE_PYTHON),
             **planner_status(cfg.llm)}
+
+
+def _clear_source_cache():
+    for name in ("prometheus_url", "otel_prometheus_url", "jaeger_urls", "skywalking_urls"):
+        _state.pop(name, None)
+
+
+def _source_scope(cluster_id):
+    if not cluster_id:
+        return {}
+    cluster = _find_k8s_cluster(cluster_id)
+    if not cluster:
+        raise HTTPException(404, "集群不存在，请刷新数据源")
+    return cluster
+
+
+def _source_revision(profile):
+    return hashlib.sha256(json.dumps(profile, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+@app.get("/api/observability/sources")
+def source_catalog():
+    with _platform_config_lock():
+        platform = _platform_config_public()
+        scopes = []
+        for profile in _get_config().fault_targets.k8s_clusters:
+            if profile.get("id"):
+                scopes.append({"id": profile["id"], "name": profile.get("name") or profile["id"],
+                               "revision": _source_revision(profile),
+                               "urls": {k: profile.get(k, "") for k in OBSERVABILITY_URLS}})
+        scopes.insert(0, {"id": "", "name": "全局配置", "revision": platform["revision"],
+                          "urls": platform["effective"]["observability"]})
+        for scope in scopes:
+            for key, value in scope["urls"].items():
+                try:
+                    scope["urls"][key] = source_checks.endpoint(value)
+                except ValueError:
+                    scope["urls"][key] = None  # Never echo legacy credentials in the editor.
+        return {"scopes": scopes}
+
+
+@app.patch("/api/observability/cluster")
+async def update_cluster_source(request: Request):
+    body = await request.json()
+    if not isinstance(body, dict) or not isinstance(body.get("cluster_id"), str) or not body["cluster_id"]:
+        raise HTTPException(400, "请选择集群")
+    key = body.get("key")
+    if key not in OBSERVABILITY_URLS:
+        raise HTTPException(400, "不支持的数据源")
+    value = _validate_platform_config_section("observability", {key: body.get("url")})[key]
+    with _platform_config_lock():
+        _load_fault_targets()
+        profile = _source_scope(body["cluster_id"])
+        if body.get("revision") != _source_revision(profile):
+            raise HTTPException(409, "集群配置已变化，请刷新后重试")
+        original = profile.copy()
+        profile[key] = value
+        try:
+            _save_fault_targets()
+        except Exception as exc:
+            profile.clear()
+            profile.update(original)
+            raise HTTPException(500, "未保存，原集群配置已保留") from exc
+        _clear_source_cache()
+        return {"revision": _source_revision(profile)}
+
+
+@app.get("/api/observability/namespaces")
+def source_namespaces(cluster_id: str = ""):
+    _source_scope(cluster_id)
+    response = _shell_sync("kubectl get namespaces -o json", 10, cluster_id)
+    if not response.get("ok"):
+        raise HTTPException(503, "命名空间列表读取失败")
+    try:
+        items = json.loads(response["stdout"])["items"]
+        return {"namespaces": sorted(item["metadata"]["name"] for item in items)}
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(502, "无法解析命名空间列表") from exc
+
+
+@app.get("/api/observability/check")
+async def check_source(key: str, cluster_id: str = "", namespace: str = ""):
+    """Only probe known, saved sources, never accept an endpoint in a test request."""
+    profile = _source_scope(cluster_id)
+    cfg = _get_config()
+    if key != "pods" and key not in OBSERVABILITY_URLS:
+        raise HTTPException(400, "不支持的数据源")
+    def run():
+        if key == "pods":
+            selected = namespace or profile.get("default_namespace") or ("default" if profile else cfg.kubernetes.namespace) or "default"
+            return source_checks.pod_sample(_shell_sync, cluster_id, selected)
+        url = profile.get(key, "") if profile else getattr(cfg.observability, key, "")
+        auto = False
+        if not profile and key in ("jaeger_url", "skywalking_url") and not _state.get("source_overrides", {}).get(key):
+            resolved = (_discover_jaeger_url if key == "jaeger_url" else _discover_skywalking_url)()
+            auto = bool(resolved and resolved.rstrip("/") != url.rstrip("/"))
+            url = resolved
+        elif not profile and not url and key in ("prometheus_url", "otel_prometheus_url"):
+            url = (_discover_prometheus_url if key == "prometheus_url" else _discover_otel_prometheus_url)()
+            auto = bool(url)
+        result = source_checks.probe(key, url)
+        if auto:
+            result["discovered"] = source_checks.endpoint(url)
+        return result
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(run), timeout=25)
+    except asyncio.TimeoutError:
+        return {"state": "error", "detail": "检测超时，请稍后重试"}
+    except (KeyError, TypeError, ValueError):
+        return {"state": "error", "detail": "无法解析数据源响应或集群配置"}
 
 
 @app.get("/api/platform/config")
@@ -16818,6 +16945,15 @@ async def update_fault_targets(request: Request):
     hosts = _validate_target_list("llm_hosts", body.get("llm_hosts"))
     cfg = _get_config()
     previous_clusters = cfg.fault_targets.k8s_clusters
+    # The legacy target manager only edits Prometheus. Keep the other bindings.
+    by_id = {entry["id"]: entry for entry in previous_clusters if entry.get("id")}
+    for profile in clusters:
+        prior = by_id.get(profile["id"], {})
+        for key in OBSERVABILITY_URLS:
+            if key in profile and profile[key] != prior.get(key):
+                profile[key] = _validate_platform_config_section("observability", {key: profile[key]})[key]
+            elif key != "prometheus_url" and key not in profile and key in prior:
+                profile[key] = prior[key]
     previous_hosts = cfg.fault_targets.llm_hosts
     cfg.fault_targets.k8s_clusters = clusters
     cfg.fault_targets.llm_hosts = hosts
@@ -16827,6 +16963,7 @@ async def update_fault_targets(request: Request):
         cfg.fault_targets.k8s_clusters = previous_clusters
         cfg.fault_targets.llm_hosts = previous_hosts
         raise
+    _clear_source_cache()
     return {
         "status": "ok",
         "k8s_clusters": [_redact_cluster_runtime_fields(c) for c in clusters],
