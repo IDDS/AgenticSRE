@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timezone
 
 from agents.service_resource_evidence import CPU_THROTTLE_SIGNAL, cpu_pressure_evidence_item
+from agents.evidence import make_evidence_item
 from diagnostic_strategy import evidence_catalog_item, hypothesis_review_context, finite_confidence, falsification_evidence
 from memory.rca_judge import RCAJudge
 from operational_ontology import committed_tool_observations, observation_id, observation_entity
@@ -21,11 +22,52 @@ MAX_COMMANDS = 128
 # larger than a concise reviewer verdict. The prompt retains its own hard cap.
 MAX_REVIEW_INPUT_BYTES = 24000
 MAX_REVIEW_BYTES = 12000
-# The complete 16 KB snapshot appears in both evidence and citation contexts
-# in the Judge prompt. Keep a separate bounded envelope large enough for that
-# serialization; never truncate observations to satisfy this limit.
+# Cap the final serialized messages separately, including instructions and
+# citation metadata. Never truncate observations to satisfy this limit.
 MAX_PROMPT_BYTES = 48000
 MAX_RESOURCE_OBSERVATIONS = 4
+BUSINESS_SIGNAL = 'service_business_http_observed'
+
+
+def bind_business_fact(path, identities, *, cluster_id, namespace):
+    """Join a host-sampled business window to the exact Service read in the Skill trace."""
+    if (not isinstance(path, dict) or path.get('status') not in ('healthy', 'unavailable')
+            or not cluster_id or not namespace or path.get('cluster_id') != cluster_id
+            or path.get('namespace') != namespace or not path.get('service')):
+        return None
+    uid, version = path.get('service_uid'), path.get('service_resource_version')
+    service = path['service']
+    observed = {(r.get('uid'), r.get('resource_version')) for r in identities
+                if r.get('cluster_id') == cluster_id and r.get('namespace') == namespace
+                and r.get('kind') == 'Service' and r.get('name') == service}
+    if (not all(isinstance(v, str) and v for v in (uid, version, path.get('reason')))
+            or observed != {(uid, version)} or type(path.get('completed_at')) not in (float, int)):
+        return None
+    # Only the configured sampler supplies these fields. Keep response bodies,
+    # URLs, headers and configured assertion values out of the evidence catalog.
+    def samples(key):
+        return [{k: row[k] for k in ('at', 'status_code', 'passed', 'assertions_passed', 'error') if k in row}
+                for row in (path.get(key) or {}).get('observations', [])]
+    primary, control = samples('primary'), samples('control')
+    healthy = path['status'] == 'healthy'
+    if (not 1 <= len(primary) <= 3 or len(primary) != path['primary'].get('required_samples')
+            or any(row.get('passed') is not healthy for row in primary)):
+        return None
+    label = (f"Service/{service} 业务入口 HTTP {[s.get('status_code') for s in primary]}，"
+             f"探测通过 {[s.get('passed') for s in primary]}，"
+             f"JSON 断言通过 {[s.get('assertions_passed') for s in primary]}，"
+             f"对照后端通过 {[s.get('passed') for s in control]}。")
+    port = path.get('port_observation')
+    if port:
+        if (not control or len(control) != path['control'].get('required_samples')
+                or any(row.get('passed') is not True for row in control)):
+            return None
+        label += f"实际转发端口 {port['target_port']}，契约端口 {port['expected_target_port']}。"
+    return make_evidence_item(BUSINESS_SIGNAL, label, service=service,
+        source='Configured business probes and Kubernetes Service read', timestamp=str(path['completed_at']),
+        raw_ref={'kind': 'Service', 'name': service, 'namespace': namespace, 'cluster_id': cluster_id,
+                 'uid': uid, 'resource_version': version, 'observed_at': path['completed_at'],
+                 'primary': primary, 'control': control, 'port_observation': port, 'reason': path['reason']})
 
 
 def bind_resource_review_facts(observations, identities, *, cluster_id, namespace):
@@ -111,7 +153,8 @@ def _bounded_text_context(command, *, namespace, cluster_id, service_names, obse
 
 
 def review_skill_diagnosis(*, root_cause, reasoning, confidence, root_entity, commands,
-                          cluster_id, namespace, service_scope, hypotheses, call_model, resource_observations=None):
+                          cluster_id, namespace, service_scope, hypotheses, call_model, resource_observations=None,
+                          business_path=None):
     """A second bounded model call reviews the same immutable evidence snapshot.
 
     Identity/citation validation is deterministic. Semantic entailment remains a
@@ -136,6 +179,12 @@ def review_skill_diagnosis(*, root_cause, reasoning, confidence, root_entity, co
         for row in observed_entity_catalog([command], cluster_id, namespace)]
     resource_facts = bind_resource_review_facts(
         resource_observations, identities, cluster_id=cluster_id, namespace=namespace)
+    if business_path is not None:
+        business = bind_business_fact(business_path, identities, cluster_id=cluster_id, namespace=namespace)
+        if business is None:
+            blockers.append('business_observation_unresolved')
+        else:
+            resource_facts.append(business)
     facts.extend(resource_facts)
     catalog.extend(evidence_catalog_item(item, agent='skill_agent') for item in resource_facts)
     bound, _ = bind_root_entity(root_entity, identities, service_scope)
@@ -299,7 +348,7 @@ def review_skill_diagnosis(*, root_cause, reasoning, confidence, root_entity, co
                 'Do not treat a historical termination as the current cause without independently scoped temporal '
                 'and ownership evidence. A current termination also needs temporal, ownership and causal evidence. '
                 'Missing Pods or termination records are not evidence that no OOM occurred.')
-            if resource_facts:
+            if any(fact['signal_type'] == CPU_THROTTLE_SIGNAL for fact in resource_facts):
                 messages[-1]['content'] += ('\nCPU quota metrics describe the sampled Pod and time window. '
                     'They do not establish an outage, request latency, the cause of demand, or action permission. '
                     'Require independent request evidence before crediting a claim of user impact.')
@@ -331,15 +380,21 @@ def review_skill_diagnosis(*, root_cause, reasoning, confidence, root_entity, co
     context = hypothesis_review_context(hypotheses, catalog) if hypotheses else None
     # A failed input check cannot be repaired by agreement from a reviewer that
     # did not receive a complete, scope-matched root and evidence snapshot.
-    judge = RCAJudge(Reviewer() if not blockers else None).judge(
-        reasoning=review_reasoning if not blockers else '',
-        root_cause=str(root_cause), confidence=finite_confidence(confidence),
-        evidence={'skill_agent': {'evidence_items': facts}} if not blockers else {},
-        hypothesis_context=context if not blockers else None)
-    if not blockers and judge['evidence_count'] != len(facts):
-        blockers.append('review_observations_omitted_by_budget')
+    if not blockers:
+        judge = RCAJudge(Reviewer()).judge(
+            reasoning=review_reasoning, root_cause=str(root_cause), confidence=finite_confidence(confidence),
+            evidence={'skill_agent': {'evidence_items': facts}}, hypothesis_context=context)
+        if judge['evidence_count'] != len(facts):
+            blockers.append('review_observations_omitted_by_budget')
+    if not called:
+        # A skipped review says nothing about provider availability, even if
+        # only the final serialized prompt exceeded its budget.
+        if not blockers:
+            blockers.append('review_not_started')
+        judge = {'method': 'skill_review_preflight', 'needs_review': True, 'combined_score': 0.0,
+                 'judge_level': 3, 'review_evidence': [], 'evidence_count': 0, 'llm_based': None}
     llm_review = judge.get('llm_based') or {}
-    if text_context:
+    if called and text_context:
         reviews = llm_review.get('context_reviews') if isinstance(llm_review, dict) else None
         expected = {item['id'] for item in text_context}
         if (not isinstance(reviews, list) or len(reviews) != len(expected)
@@ -351,12 +406,16 @@ def review_skill_diagnosis(*, root_cause, reasoning, confidence, root_entity, co
     if called and (not isinstance(llm_review.get('feedback'), str) or not llm_review['feedback'].strip()):
         blockers.append('review_feedback_missing')
     cited = llm_review.get('supported_evidence_ids') or []
+    if (called and business_path and business_path.get('status') == 'unavailable'
+            and not any(fact.get('signal_type') == BUSINESS_SIGNAL and fact['id'] in cited
+                        for fact in judge['review_evidence'])):
+        blockers.append('business_observation_not_cited')
     if bound is not None and called and not any(fact.get('id') in cited and
             all((observation_entity(fact) or {}).get(key) == bound.get(key)
                 for key in ('cluster_id', 'namespace', 'kind', 'name', 'uid'))
             for fact in judge['review_evidence']):
         blockers.append('root_observation_not_cited')
-    if hypotheses and not (judge.get('hypothesis_review') or {}).get('all_candidates_reviewed'):
+    if called and hypotheses and not (judge.get('hypothesis_review') or {}).get('all_candidates_reviewed'):
         blockers.append('candidate_review_incomplete')
     # A different current failure or a missing mention cannot refute an
     # alternative mechanism. Only host-observed, typed falsification tests may

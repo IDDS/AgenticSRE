@@ -11755,6 +11755,8 @@ async def rca_run(request: Request):
                 llm_client=llm_client,
                 llm_timeout_s=agent_llm_timeout_s,
                 detection_thresholds=agent_cfg.detection.thresholds,
+                business_profiles=(agent_cfg.detection.business_http_probes
+                                   if getattr(agent_cfg.detection, 'sources_enabled', {}).get('business_http') else []),
             )
             result = agent.run(SkillAgentRequest(
                 query=query,

@@ -59,9 +59,10 @@ def test_coordinator_selects_recipe_previews_then_uses_existing_auto_gate_once(s
     assert preview['commands'] == real['commands'] == [scenario.action['command']]
 
 
-@pytest.mark.parametrize('change', ['disabled', 'old', 'unguarded', 'ambiguous', 'gap', 'policy', 'replicas', 'no_action', 'service_changed'])
+@pytest.mark.parametrize('change', ['disabled', 'failed', 'old', 'unguarded', 'ambiguous', 'gap', 'policy', 'replicas', 'no_action', 'service_changed'])
 def test_missing_safety_prerequisites_do_not_dispatch(scenario, monkeypatch, change):
     if change == 'disabled': scenario.cfg.remediation.auto_loop_enabled = False
+    if change == 'failed': scenario.run['status'] = 'failed'
     if change == 'old': scenario.run['started_at'] -= 601
     if change == 'unguarded': scenario.run['guarded_auto_recovery'] = False
     if change == 'ambiguous': scenario.model['relations'].clear()
@@ -254,11 +255,15 @@ def test_completed_multi_agent_run_schedules_only_after_durable_save(monkeypatch
 
 
 def test_skill_run_uses_readonly_registry_in_guarded_mode(monkeypatch):
-    cfg = SimpleNamespace(remediation=SimpleNamespace(auto_loop_enabled=True),
-                          runtime=SimpleNamespace(enable_self_healing=True), llm=SimpleNamespace(timeout=90))
+    from configs.config_loader import AppConfig
+    cfg = AppConfig()
+    cfg.remediation.auto_loop_enabled = True
+    cfg.runtime.enable_self_healing = True
+    cfg.detection.thresholds = {'cpu_throttle_ratio': .37}
     seen, done = [], Event()
     class Agent:
-        def __init__(self, **kwargs): pass
+        def __init__(self, **kwargs):
+            assert kwargs['detection_thresholds'] == cfg.detection.thresholds
         def run(self, request):
             seen.append((request.skill_workflow['dry_run'], request.skill_workflow['stages']))
             return SimpleNamespace(status='completed', skill_runtime_result={}, agent_skill_bridge={},
@@ -281,6 +286,7 @@ def test_skill_run_uses_readonly_registry_in_guarded_mode(monkeypatch):
     class Request:
         async def json(self): return {'query': 'investigate', 'namespace': 'shop',
             'skill_workflow': {'payload': {}, 'dry_run': False, 'stages': ['detect', 'diagnose', 'heal']}}
-    asyncio.run(web.rca_run(Request()))
+    response = asyncio.run(web.rca_run(Request()))
     assert done.wait(5)
+    assert web._state['rca_runs'][response['run_id']]['status'] == 'completed'
     assert seen == [False, (True, ['detect', 'diagnose'])] and cfg.runtime.enable_self_healing is True

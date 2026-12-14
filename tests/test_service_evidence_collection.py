@@ -88,9 +88,50 @@ def test_zero_pods_discovers_actual_template_and_reads_exact_deployment():
 def test_valid_model_checks_are_retained_within_the_shared_call_budget(prefix):
     cluster = Cluster()
     collect(cluster, prefix + ['kubectl get events -n shop', 'kubectl logs deployment/engine --tail=40'])
-    assert 'get events -n shop' in cluster.commands
+    assert 'get events -n shop --field-selector=involvedObject.uid=engine-uid --sort-by=.lastTimestamp' in cluster.commands
     assert 'logs deployment/engine --tail=40' in cluster.commands
     assert len(cluster.commands) == 8
+
+
+def test_model_broad_reads_use_actual_workload_and_never_the_guessed_service_name():
+    from skill_runtime.service_evidence import projection_command
+    cluster = Cluster()
+    collect(cluster, ['get events --sort-by=.lastTimestamp', 'describe deployment --namespace=shop'])
+    assert cluster.commands[-2:] == [
+        'get events -n shop --field-selector=involvedObject.uid=engine-uid --sort-by=.lastTimestamp',
+        projection_command('Deployment', 'shop', 'engine')]
+    explicit = ['get events --field-selector=involvedObject.name=gateway', 'describe deployment/other']
+    collect(cluster, explicit)
+    assert cluster.commands[-2:] == explicit
+
+
+@pytest.mark.parametrize('ambiguous', [True, False])
+def test_no_unique_deployment_never_expands_to_describe_every_workload(ambiguous):
+    rows = objects()
+    if ambiguous:
+        rows[3]['spec']['template']['metadata']['labels'] = {'backend': 'engine'}
+    else:
+        rows[0]['spec']['selector'] = {'backend': 'other'}
+    cluster = Cluster(rows)
+    collect(cluster, ['get events -n shop', 'describe deployments'])
+    assert not any(c.startswith('describe') for c in cluster.commands)
+    events = [c for c in cluster.commands if c.startswith('get events')]
+    if ambiguous:
+        assert not events
+    else:
+        assert len(events) == 1 and 'involvedObject.uid=gateway-uid' in events[0]
+
+
+@pytest.mark.parametrize('command', ['describe deployment gateway', 'get deploy/missing', 'get deployments other -o yaml'])
+def test_empty_service_cannot_pivot_to_unrelated_model_suggested_workload(command):
+    rows = objects()
+    rows[0]['spec']['selector'] = {'backend': 'other'}
+    cluster = Cluster(rows)
+    result = collect(cluster, [command, 'get events'])
+    assert result['service_scope']['unbound_supplement_count'] == 1
+    assert result['service_scope']['candidate_workloads'] == []
+    assert len(cluster.commands) == 6
+    assert 'involvedObject.uid=gateway-uid' in cluster.commands[-1]
 
 
 @pytest.mark.parametrize('command', [
@@ -443,6 +484,7 @@ def test_agent_chain_commits_scoped_trace_and_binds_explicit_root(cluster_key):
             return {'hypotheses': [{'id': 'H1', 'description': 'Service 后端不可用', 'confidence': 0.7,
                 'fault_type': 'service_unavailable', 'expected_evidence': ['检查实际端点']}],
                 'skill_calls': [{'skill_id': 'k8s.service_unavailable', 'stages': ['detect', 'diagnose'],
+                    'target': {'service': 'model-guess'},
                     'commands': ['kubectl get pods -l <selector> -o json']}]}
     cluster = Cluster()
     agent = SkillAgent(registry=None, skills_dir=Path(__file__).parents[1] / 'skill_runtime/skills',
@@ -455,6 +497,7 @@ def test_agent_chain_commits_scoped_trace_and_binds_explicit_root(cluster_key):
     assert result.status == 'completed'
     assert exported['root_entity']['uid'] == 'engine-uid'
     records = exported['agent_evidence']['agent_evidence_collection']['commands']
+    assert not any('model-guess' in c['command'] for c in records)
     assert all(c['cluster_id'] == 'east' for c in records)
     assert all(c['timestamp'] for c in records)
     assert exported['agent_evidence']['agent_evidence_collection']['service_scope']['status'] == 'collected'
@@ -476,3 +519,167 @@ def test_direct_pod_projection_records_host_collection_time():
     assert collection_time(record['timestamp']) is not None
     assert record['timestamp'] == json.loads(record['data'])['observed_at']
     assert committed_tool_observations(record)[0]['timestamp'] == record['timestamp']
+
+
+def waiting_backend():
+    rows = objects()
+    rows[2]['spec']['replicas'] = 1
+    rs = resource('ReplicaSet', 'batch-2')
+    rs['metadata']['ownerReferences'] = [
+        {'kind': 'Deployment', 'name': 'engine', 'uid': 'engine-uid', 'controller': True}]
+    pod = resource('Pod', 'job-71', status={'phase': 'Pending', 'containerStatuses': [{
+        'name': 'compute', 'ready': False, 'state': {'waiting': {
+            'reason': 'CreateContainerConfigError', 'message': 'configmap "tuning.v4" not found'}}}]})
+    pod['metadata'].update(labels={'backend': 'engine'}, ownerReferences=[
+        {'kind': 'ReplicaSet', 'name': 'batch-2', 'uid': 'batch-2-uid', 'controller': True}])
+    return rows + [rs, pod]
+
+
+def test_waiting_backend_has_named_reviewable_state_within_service_reads():
+    from skill_runtime.service_evidence import observed_entity_catalog, projection_command, decode_projection
+    from operational_ontology import committed_tool_observations
+    cluster = Cluster(waiting_backend())
+    result = collect(cluster, [])
+    assert result['service_scope']['status'] == 'collected'
+    command = projection_command('Pod', 'shop', 'job-71')
+    index = cluster.commands.index(command)
+    assert index < len(cluster.commands) <= 12
+    assert cluster.commands[index+1] == projection_command('Service', 'shop', 'gateway')
+    assert not any(cmd.startswith('logs ') for cmd in cluster.commands)
+    data = decode_projection(command, 'shop', result['tool_results'][index]['data'])
+    row = {'cluster_id': 'east', 'namespace': 'shop', 'command': command, 'data': json.dumps(data),
+           'timestamp': data['observed_at'], 'success': True, 'executed': True}
+    identity, = observed_entity_catalog([row], 'east', 'shop')
+    assert identity['uid'] == 'job-71-uid'
+    observation, = committed_tool_observations(row)
+    state = observation['raw_ref']['status']['containerStatuses'][0]['state']
+    assert state['waiting'] == {'reason': 'CreateContainerConfigError', 'missing_config_map': 'tuning.v4'}
+
+
+@pytest.mark.parametrize('change', ['uid', 'version', 'labels', 'status', 'failed'])
+def test_waiting_backend_reread_drift_blocks_binding(change):
+    class Changing(Cluster):
+        def execute(self, tool, *, command, namespace):
+            if command.startswith('get pod/job-71 '):
+                pod = self.rows[-1]
+                if change == 'failed':
+                    self.commands.append(command)
+                    return {'executed': True, 'success': False}
+                if change == 'uid':
+                    pod['metadata']['uid'] = 'replacement'
+                if change == 'version':
+                    pod['metadata']['resourceVersion'] = 'opaque-b'
+                if change == 'labels':
+                    pod['metadata']['labels'] = {'backend': 'different'}
+                if change == 'status':
+                    pod['status']['containerStatuses'][0]['state'] = {'running': {}}
+            return super().execute(tool, command=command, namespace=namespace)
+    scope = collect(Changing(waiting_backend()))['service_scope']
+    assert scope['status'] == 'incomplete'
+    assert 'backend_pod_changed_or_unavailable' in scope['gaps']
+
+
+def test_multiple_waiting_backends_do_not_select_an_arbitrary_pod():
+    rows = waiting_backend()
+    second = copy.deepcopy(rows[-1])
+    second['metadata'].update(name='job-72', uid='job-72-uid')
+    cluster = Cluster(rows + [second])
+    assert collect(cluster)['service_scope']['selected_pod_count'] == 2
+    assert not any(cmd.startswith('get pod/') for cmd in cluster.commands)
+
+
+@pytest.mark.parametrize('reason,message,expected', [
+    ('ImagePullBackOff', 'untrusted free text', {'reason': 'ImagePullBackOff'}),
+    ('CrashLoopBackOff', 'configmap "other" not found', {'reason': 'CrashLoopBackOff'}),
+    ('CreateContainerConfigError', 'configmap "x" not found extra', {'reason': 'CreateContainerConfigError'}),
+    ('CreateContainerConfigError', 'secret "other" not found', {'reason': 'CreateContainerConfigError'}),
+    ('CreateContainerConfigError', 'configMap "config-a" not found',
+     {'reason': 'CreateContainerConfigError', 'missing_config_map': 'config-a'}),
+    ('untrusted free text', 'arbitrary message', {}),
+])
+def test_waiting_projection_never_copies_free_text_or_an_unrelated_reference(reason, message, expected):
+    pod = waiting_backend()[-1]
+    pod['status']['containerStatuses'][0]['state']['waiting'] = {'reason': reason, 'message': message}
+    _, _, data = projected('Pod', 'job-71', pod)
+    assert data['status']['containerStatuses'][0]['state']['waiting'] == expected
+
+
+def test_complete_empty_inventories_can_bind_only_the_queried_service():
+    from skill_runtime.service_evidence import bind_root_entity
+    from orchestrator.skill_scale_evidence import assess_scale_zero_evidence
+    rows = objects()
+    rows[0]['spec']['selector'] = {'backend': 'absent'}
+    scope = collect(Cluster(rows))['service_scope']
+    assert scope['status'] == 'collected' and scope['relation'] == 'no_matching_backends'
+    assert scope['candidate_workloads'] == [] and scope['selected_pod_count'] == 0
+    catalog = [{'cluster_id': 'east', 'namespace': 'shop', 'kind': kind, 'name': name,
+                'uid': name+'-uid', 'resource_version': 'opaque-a'}
+               for kind, name in [('Service', 'gateway'), ('Deployment', 'engine'), ('Service', 'other')]]
+    assert bind_root_entity(catalog[0], catalog, scope)[0] == catalog[0]
+    for proposal in catalog[1:]:
+        assert bind_root_entity(proposal, catalog, scope)[0] is None
+    proof = assess_scale_zero_evidence(root_entity=catalog[1], service='gateway', scope=scope, judge={})
+    assert 'service_scope_incomplete' in proof['blockers'] and not proof['execution_authorized']
+
+
+@pytest.mark.parametrize('case', ['endpoints', 'unready', 'unknown_labels', 'published', 'pod', 'missing'])
+def test_empty_backend_scope_rejects_contradictory_or_partial_evidence(case):
+    rows = objects()
+    rows[0]['spec']['selector'] = {'backend': 'absent'}
+    if case in ('endpoints','unready'):
+        group = 'addresses' if case == 'endpoints' else 'notReadyAddresses'
+        rows[1]['subsets'] = [{group: [{'ip': '192.0.2.1'}]}]
+    if case == 'unknown_labels':
+        rows[2]['spec']['template'] = {}
+    if case == 'published':
+        rows[0]['spec']['publishNotReadyAddresses'] = True
+    if case == 'pod':
+        pod = resource('Pod', 'standalone')
+        pod['metadata']['labels'] = {'backend': 'absent'}
+        rows.append(pod)
+    if case == 'missing':
+        rows.pop(1)
+    scope = collect(Cluster(rows))['service_scope']
+    assert scope['status'] != 'collected'
+
+
+def test_running_backend_with_termination_is_reread_without_claiming_current_failure():
+    rows = waiting_backend()
+    rows[-1]['status'] = {'phase': 'Running', 'containerStatuses': [{
+        'name': 'compute', 'ready': True, 'state': {'running': {}},
+        'lastState': {'terminated': {'reason': 'OOMKilled', 'exitCode': 137}}}]}
+    cluster = Cluster(rows)
+    result = collect(cluster, [])
+    assert result['service_scope']['status'] == 'collected'
+    assert result['service_scope']['is_causal_proof'] is False
+    assert any(cmd.startswith('get pod/job-71 ') for cmd in cluster.commands)
+    assert any(cmd.startswith('logs pod/job-71 ') for cmd in cluster.commands)
+
+
+@pytest.mark.parametrize('mode', ['complete', 'unauthorized', 'selectorless', 'external'])
+def test_readiness_skill_never_broadens_named_service_to_namespace_tables(mode):
+    from skill_runtime.executor import SkillExecutor
+    from skill_runtime.service_evidence import projection_command
+
+    rows = waiting_backend()
+    if mode == 'selectorless':
+        rows[0]['spec'] = {}
+    if mode == 'external':
+        rows[0]['spec']['type'] = 'ExternalName'
+    if mode == 'unauthorized':
+        rows = rows[1:]
+    cluster = Cluster(rows)
+    runtime = SkillExecutor.from_dir(Path(__file__).parents[1] / 'skill_runtime/skills')
+    run = runtime.run('tool.k8s_readiness', {
+        'namespace': 'shop', 'service': 'gateway', 'message': 'Service/gateway readiness',
+        'collect_service_topology': True}, stages=['detect', 'diagnose'], dry_run=True,
+        tool_runner=lambda tool, args, payload: cluster.execute(tool, **args)).to_dict()
+    expected = [projection_command('Service', 'shop', 'gateway')]
+    if mode != 'unauthorized':
+        expected.append(projection_command('Endpoints', 'shop', 'gateway'))
+    if mode == 'complete':
+        expected.append(projection_command('Pod', 'shop', selector={'backend': 'engine'}))
+    assert cluster.commands == expected
+    output = run['stages']['diagnose']['output']
+    assert output['commands'] == ['kubectl '+cmd for cmd in expected]
+    assert 'service_scope' not in output

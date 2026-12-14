@@ -279,6 +279,26 @@ Keep feedback and annotations concise; do not repeat the observations."""
             "length": length,
         }
 
+    @staticmethod
+    def _prompt_hypotheses(context, facts):
+        """Share identical Skill observations in the prompt only, preserving both citation schemes."""
+        if not isinstance(context, dict) or not isinstance(context.get("observations"), list):
+            return context
+        from operational_ontology import observation_id
+        by_id = {observation_id({**f, "source_agent": "skill_agent"}): f for f in facts
+                 if f.get("agent") == "skill_agent" and f.get("signal_type") == "resource_observed"
+                 and f.get("observation_truncated") is False}
+        if not by_id:
+            return context
+        rows = []
+        for row in context["observations"]:
+            fact = by_id.get(str(row.get("id"))) if isinstance(row, dict) else None
+            if fact and row.get("observation") == fact["observation"] and row.get("source") == fact["source"]:
+                row = {k: v for k, v in row.items() if k not in ("observation", "source")}
+                row["observation_and_source_from"] = fact["id"]
+            rows.append(row)
+        return {**context, "observations": rows}
+
     def _llm_judge(self, reasoning: str, root_cause: str, confidence: float,
                    facts: List[Dict[str, Any]], *, claims=None, evidence=None, hypothesis_context=None) -> Dict:
         """LLM-based quality evaluation."""
@@ -307,7 +327,7 @@ Keep feedback and annotations concise; do not repeat the observations."""
                 'supported_evidence_ids at the top level still uses E IDs. Provide brief Chinese reasons and '
                 'concrete missing observations; next_agents must be read-only evidence agents. This is the '
                 'existing independent review call, not a new investigation or execution authorization.\n'
-                +json.dumps({"hypothesis_review_request":hypothesis_context,
+                +json.dumps({"hypothesis_review_request":self._prompt_hypotheses(hypothesis_context, facts),
                     "extra_output_schema":{"hypothesis_reviews":[{"id":"supplied H ID",
                         "status":"supported|contradicted|uncertain","supporting_evidence_ids":[],
                         "contradicting_evidence_ids":[],"reason":"简短中文判断理由",

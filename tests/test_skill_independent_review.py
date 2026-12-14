@@ -278,6 +278,7 @@ def test_complete_context_remains_bounded_and_is_reviewed_without_truncation(mon
     monkeypatch.setattr(module, 'MAX_PROMPT_BYTES', 1000)
     old, old_stages, _ = reason(records=rows)
     assert old_stages == ['reasoning'] and 'review_prompt_exceeds_budget' in old['judge']['review_blockers']
+    assert old['judge']['review_blockers'] == ['review_prompt_exceeds_budget']
     assert old['judge']['skill_review']['input_bytes'] <= 16000
     monkeypatch.setattr(module, 'MAX_PROMPT_BYTES', 48000)
     new, new_stages, prompts = reason(records=rows)
@@ -285,6 +286,34 @@ def test_complete_context_remains_bounded_and_is_reviewed_without_truncation(mon
     assert json.dumps(text, ensure_ascii=False) in prompts[-1][-1]['content']
     assert 'review_prompt_exceeds_budget' not in new['judge']['review_blockers']
     assert new['judge']['needs_review']  # Missing context review is never a pass.
+
+
+def test_prompt_shares_exact_skill_facts_without_losing_either_citation_or_mutating_catalog():
+    from memory.rca_judge import RCAJudge
+    from operational_ontology import committed_tool_observations, observation_id
+    rows = commands()
+    answer = review_answer(hypothesis_reviews=[candidate_review()])
+    result, stages, prompts = reason(answer, records=rows, hypotheses=[candidate()])
+    assert stages == ['reasoning', 'independent_review']
+    prompt = prompts[-1][-1]['content']
+    request = json.JSONDecoder().raw_decode(prompt[prompt.index('{"hypothesis_review_request"'):])[0]
+    catalog = request['hypothesis_review_request']['observations']
+    facts = result['judge']['review_evidence']
+    assert len(facts) == len(catalog) == len(rows)
+    for row, entry, fact in zip(rows, catalog, facts):
+        original = committed_tool_observations(row)[0]
+        assert entry['id'] == observation_id(original)
+        assert entry['observation_and_source_from'] == fact['id']
+        assert 'observation' not in entry and 'source' not in entry
+        assert json.dumps(fact['observation'], ensure_ascii=False) in prompt
+        assert fact['observation'] == original['observation']
+    full = {**catalog[0], 'source': facts[0]['source'], 'observation': facts[0]['observation']}
+    del full['observation_and_source_from']
+    context = {'observations': [full, dict(full, observation='different'), dict(full, id='obs-other')]}
+    saved = copy.deepcopy(context)
+    compact = RCAJudge._prompt_hypotheses(context, facts)
+    assert context == saved and compact['observations'][0] == catalog[0]
+    assert compact['observations'][1:] == saved['observations'][1:]
 
 
 def test_review_output_byte_cap_stays_closed_and_json_safe():
@@ -869,3 +898,75 @@ def test_conflicting_named_read_blocks_the_resource_citation():
     conflict = {**pod, 'uid': 'replacement-pod'}
     assert bind_resource_review_facts([sample], catalog + [conflict], cluster_id='east', namespace='shop') == []
     assert bind_resource_review_facts([sample], catalog, cluster_id='west', namespace='shop') == []
+
+
+def test_skipped_review_reports_input_problem_without_provider_failure():
+    result, stages, _ = reason(proposal={'source_command_index': -1}, hypotheses=[candidate()])
+    judge = result['judge']
+    assert stages == ['reasoning']
+    assert judge['skill_review']['independent_role_call'] is False
+    assert judge['skill_review']['source_observation_count'] == 3
+    assert judge['skill_review']['recording_status'] == 'skipped_input_incomplete'
+    assert judge['review_blockers'] == ['root_identity_unresolved']
+    assert judge['needs_review'] and not result['automation_gate']['allowed']
+
+
+def test_skill_business_probe_only_uses_host_profiles_and_redacts_payload(monkeypatch):
+    from agents import business_http_probe
+    from types import SimpleNamespace
+    from orchestrator.skill_review import bind_business_fact
+    from skill_runtime.service_evidence import observed_entity_catalog
+    target = dict(cluster_id='east', namespace='shop', service='gateway', service_uid='gateway-Service-uid',
+                  url='http://127.0.0.1:1234/catalog', samples=2, interval_seconds=1, timeout_seconds=.5)
+    reads = []
+    def read(**kw):
+        reads.append(kw)
+        return SimpleNamespace(success=True, data=json.loads(commands()[0]['data']))
+    def sample(settings, **kw):
+        assert settings['url'] == target['url'] and kw['require_persistent_failure']
+        return {'required_samples':2, 'recovered':False, 'observations':[
+            {'status_code':200, 'passed':False, 'assertions_passed':False} for _ in range(2)]}
+    monkeypatch.setattr(business_http_probe, 'observe_business_http', sample)
+    agent = SkillAgent(registry={'kubectl':SimpleNamespace(execute=read)},
+                       skills_dir=ROOT/'skill_runtime/skills', business_profiles=[target])
+    assert agent._sample_business_path('west', 'shop', 'gateway') is None
+    assert agent._sample_business_path('east', 'shop', 'other') is None
+    assert not reads
+    path = agent._sample_business_path('east', 'shop', 'gateway')
+    assert len(reads) == 2 and path['reason'] == 'business_probe_failed'
+    assert target['url'] not in json.dumps(agent.events)
+    catalog = observed_entity_catalog(commands(), 'east', 'shop')
+    def bound(p):
+        return bind_business_fact(p, catalog, cluster_id='east', namespace='shop')
+    fact = bound(path)
+    assert 'JSON 断言通过 [False, False]' in fact['observation']
+    assert fact['raw_ref']['primary'][0]['status_code'] == 200
+    assert not bound(dict(path, service_uid='recreated'))
+    assert not bound(dict(path, service_resource_version='different'))
+    assert not bound(dict(path, status='unknown'))
+    assert not bound(dict(path, status='healthy'))
+    assert not bound(dict(path, port_observation={'target_port':18081, 'expected_target_port':8080}))
+
+
+def test_failed_business_window_must_reach_reviewer_and_be_cited():
+    from orchestrator.skill_review import review_skill_diagnosis
+    from skill_runtime.service_evidence import observed_entity_catalog
+    catalog = observed_entity_catalog(commands(), 'east', 'shop')
+    path = dict(service='gateway', cluster_id='east', namespace='shop', service_uid='gateway-Service-uid',
+        service_resource_version='opaque-a', status='unavailable', completed_at=1700000000,
+        primary={'required_samples':2, 'observations':[{'status_code':502, 'passed':False}]*2},
+        control={'required_samples':2, 'observations':[{'status_code':200, 'passed':True}]*2},
+        port_observation={'target_port':18081, 'expected_target_port':8080}, reason='service_target_port_mismatch')
+    def judge(p, refs):
+        def review(messages):
+            assert '实际转发端口 18081' in messages[-1]['content']
+            return review_answer(supported_evidence_ids=refs)
+        return review_skill_diagnosis(root_cause='业务请求失败，实际转发端口与配置契约不符', reasoning='对照后端正常',
+            confidence=.8, root_entity=catalog[0], commands=commands(), cluster_id='east', namespace='shop',
+            service_scope={'status':'collected'}, hypotheses=[], call_model=review, business_path=p)
+    assert 'business_observation_not_cited' in judge(path, ['E2'])['review_blockers']
+    accepted = judge(path, ['E1', 'E2'])
+    assert not accepted['needs_review'] and not accepted['skill_review']['execution_authorized']
+    stale = judge(dict(path, service_resource_version='new'), ['E1'])
+    assert stale['review_blockers'] == ['business_observation_unresolved']
+    assert not stale['skill_review']['independent_role_call']

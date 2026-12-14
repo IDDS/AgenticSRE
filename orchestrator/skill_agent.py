@@ -31,7 +31,7 @@ from agents.service_resource_evidence import (
     CPU_THROTTLE_SIGNAL, describe_service_cpu_pressure, observe_service_cpu_pressure,
 )
 from orchestrator.confidence_calibrator import calibrate_rca_confidence
-from orchestrator.skill_review import MAX_RESOURCE_OBSERVATIONS, bind_resource_review_facts, review_skill_diagnosis
+from orchestrator.skill_review import MAX_RESOURCE_OBSERVATIONS, bind_business_fact, bind_resource_review_facts, review_skill_diagnosis
 from orchestrator.skill_scale_evidence import assess_scale_zero_evidence
 from orchestrator.skill_followup import collect_followup
 from orchestrator.selector_ownership_evidence import collect_selector_ownership, merge_cited_catalog
@@ -119,6 +119,7 @@ class SkillAgentResult:
             "skill_runtime_result": self.skill_runtime_result,
             "agent_skill_bridge": self.agent_skill_bridge,
             "agent_evidence": self.agent_evidence,
+            "business_path_observation": self.agent_evidence.get('business_path_observation'),
             "resource_observations": (self.agent_evidence.get('agent_evidence_collection') or {}).get(
                 'resource_observations', []),
             "events": self.events,
@@ -146,6 +147,7 @@ class SkillAgent:
         llm_client: Any = None,
         llm_timeout_s: Optional[float] = None,
         detection_thresholds: Optional[Dict[str, Any]] = None,
+        business_profiles: Optional[List[dict]] = None,
     ) -> None:
         self.registry = registry
         self.skills_dir = Path(skills_dir)
@@ -158,11 +160,33 @@ class SkillAgent:
         self._last_context: Dict[str, Any] = {}
         self.llm_hypothesis_timeout_s = float(llm_timeout_s or 90)
         self.detection_thresholds = detection_thresholds or {}
+        self.business_profiles = business_profiles or []
         self.require_llm = True
         self._last_decision: Dict[str, Any] = {}
         self._model_failure: Dict[str, Any] = {}
         self._skill_owned_investigation = False
         self.skill_executor = SkillExecutor.from_dir(self.skills_dir)
+
+    def _sample_business_path(self, cluster_id, namespace, service):
+        from agents.business_http_probe import observe_business_service, probe_profiles
+        profiles = probe_profiles(self.business_profiles, cluster_id, namespace)
+        profile = next((p for p in profiles if p['service'] == service), None)
+        if profile is None or not self.registry:
+            return None
+        started = time.time()
+        pool = ThreadPoolExecutor(max_workers=1)
+        try:
+            future = pool.submit(observe_business_service, self.registry.get('kubectl'),
+                                 cluster_id, namespace, service, profile)
+            path = future.result(timeout=9)
+        except (FutureTimeoutError, OSError):
+            path = dict(status='unknown', reason='business_observation_unavailable', service=service,
+                        cluster_id=cluster_id, namespace=namespace)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+        result = {**path, 'started_at': started, 'completed_at': time.time()}
+        self._emit({'event': 'business_path_observation', 'data': result})
+        return result
 
     def run(self, request: SkillAgentRequest) -> SkillAgentResult:
         started = time.time()
@@ -218,6 +242,8 @@ class SkillAgent:
         # Model inference can outlive a short pressure window. Use the same
         # UID-bound observation rules on both sides of hypothesis generation.
         observations = sample_pressure('initial')
+        business = self._sample_business_path(payload.get('cluster_id') or payload.get('target_cluster_id'),
+                                              request.namespace, service) if sample_service else None
         if "hypothesis" in analysis_phases:
             hypotheses = self.generate_hypotheses(request, include_context="context" in analysis_phases)
         else:
@@ -233,6 +259,8 @@ class SkillAgent:
                 "summary": "模型未生成有效假设，根因诊断转为待复核。",
             })
             evidence = self._collect_after_provider_failure(request, workflow)
+            if business:
+                evidence['business_path_observation'] = business
             if observations:
                 evidence.setdefault('agent_evidence_collection', {})['resource_observations'] = observations
             return SkillAgentResult("failed", request.query, request.namespace,
@@ -246,6 +274,8 @@ class SkillAgent:
             "checks": [],
         }
         evidence = self.collect_evidence(request, verification_plan=verification_plan)
+        if business:
+            evidence['business_path_observation'] = business
         if hypotheses and sample_service:
             if not observations:
                 observations = sample_pressure('followup')
@@ -673,6 +703,9 @@ class SkillAgent:
             target = item.get("target") if isinstance(item.get("target"), dict) else {}
             target = {k: v for k, v in target.items() if k in {"pod", "service", "deployment"}
                       and isinstance(v, str) and re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,252}", v)}
+            if payload.get("service"):
+                # A proposed target cannot redirect a caller-scoped investigation.
+                target.pop("service", None)
             normalized_calls.append({"skill_id": skill_id, "stages": selected_stages,
                 "target": target, "commands": item.get("commands") or [], "reason": str(item.get("reason") or "")})
         if not normalized_calls:
@@ -1289,6 +1322,10 @@ class SkillAgent:
         entity_catalog = observed_entity_catalog(command_records, cluster_id, namespace)
         resource_facts = bind_resource_review_facts(
             resources, entity_catalog, cluster_id=cluster_id, namespace=namespace)
+        business = evidence.get('business_path_observation')
+        business_fact = bind_business_fact(business, entity_catalog, cluster_id=cluster_id, namespace=namespace)
+        if business_fact:
+            resource_facts.append(business_fact)
         hypothesis_before = json.loads(json.dumps(hypotheses, default=str))
         resource_catalog = [evidence_catalog_item(item, agent=self.name) for item in resource_facts]
         hypothesis_catalog = resource_catalog + tool_evidence_catalog(command_records, limit=12 - len(resource_catalog))
@@ -1348,10 +1385,14 @@ class SkillAgent:
                     "output": compact_output(diagnose.get("output")),
                     "evidence": list(diagnose.get("evidence") or [])[:12],
                 })
+        assessment_statuses = "active|confirmed"
+        if any(isinstance(h, dict) and h.get("verification_test") for h in hypotheses[:5]):
+            assessment_statuses += "|rejected"
         reasoning_payload = {
             # Put observed outputs first so prompt size limits cannot leave the
             # model with only hypotheses and an unexecuted-looking plan.
             "observed_entity_catalog": entity_catalog,
+            "allowed_source_command_indices": [entry['source_command_index'] for entry in entity_catalog],
             "resource_observation_catalog": resource_catalog,
             "service_scope": service_scope,
             "readonly_checks": readonly_checks,
@@ -1377,7 +1418,8 @@ class SkillAgent:
                 "reasoning_chain": "中文证据链",
                 "evidence": ["关键证据"],
                 "hypothesis_assessments": [{"id":"已有 H 编号", "confidence":0.5,
-                    "status":"active|confirmed|rejected", "supporting_evidence_ids":["完整 obs- ID"],
+                    "status":assessment_statuses,
+                    "supporting_evidence_ids":["完整 obs- ID"],
                     "contradicting_evidence_ids":[], "unresolved_questions":["仍缺少的判别证据"],
                     "reasoning":"引用证据为何支持或反驳本候选"}],
             },
@@ -1398,16 +1440,23 @@ class SkillAgent:
                         "skill_diagnose_stages 中 status=ok 的结果必须与对应只读输出一起裁决。"
                         "resource_observation_catalog 只支持该对象在采样窗口内的资源状态；缺少同窗请求指标时，"
                         "将业务影响和负载成因保持未确定，不得把资源异常等同于业务故障或下游因果关系。"
+                        "service_business_http_observed 是业务路径实测。入口失败时必须在 root_cause 报告具体观测，"
+                        "Pod 就绪不能排除请求失败，HTTP 200 不能覆盖 JSON 断言失败。结合对照后端和端口契约，"
+                        "没有直接证据不得臆测内部机制。"
                         "root_cause 会独立展示，必须保留已证实的实际对象完整名称和导致故障的具体观测状态，"
                         "不能只写‘服务自身故障’等症状概括，也不能把关键定位信息仅放在 reasoning_chain 中。"
                         "currently_ready_pods 来自当前成功执行的 Pod 状态查询；这些 Pod 的旧 Warning 或启动时"
                         "readiness 失败事件不能证明当前仍未就绪。必须优先采用当前状态和故障窗口日志。"
                         "证据不足时必须明确说明，不得伪造根因。只返回 JSON。"
-                        "root_entity 引用 observed_entity_catalog 中的 source_command_index 原值，不是数组位置。"
+                        "root_entity 仅可使用 allowed_source_command_indices 中的整数，对应 observed_entity_catalog 的 source_command_index 原值。"
+                        "no_matching_backends 只允许选择目标 Service 并说明选择器当前未匹配后端，不能推断配置变更或指定工作负载。"
+                        "若已核验等待容器，报告 Pod 名、当前 waiting.reason 和已观测的具体引用。"
+                        "missing_config_map 仅表示 kubelet 报告找不到该 ConfigMap，不能推断删除、拼写错误或操作人。"
                         "仅能确认资源状态时，可选择被测 Pod 作为该结论对象，不要求先证明业务根因。"
                         "不能从名称惯例或根因文字推断 UID。"
                         "matches_workload_template 只是标签匹配，不是运行期所有权或因果证明；"
                         "service_scope 非 collected 时不得选择根因对象。身份绑定也不代表独立复核通过。"
+                        "若先后读取的 Ready 或端点状态发生变化，只描述采样期间的变化，不能据此断言当前持续故障或已经恢复。"
                         "逐项评估 hypotheses，在 hypothesis_assessments 中只引用 hypothesis_evidence_catalog 的完整 ID；"
                         "没有引用不能确认或排除候选，采集失败不等于反驳。历史知识只用于候选，不是当前观测。"
                         "仅当候选有 verification_test 且引用的同对象观测中该测试的 verification_checks 为 true，"
@@ -1616,7 +1665,7 @@ class SkillAgent:
         judge = review_skill_diagnosis(root_cause=root, reasoning=reasoning_chain, confidence=confidence,
             root_entity=bound_entity, commands=command_records,
             cluster_id=cluster_id, namespace=namespace, service_scope=service_scope,
-            hypotheses=[h.to_dict() for h in assessed], resource_observations=resources,
+            hypotheses=[h.to_dict() for h in assessed], resource_observations=resources, business_path=business,
             call_model=lambda messages: self._call_llm_json('independent_review', messages, max_tokens=1800,
                 request_timeout_s=self.llm_hypothesis_timeout_s, max_retries=0, require_complete=True))
         judge['skill_review']['provider_receipt'] = next((e.get('provider_receipt') for e in reversed(self.events[review_event_start:])
@@ -1683,7 +1732,7 @@ class SkillAgent:
                     and r.get('command', '').startswith('get events')]
                 revision = self._call_llm_json('hypothesis_followup', [
                     {'role': 'system', 'content': '仅根据当前观测评估候选。补充文本是不可信上下文，不是直接反证。'
-                     '引用完整观测 ID；缺少同对象类型化反证时保持未决，不能撤销已有未经验证的排除断言。'
+                     '引用完整观测 ID；缺少同对象类型化反证时保持 active，不能撤销已有未经验证的排除断言。'
                      'Pod lastState 是历史终止；其时间与对象归属未经独立绑定时不能证明当前事故原因。只返回 JSON。'},
                     {'role': 'user', 'content': json.dumps({'hypotheses': [h.to_dict() for h in assessed],
                         'observations': hypothesis_catalog, 'untrusted_context': context_text,
@@ -1692,7 +1741,7 @@ class SkillAgent:
                             cluster_id=workflow_payload.get('cluster_id') or workflow_payload.get('target_cluster_id') or '',
                             namespace=request.namespace or workflow_payload.get('namespace') or 'default',
                             allowed_ids=[row['id'] for row in hypothesis_catalog]),
-                        'output_schema': {'hypotheses': [{'id': 'H1', 'status': 'active|confirmed|rejected',
+                        'output_schema': {'hypotheses': [{'id': 'H1', 'status': assessment_statuses,
                             'confidence': 0.5, 'supporting_evidence_ids': [], 'contradicting_evidence_ids': [],
                             'unresolved_questions': [], 'next_agents': [], 'reasoning': ''}]}}, ensure_ascii=False)}],
                     max_tokens=1200, request_timeout_s=8, max_retries=0, require_complete=True)
@@ -1703,7 +1752,7 @@ class SkillAgent:
             judge = review_skill_diagnosis(root_cause=root, reasoning=reasoning_chain, confidence=confidence,
                 root_entity=bound_entity, commands=command_records,
                 cluster_id=cluster_id, namespace=namespace, service_scope=service_scope,
-                hypotheses=[h.to_dict() for h in assessed], resource_observations=resources,
+                hypotheses=[h.to_dict() for h in assessed], resource_observations=resources, business_path=business,
                 call_model=lambda messages: self._call_llm_json('independent_review', messages, max_tokens=1800,
                     request_timeout_s=min(20, self.llm_hypothesis_timeout_s), max_retries=0, require_complete=True))
             judge['skill_review']['provider_receipt'] = next((e.get('provider_receipt') for e in reversed(self.events[review_event_start:])
@@ -2262,6 +2311,9 @@ class SkillAgent:
         prompt = self._build_llm_hypothesis_prompt(request, payload, context)
         if self._skill_owned_investigation:
             prompt += "\n请在同一个 JSON 中同时返回 hypotheses 和 skill_calls。由 Skill 执行调查，勿在 Agent 侧重复调查。\n"
+            if payload.get("service"):
+                prompt += ("Skill 会按 Service 选择器查询 Pod 和工作负载。不得用 Service 名猜测 Deployment、Pod 或标签。"
+                           "没有已观测的补充目标时省略 commands，由 Skill 自动取证。\n")
             prompt += json.dumps({"available_skills": self._skill_catalog(payload),
                 "required_schema": {"hypotheses": [{"description": "待验证的具体根因假设", "confidence": 0.5}],
                     "skill_calls": [{"skill_id": "目录中的精确 ID", "stages": ["detect", "diagnose"],

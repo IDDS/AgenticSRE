@@ -15,10 +15,8 @@ def _namespace(payload: Dict[str, Any]) -> str:
     return str(payload.get("namespace") or "default")
 
 
-def _named_endpoints_projection(args: List[str], namespace: str, service: str) -> str | None:
-    """Convert only an unmodified, named Endpoints read to the host schema."""
-    if not args or args[0] != 'get':
-        return None
+def _scoped_arguments(args: List[str], namespace: str) -> List[str] | None:
+    """Remove exactly one host-validated namespace flag from a read."""
     rest, namespaces = [], []
     i = 1
     while i < len(args):
@@ -31,7 +29,15 @@ def _named_endpoints_projection(args: List[str], namespace: str, service: str) -
             namespaces.append(arg.split('=', 1)[1]); i += 1
         else:
             rest.append(arg); i += 1
-    if namespaces != [namespace]:
+    return rest if namespaces == [namespace] else None
+
+
+def _named_endpoints_projection(args: List[str], namespace: str, service: str) -> str | None:
+    """Convert only an unmodified, named Endpoints read to the host schema."""
+    if not args or args[0] != 'get':
+        return None
+    rest = _scoped_arguments(args, namespace)
+    if not rest:
         return None
     if len(rest) == 2 and rest[0] == 'endpoints':
         name = rest[1]
@@ -45,6 +51,28 @@ def _named_endpoints_projection(args: List[str], namespace: str, service: str) -
         return projection_command('Endpoints', namespace, name)
     except ValueError:
         return None
+
+
+def _service_supplement(args, namespace, scope):
+    """Narrow broad suggestions, leaving explicit targets and filters intact."""
+    rest = _scoped_arguments(args, namespace)
+    if not rest:
+        return None
+    if args[0] == 'get' and rest in (['events'], ['events', '--sort-by=.lastTimestamp']):
+        # Use the UID query constructed by the host from observed objects.
+        return next((cmd.removeprefix('kubectl ') for cmd in scope.get('supplemental_commands', [])
+                     if cmd.startswith('kubectl get events ')), '')
+    if (scope.get('status') == 'collected' and scope.get('relation') == 'no_matching_backends'
+            and args[0] in ('get', 'describe') and rest[0].split('/')[0] in ('deployment', 'deployments', 'deploy')):
+        # Complete inventories found no linked workload. A model-suggested
+        # name (even a real, equally named Deployment) cannot fill that gap.
+        return ''
+    if args[0] == 'describe' and len(rest) == 1 and rest[0] in ('deployment', 'deployments', 'deploy'):
+        names = scope.get('candidate_workloads', [])
+        if scope.get('status') == 'collected' and len(names) == 1:
+            return projection_command('Deployment', namespace, names[0])
+        return ''
+    return None
 
 
 def _target_commands(payload: Dict[str, Any]) -> List[str]:
@@ -123,6 +151,13 @@ def diagnose(context: Dict[str, Any]) -> Dict[str, Any]:
                                    if service_scope is not None else None)
             if endpoint_projection is not None:
                 kubectl_command = endpoint_projection
+            if service_scope is not None and not unavailable:
+                scoped = _service_supplement(args, _namespace(payload), service_scope)
+                if scoped == '':
+                    service_scope['unbound_supplement_count'] = service_scope.get('unbound_supplement_count', 0) + 1
+                    continue
+                if scoped is not None:
+                    kubectl_command = scoped
             # Structured consumers validate object identity and endpoint state
             # from JSON. Model-selected YAML is valid kubectl syntax, but used
             # to silently bypass those predicates. Normalize only get YAML;

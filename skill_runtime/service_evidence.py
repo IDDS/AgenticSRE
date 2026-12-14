@@ -33,6 +33,11 @@ RESOURCES = {'Service': 'service', 'Endpoints': 'endpoints', 'Deployment': 'depl
              'DeploymentSelector': 'deployment', 'Pod': 'pod', 'ReplicaSet': 'replicaset'}
 MAX_ROWS = 512
 MAX_DATA = 262144
+_WAITING_REASONS = frozenset({
+    'CrashLoopBackOff', 'CreateContainerConfigError', 'CreateContainerError',
+    'ContainerCreating', 'PodInitializing', 'ErrImagePull', 'ImagePullBackOff',
+    'InvalidImageName', 'RunContainerError',
+})
 
 
 def _name(value):
@@ -162,8 +167,8 @@ def _safe_value(path, value, kind=None):
                     or 'restartCount' in row and (type(row['restartCount']) is not int or row['restartCount'] < 0)):
                 raise ValueError('invalid_container_status_identity')
             safe = {k: row[k] for k in ('name', 'ready', 'restartCount') if k in row}
-            # Retain only structured termination metadata. Messages and image
-            # details may contain unbounded or sensitive data and are excluded.
+            # Only structured state metadata crosses the projection boundary.
+            # Never forward free-form waiting messages or image details.
             for field in ('state', 'lastState'):
                 state = row.get(field)
                 if state is None:
@@ -177,6 +182,15 @@ def _safe_value(path, value, kind=None):
                 if variant not in ('waiting', 'running', 'terminated') or not isinstance(body, dict):
                     raise ValueError('invalid_container_state_variant')
                 projected = {}
+                if variant == 'waiting' and field == 'state':
+                    reason = body.get('reason')
+                    if isinstance(reason, str) and reason in _WAITING_REASONS:
+                        projected['reason'] = reason
+                    message = body.get('message')
+                    if reason == 'CreateContainerConfigError' and isinstance(message, str):
+                        match = re.fullmatch(r'config[Mm]ap "([a-z0-9.-]{1,253})" not found', message)
+                        if match and _name(match[1]):
+                            projected['missing_config_map'] = match[1]
                 if variant == 'terminated':
                     for key in ('reason', 'exitCode', 'signal', 'startedAt', 'finishedAt'):
                         if key not in body or body[key] is None:
@@ -367,11 +381,17 @@ def bind_root_entity(proposal, catalog, service_scope=None):
     if service_scope is not None and service_scope.get('status') != 'collected':
         validation['reason'] = 'service_scope_not_resolved'
         return None, validation
+    if service_scope and service_scope.get('relation') == 'no_matching_backends':
+        if (proposal['kind'] != 'Service' or proposal['uid'] != service_scope.get('service_uid')
+                or service_scope.get('candidate_workloads') != [] or service_scope.get('gaps') != []
+                or service_scope.get('selected_pod_count') != 0):
+            validation['reason'] = 'only_service_observed_without_backends'
+            return None, validation
     validation['status'] = 'identity_bound'
     return {k: proposal[k] for k in keys}, validation
 
 
-def collect_service_evidence(tools, payload):
+def collect_service_evidence(tools, payload, *, readiness_only=False):
     namespace = payload.get('namespace') or 'default'
     service = payload.get('service')
     scope = {'status': 'incomplete', 'candidate_workloads': [], 'gaps': [], 'is_causal_proof': False,
@@ -417,9 +437,15 @@ def collect_service_evidence(tools, payload):
             return results, scope
         selector_text(selector)  # Validate before constructing any query.
         pods = read('Pod', selector=selector)
-        deployments = read('Deployment')
         if pods is None:
             scope['gaps'].append('pod_inventory_unavailable')
+        if readiness_only:
+            # Three reads for the supplemental readiness Skill. This is not
+            # the full controller/identity bracket required to bind a root.
+            if not scope['gaps']:
+                scope['status'] = 'sampled'
+            return results, scope
+        deployments = read('Deployment')
         if deployments is None:
             scope['gaps'].append('deployment_inventory_unavailable')
         candidates = []
@@ -438,6 +464,15 @@ def collect_service_evidence(tools, payload):
                 scope['gaps'].append('workload_changed_or_unavailable')
         elif len(candidates) > 1:
             scope['status'] = 'ambiguous'
+        elif (pods and pods.get('inventory_complete') is True and pods.get('items') == []
+              and deployments and deployments.get('inventory_complete') is True
+              and endpoints and endpoints.get('subsets') == []
+              and first['spec'].get('publishNotReadyAddresses') is not True
+              and all(isinstance(r.get('spec', {}).get('template', {}).get('metadata', {}).get('labels'), dict)
+                      for r in deployments['items'])):
+            # Complete negative inventories describe the Service only. There
+            # is no observed workload target for remediation or attribution.
+            scope.update(relation='no_matching_backends', service_uid=first['metadata']['uid'])
         else:
             scope['gaps'].append('no_matching_deployment_template')
         # A real selected Pod's controller chain is separate from a template match.
@@ -458,6 +493,22 @@ def collect_service_evidence(tools, payload):
             scope['gaps'].append('multiple_pod_controllers')
         elif (pods or {}).get('items'):
             scope['gaps'].append('selected_pod_controller_unresolved')
+        # A list entry cannot be selected as a named, independently reviewable
+        # object. Re-read one affected backend inside the Service bracket.
+        selected = (pods or {}).get('items', [])
+        waiting = [row for row in selected if any(
+            'waiting' in (c.get('state') or {}) and c.get('ready') is False
+            for c in row.get('status', {}).get('containerStatuses', []))]
+        affected = waiting or [row for row in selected if any(
+            'terminated' in (c.get('state') or {}) or 'terminated' in (c.get('lastState') or {})
+            for c in row.get('status', {}).get('containerStatuses', []))]
+        if len(affected) == 1 and not scope['gaps'] and scope['status'] != 'ambiguous':
+            meta = affected[0]['metadata']
+            current = read('Pod', meta['name'])
+            if (not current or any(current['metadata'].get(key) != meta[key] for key in ('uid', 'resourceVersion'))
+                    or current.get('status') != affected[0].get('status')
+                    or current['metadata'].get('labels') != meta.get('labels')):
+                scope['gaps'].append('backend_pod_changed_or_unavailable')
         last = read('Service', service)
         if not last or any(first['metadata'][key] != last['metadata'][key] for key in ('uid', 'resourceVersion')):
             scope['status'] = 'scope_changed'
@@ -466,8 +517,7 @@ def collect_service_evidence(tools, payload):
             scope['status'] = 'incomplete' if scope['gaps'] else 'collected'
         if scope['status'] == 'collected':
             checks = []
-            selected = (pods or {}).get('items', [])
-            if selected:
+            if selected and selected[0] not in waiting:
                 checks.append(shlex.join(['kubectl', 'logs', 'pod/'+selected[0]['metadata']['name'],
                     '-n', namespace, '--tail=40', '--since=5m', '--timestamps=true']))
             event_uid = candidates[0]['metadata']['uid'] if len(candidates) == 1 else first['metadata']['uid']
