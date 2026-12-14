@@ -11,7 +11,7 @@
     <script defer src="/static/vendor/chartjs-plugin-annotation.min.js"></script>
     <link rel="stylesheet" href="/static/css/workswarm.css?v=4">
     <link rel="stylesheet" href="/static/css/console.css?v=7">
-    <link rel="stylesheet" href="/static/css/workspace.css?v=10">
+    <link rel="stylesheet" href="/static/css/workspace.css?v=11">
 </head>
 <body class="hold-transition layout-fixed sidebar-mini">
     <!-- Sidebar -->
@@ -830,40 +830,53 @@
                         <option value="active">已启用</option><option value="rejected">已驳回</option><option value="inactive">已停用</option>
                         <option value="source_blocked">反馈来源隔离</option>
                     </select>
-                    <button class="btn btn-sm btn-primary" onclick="showAddRuleForm()">+ 添加规则</button>
+                    <button type="button" class="btn btn-sm btn-primary" aria-haspopup="dialog" aria-controls="rule-form" onclick="showAddRuleForm()">+ 添加规则</button>
                 </div>
                 <p class="text-muted">专家反馈已生成 <span id="kb-generated-count">-</span> 条规则。自动提取、反馈派生和手工新增均先保存为候选，审核后才能启用。</p>
-                <!-- 添加/编辑表单 -->
-                <div id="rule-form" style="display:none;padding:16px;background:var(--bg-hover);border-radius:8px;margin-bottom:14px;border:1px solid var(--border)">
-                    <h3 id="rule-form-title" style="margin-bottom:10px">添加诊断规则</h3>
-                    <input type="hidden" id="rule-edit-id">
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-                        <div><label style="font-size:12px;font-weight:600;color:var(--text-muted)">规则名称</label><input id="rule-f-name" class="input-sm" style="width:100%;margin-top:4px" placeholder="如：OOM内存不足检测"></div>
-                        <div><label style="font-size:12px;font-weight:600;color:var(--text-muted)">故障类型</label>
-                            <select id="rule-f-type" class="select-sm" style="width:100%;margin-top:4px">
-                                <option value="资源不足">资源不足</option>
-                                <option value="配置错误">配置错误</option>
-                                <option value="网络异常">网络异常</option>
-                                <option value="应用故障">应用故障</option>
-                                <option value="数据库">数据库</option>
-                                <option value="存储">存储</option>
-                                <option value="调度">调度</option>
-                                <option value="其他">其他</option>
-                            </select>
+                <dialog id="rule-form" aria-labelledby="rule-form-title" aria-describedby="rule-form-hint"
+                        oncancel="if (this.hasAttribute('aria-busy')) event.preventDefault()">
+                    <form onsubmit="event.preventDefault(); saveRule()">
+                        <div class="rule-dialog-head">
+                            <h3 id="rule-form-title">添加诊断规则</h3>
+                            <button type="button" class="btn" aria-label="关闭" onclick="hideRuleForm()">×</button>
                         </div>
-                    </div>
-                    <div style="margin-top:10px"><label style="font-size:12px;font-weight:600;color:var(--text-muted)">条件（观测到什么现象）</label><textarea id="rule-f-condition" class="textarea" rows="2" style="margin-top:4px" placeholder="如：Pod 状态为 CrashLoopBackOff 且容器退出码为 137 (OOMKilled)"></textarea></div>
-                    <div style="margin-top:10px"><label style="font-size:12px;font-weight:600;color:var(--text-muted)">结论（可能的根因）</label><textarea id="rule-f-conclusion" class="textarea" rows="2" style="margin-top:4px" placeholder="如：容器内存限制 (resources.limits.memory) 设置过低，需要调大内存限制或优化应用内存使用"></textarea></div>
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
-                        <div><label style="font-size:12px;font-weight:600;color:var(--text-muted)">命名空间</label><input id="rule-f-namespace" class="input-sm" style="width:100%;margin-top:4px" placeholder="实际 namespace；留空不能启用"></div>
-                        <div><label style="font-size:12px;font-weight:600;color:var(--text-muted)">置信度 (0-1)</label><input id="rule-f-confidence" type="number" class="input-sm" style="width:100%;margin-top:4px" value="0.8" min="0" max="1" step="0.05"></div>
-                    </div>
-                    <div style="margin-top:10px"><label>集群 ID</label><input id="rule-f-cluster" class="input-sm" style="width:100%;margin-top:4px" placeholder="实际 cluster_id；留空不能启用"></div>
-                    <div style="margin-top:14px;display:flex;gap:8px">
-                        <button class="btn btn-primary" onclick="saveRule()">保存</button>
-                        <button class="btn" onclick="hideRuleForm()">取消</button>
-                    </div>
-                </div>
+                        <div class="rule-fields">
+                            <input type="hidden" id="rule-edit-id">
+                            <label>规则名称
+                                <input id="rule-f-name" class="input-sm" autofocus placeholder="留空时使用条件的前 30 个字符">
+                            </label>
+                            <label>故障类型
+                                <select id="rule-f-type" class="select-sm">
+                                    <option value="资源不足">资源不足</option>
+                                    <option value="配置错误">配置错误</option>
+                                    <option value="网络异常">网络异常</option>
+                                    <option value="应用故障">应用故障</option>
+                                    <option value="数据库">数据库</option>
+                                    <option value="存储">存储</option>
+                                    <option value="调度">调度</option>
+                                    <option value="其他">其他</option>
+                                </select>
+                            </label>
+                            <label class="rule-wide">条件（必填）
+                                <textarea id="rule-f-condition" class="textarea" rows="3" required placeholder="描述可核验的现象，例如同一容器多次出现 OOMKilled"></textarea>
+                            </label>
+                            <label class="rule-wide">结论（必填）
+                                <textarea id="rule-f-conclusion" class="textarea" rows="3" required placeholder="描述可能的根因和需要补充的证据"></textarea>
+                            </label>
+                            <label>集群 ID<input id="rule-f-cluster" class="input-sm" placeholder="输入实际集群 ID"></label>
+                            <label>命名空间<input id="rule-f-namespace" class="input-sm" placeholder="输入实际命名空间"></label>
+                            <label>置信度（0 至 1）
+                                <input id="rule-f-confidence" type="number" class="input-sm" value="0.8" min="0" max="1" step="any" required>
+                            </label>
+                            <p id="rule-form-hint">保存后进入候选审核。启用前需填写集群 ID 和命名空间。</p>
+                        </div>
+                        <p id="rule-form-error" role="alert"></p>
+                        <div class="rule-dialog-actions">
+                            <button type="button" class="btn" onclick="hideRuleForm()">取消</button>
+                            <button type="submit" class="btn btn-primary">保存</button>
+                        </div>
+                    </form>
+                </dialog>
                 <table class="data-table" id="kb-rules-table">
                     <thead><tr><th>名称 / 范围</th><th>条件</th><th>结论</th><th>故障类型</th><th>置信度</th><th>来源 / 状态</th><th>操作</th></tr></thead>
                     <tbody id="kb-rules-body"></tbody>
@@ -2346,6 +2359,6 @@
     <script src="/static/js/ontology-network.js?v=2"></script>
     <script src="/static/js/ontology.js?v=9"></script>
     <script src="/static/js/workswarm.js?v=8"></script>
-    <script src="/static/js/app.js?v=197"></script>
+    <script src="/static/js/app.js?v=198"></script>
 </body>
 </html>

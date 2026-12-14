@@ -15861,41 +15861,47 @@ function renderRulesTable(rules) {
 let _allRules = [];
 
 function showAddRuleForm() {
-    document.getElementById('rule-form').style.display = 'block';
-    document.getElementById('rule-form-title').textContent = '添加诊断规则';
-    document.getElementById('rule-edit-id').value = '';
-    document.getElementById('rule-f-name').value = '';
-    document.getElementById('rule-f-condition').value = '';
-    document.getElementById('rule-f-conclusion').value = '';
-    document.getElementById('rule-f-type').value = '资源不足';
-    document.getElementById('rule-f-namespace').value = '';
-    document.getElementById('rule-f-cluster').value = '';
-    document.getElementById('rule-f-confidence').value = '0.8';
+    openRuleDialog();
 }
 
 function hideRuleForm() {
-    document.getElementById('rule-form').style.display = 'none';
+    const dialog = document.getElementById('rule-form');
+    if (!dialog.hasAttribute('aria-busy')) dialog.close();
 }
 
 function editRule(ruleId) {
     const rule = _allRules.find(r => r.rule_id === ruleId);
-    if (!rule) return;
-    document.getElementById('rule-form').style.display = 'block';
-    document.getElementById('rule-form-title').textContent = '编辑诊断规则';
-    document.getElementById('rule-edit-id').value = ruleId;
-    document.getElementById('rule-edit-id').dataset.revision = rule.revision || '';
+    if (rule) openRuleDialog(rule);
+}
+
+function openRuleDialog(rule = {}) {
+    const dialog = document.getElementById('rule-form');
+    if (dialog.open) return;
+    const id = document.getElementById('rule-edit-id');
+    id.value = rule.rule_id || '';
+    id.dataset.revision = rule.revision || '';
+    document.getElementById('rule-form-title').textContent = id.value ? '编辑诊断规则' : '添加诊断规则';
+    document.getElementById('rule-form-error').textContent = '';
     document.getElementById('rule-f-name').value = rule.name || '';
     document.getElementById('rule-f-condition').value = rule.condition || '';
     document.getElementById('rule-f-conclusion').value = rule.conclusion || '';
-    ensureSelectOption('rule-f-type', rule.fault_type || '其他');
-    document.getElementById('rule-f-type').value = rule.fault_type || '其他';
+    const type = rule.fault_type || (id.value ? '其他' : '资源不足');
+    ensureSelectOption('rule-f-type', type);
+    document.getElementById('rule-f-type').value = type;
     document.getElementById('rule-f-namespace').value = rule.namespace || '';
     document.getElementById('rule-f-cluster').value = rule.cluster_id || '';
     document.getElementById('rule-f-confidence').value = rule.confidence ?? 0.8;
-    document.getElementById('rule-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    dialog.showModal();
+    dialog.querySelector('.rule-fields').scrollTop = 0;
+    document.getElementById('rule-f-name').focus();
 }
 
 async function saveRule() {
+    const dialog = document.getElementById('rule-form');
+    if (!dialog.open || dialog.hasAttribute('aria-busy')) return;
+    const error = document.getElementById('rule-form-error');
+    error.textContent = '';
+    if (!dialog.querySelector('form').reportValidity()) return;
     const editId = document.getElementById('rule-edit-id').value;
     const payload = {
         name: document.getElementById('rule-f-name').value.trim(),
@@ -15906,10 +15912,19 @@ async function saveRule() {
         cluster_id: document.getElementById('rule-f-cluster').value.trim(),
         confidence: Number(document.getElementById('rule-f-confidence').value),
     };
-    if (!payload.condition || !payload.conclusion) { alert('请填写条件和结论'); return; }
+    if (!payload.condition || !payload.conclusion) {
+        error.textContent = '条件和结论不能只包含空格。';
+        document.getElementById(payload.condition ? 'rule-f-conclusion' : 'rule-f-condition').focus();
+        return;
+    }
     if (!payload.name) payload.name = payload.condition.substring(0, 30);
 
     if (editId) payload.revision = document.getElementById('rule-edit-id').dataset.revision;
+    const submit = dialog.querySelector('[type="submit"]');
+    dialog.setAttribute('aria-busy', 'true');
+    const controls = dialog.querySelectorAll('input, select, textarea, button');
+    controls.forEach(el => el.disabled = true);
+    submit.textContent = '保存中…';
     let result;
     try {
         result = await api(editId ? `/api/knowledge/rules/${encodeURIComponent(editId)}` : '/api/knowledge/rules', {
@@ -15917,15 +15932,19 @@ async function saveRule() {
             body: JSON.stringify(payload), throwOnError: true, suppressErrorLog: true,
         });
     } catch (e) {
-        showToast('保存失败：' + e.message, 'error');
+        error.textContent = '保存失败，请核对输入后重试。' + (e.message || '');
         return;
+    } finally {
+        dialog.removeAttribute('aria-busy');
+        controls.forEach(el => el.disabled = false);
+        submit.textContent = '保存';
     }
     if (result?.status === 'ok') {
-        showToast(result.rule_status === 'candidate' ? '候选已保存，尚未启用' : '规则已保存');
         hideRuleForm();
+        showToast(result.rule_status === 'candidate' ? '候选已保存，尚未启用' : '规则已保存');
         loadKnowledge();
     } else {
-        showToast('保存失败', 'error');
+        error.textContent = '保存失败，请重试。';
     }
 }
 

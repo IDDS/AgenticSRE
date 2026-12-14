@@ -334,6 +334,44 @@ body.layout-fixed :is(button,a,input,select,textarea,summary,[tabindex="0"]):foc
 .kb-guide li + li { margin-top: 5px; }
 .kb-guide small { display: block; border-top: 1px solid var(--ws-border); padding-top: 8px; }
 
+#rule-form {
+    width: min(660px, calc(100% - 28px)); max-width: none; max-height: none; margin: auto;
+    padding: 0; border: 1px solid var(--ws-border); border-radius: 14px; overflow: hidden;
+    background: var(--ws-panel); color: var(--ws-ink); box-shadow: 0 20px 80px #14292040;
+}
+#rule-form::backdrop { background: rgb(18 32 31 / 48%); }
+#rule-form form { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); }
+.rule-dialog-head, .rule-dialog-actions {
+    flex: none; display: flex; align-items: center; padding: 14px 22px; gap: 10px;
+}
+.rule-dialog-head { justify-content: space-between; border-bottom: 1px solid var(--ws-border); }
+.rule-dialog-head h3 { font-size: 18px; margin: 0; }
+#rule-form .rule-dialog-head button { background: transparent; border: 0; font-size: 24px; line-height: 1; padding: 6px; }
+#rule-form .rule-dialog-head button:hover { background: var(--ws-raised); }
+.rule-dialog-actions { justify-content: flex-end; border-top: 1px solid var(--ws-border); }
+.rule-dialog-actions button { min-width: 82px; }
+#rule-form .rule-dialog-actions .btn-primary { background: var(--ws-highlight); color: white; }
+#rule-form .rule-fields {
+    display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px;
+    overflow-y: auto; overscroll-behavior: contain; min-width: 0; min-height: 0;
+    margin: 0; border: 0; padding: 18px 22px;
+}
+#rule-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; min-width: 0; }
+#rule-form :is(input,select,textarea) {
+    box-sizing: border-box; width: 100%; min-width: 0; min-height: 38px;
+    padding: 8px 10px; font: 400 14px/1.5 var(--font-sans, sans-serif);
+}
+#rule-form textarea { resize: vertical; min-height: 76px; }
+#rule-form .rule-wide { grid-column: 1/-1; }
+#rule-form-hint { align-self: end; margin: 0; font-size: 13px; line-height: 1.65; color: var(--ws-muted); }
+#rule-form-error:not(:empty) { margin: 0; padding: 8px 22px; color: var(--danger); overflow: auto; max-height: 15dvh; overflow-wrap: anywhere; }
+#rule-form-error:empty { display: none; }
+@media (max-width: 560px) {
+    #rule-form .rule-fields { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; }
+    #rule-form :is(input,select,textarea) { font-size: 16px; }
+    .rule-dialog-head, .rule-dialog-actions { padding: 10px 14px; }
+}
+
 .heal-recipe-card { scroll-margin-top: calc(var(--topbar-height) + 12px); }
 .heal-recipe-action .rem-action-cmd { background: var(--ws-panel); border: 1px solid var(--ws-border); }
 .heal-recipe-action .rem-action-cmd code { color: var(--ws-ink); overflow-wrap: anywhere; }
