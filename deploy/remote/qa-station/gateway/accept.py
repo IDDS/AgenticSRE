@@ -91,6 +91,14 @@ def request_api(path, data=None):
 def run(receipt, save, diagnose, approval_image=None, recipe_image=None, restart_image=None, crashloop_image=None, image_pull_image=None, repull_image=None):
     release_image = crashloop_image or image_pull_image or repull_image
     exercise_image = recipe_image or restart_image or release_image
+    if approval_image or exercise_image:
+        # Pin the local image before mutating the disposable namespace. Tags can move.
+        image_id = subprocess.check_output(
+            ["docker", "image", "inspect", "--format={{.Id}}", "--", approval_image or exercise_image],
+            timeout=15, text=True).strip()
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", image_id):
+            raise RuntimeError("Could not resolve a unique QA image")
+        receipt["image_id"] = image_id
     replicas = 1 if exercise_image else 2
     token = uuid.uuid4().hex
     ns = "sre-station-" + token[:12]
@@ -234,7 +242,7 @@ def run(receipt, save, diagnose, approval_image=None, recipe_image=None, restart
                 save()
             args = ["docker", "run", "--rm", "--pull=never", "--network=host", "--tmpfs", "/app/data",
                     "--tmpfs", "/app/logs", "-v", f"{Path.home()}/.kube/config:/root/.kube/config:ro",
-                    "-e", "PYTHONPATH=/app", "-i", approval_image or exercise_image, "python", "-", ns, uid, token, port]
+                    "-e", "PYTHONPATH=/app", "-i", image_id, "python", "-", ns, uid, token, port]
             if restart_image:
                 args.append("restart")
             if release_image:
@@ -308,3 +316,5 @@ if __name__ == "__main__":
             raise SystemExit(128 + signum)
         signal.signal(signal.SIGTERM, terminate)
         run(receipt, save, args.diagnose, args.approval_image, args.recipe_image, args.restart_image, args.crashloop_image, args.image_pull_image, args.repull_image)
+        receipt["completed"] = utc_now()
+        save()
