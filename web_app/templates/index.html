@@ -11,7 +11,7 @@
     <script defer src="/static/vendor/chartjs-plugin-annotation.min.js"></script>
     <link rel="stylesheet" href="/static/css/workswarm.css?v=4">
     <link rel="stylesheet" href="/static/css/console.css?v=7">
-    <link rel="stylesheet" href="/static/css/workspace.css?v=9">
+    <link rel="stylesheet" href="/static/css/workspace.css?v=10">
 </head>
 <body class="hold-transition layout-fixed sidebar-mini">
     <!-- Sidebar -->
@@ -796,25 +796,29 @@
         <section id="view-knowledge" class="view">
             <!-- 统计 -->
             <div class="stat-grid" id="kb-stats">
+                <div class="stat-card accent"><div class="stat-label">内置排查指南</div><div class="stat-value" id="kb-guides-count">-</div></div>
                 <div class="stat-card"><div class="stat-label">诊断规则</div><div class="stat-value" id="kb-rules-count">-</div></div>
                 <div class="stat-card"><div class="stat-label">故障记录</div><div class="stat-value" id="kb-faults-count">-</div></div>
                 <div class="stat-card"><div class="stat-label">专家反馈</div><div class="stat-value" id="kb-feedback-count">-</div></div>
-                <div class="stat-card accent"><div class="stat-label">已生成规则</div><div class="stat-value" id="kb-generated-count">-</div></div>
             </div>
 
             <!-- 搜索 -->
             <div class="card">
-                <div class="card-header"><h3>知识库搜索</h3></div>
+                <div class="card-header"><h3>排查指南</h3><span class="text-muted">只读参考 · 不自动执行操作</span></div>
                 <form class="kb-search-form" onsubmit="event.preventDefault(); searchKnowledge()">
                     <input type="search" id="kb-search-input" class="input-sm" aria-label="搜索知识库" placeholder="搜索排查指南、规则和故障记录" oninput="invalidateKnowledgeSearch()">
                     <button class="btn btn-sm btn-primary" type="submit">搜索</button>
                 </form>
-                <div class="kb-guide-shortcuts" aria-label="常用排查指南">
-                    <button class="btn btn-sm" onclick="openKnowledgeGuide('Service 无就绪端点')">Service 无就绪端点</button>
-                    <button class="btn btn-sm" onclick="openKnowledgeGuide('Service 选择器与后端 Pod')">选择器与 Pod</button>
-                    <button class="btn btn-sm" onclick="openKnowledgeGuide('同名资源重建后的证据核验')">同名资源重建</button>
-                </div>
+                <div id="kb-guide-library"><p role="status">正在读取排查指南…</p></div>
+                <button id="kb-browse-all" type="button" hidden class="btn btn-sm" onclick="clearKnowledgeSearch()">返回全部指南</button>
                 <div id="kb-search-results" aria-live="polite"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header"><h3>最近调查 <span id="kb-history-count"></span></h3>
+                    <a class="btn btn-sm" href="?view=rca">全部诊断历史</a></div>
+                <p class="text-muted">调查历史与入库记录分开保存。待复核的诊断不会自动写入故障库。</p>
+                <div id="kb-recent-runs"></div>
             </div>
 
             <!-- 诊断规则 -->
@@ -828,7 +832,7 @@
                     </select>
                     <button class="btn btn-sm btn-primary" onclick="showAddRuleForm()">+ 添加规则</button>
                 </div>
-                <p class="text-muted">自动提取、反馈派生和手工新增均先保存为候选。人工启用只批准当前内容与范围，不代表独立评测已证明收益。</p>
+                <p class="text-muted">专家反馈已生成 <span id="kb-generated-count">-</span> 条规则。自动提取、反馈派生和手工新增均先保存为候选，审核后才能启用。</p>
                 <!-- 添加/编辑表单 -->
                 <div id="rule-form" style="display:none;padding:16px;background:var(--bg-hover);border-radius:8px;margin-bottom:14px;border:1px solid var(--border)">
                     <h3 id="rule-form-title" style="margin-bottom:10px">添加诊断规则</h3>
@@ -881,7 +885,7 @@
             <!-- 故障记录 -->
             <div class="card">
                 <div class="card-header">
-                    <h3>历史故障记录</h3>
+                    <h3>历史故障记录 · 已入库</h3>
                     <button class="btn btn-sm btn-primary" onclick="addFault()">+ 添加故障</button>
                 </div>
                 <table class="data-table" id="kb-faults-table">
@@ -2342,6 +2346,6 @@
     <script src="/static/js/ontology-network.js?v=2"></script>
     <script src="/static/js/ontology.js?v=9"></script>
     <script src="/static/js/workswarm.js?v=8"></script>
-    <script src="/static/js/app.js?v=196"></script>
+    <script src="/static/js/app.js?v=197"></script>
 </body>
 </html>

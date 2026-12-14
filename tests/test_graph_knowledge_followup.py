@@ -18,6 +18,31 @@ def test_search_terms_and_exact_guide():
 
 
 @pytest.mark.asyncio
+async def test_browse_guides_without_learned_records(monkeypatch):
+    factory = Mock(side_effect=OSError())
+    monkeypatch.setattr(web, '_get_fault_store', factory)
+    guides = (await web.knowledge_guides())['guides']
+    assert len({g['id'] for g in guides}) == len(guides) >= 12
+    for guide in guides:
+        assert guide['group'] and guide['applies'] and guide['evidence']
+        assert len(guide['steps']) >= 3 and 'terms' not in guide
+        assert search_guides(guide['title']) == [guide]
+    factory.assert_not_called()
+    result = await web.knowledge_search('CPU节流')
+    assert result['guides'][0]['id'] == 'cpu-throttling'
+    assert result['unavailable'] == ['rules', 'faults']
+
+
+@pytest.mark.parametrize('query,expected', [
+    ('OOMKilled', 'memory-oom'), ('转发端口', 'service-port'), ('ImagePullBackOff', 'image-pull'),
+    ('HTTP 200 断言失败', 'business-response'), ('configmap', 'missing-config'),
+    ('副本归零', 'replicas-zero'), ('链路追踪', 'trace-scope'), ('CrashLoopBackOff', 'restart-loop'),
+])
+def test_guide_search_for_operational_symptoms(query, expected):
+    assert search_guides(query)[0]['id'] == expected
+
+
+@pytest.mark.asyncio
 async def test_guide_lookup_is_independent_and_search_reports_partial_failure(monkeypatch):
     store = Mock()
     store.query_similar_rules.side_effect = OSError()

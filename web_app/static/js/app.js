@@ -8562,7 +8562,70 @@ async function rollbackHealRun(runId) {
 // Knowledge Base (故障知识库)
 // ─────────────────────────────────────────
 
+function knowledgeGuideArticle(guide) {
+    return `<article class="kb-guide"><h4>${escapeHtml(guide.title)}</h4>
+        <p>${escapeHtml(guide.applies)}</p>
+        <ol>${guide.steps.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol>
+        <small>需核对的证据 · ${escapeHtml(guide.evidence)}</small></article>`;
+}
+
+let knowledgeLoadVersion = 0;
+async function loadKnowledgeGuides(version) {
+    const library = document.getElementById('kb-guide-library');
+    const count = document.getElementById('kb-guides-count');
+    const data = await api('/api/knowledge/guides');
+    if (version !== knowledgeLoadVersion) return;
+    if (!data?.guides?.length) {
+        count.textContent = '—';
+        library.innerHTML = '<p role="status">排查指南暂时无法读取，请刷新重试。</p>';
+        return;
+    }
+    const guides = data.guides;
+    count.textContent = guides.length;
+    const active = library.querySelector('[data-guide-id][aria-pressed="true"]')?.dataset.guideId;
+    const groups = [...new Set(guides.map(g => g.group))];
+    library.innerHTML = '<div class="kb-categories" role="group" aria-label="指南分类"></div>'
+        + '<div class="kb-guide-layout"><div class="kb-index" role="group" aria-label="排查指南目录"></div>'
+        + '<div class="kb-guide-reader" aria-live="polite"></div></div>';
+    const categories = library.querySelector('.kb-categories');
+    const index = library.querySelector('.kb-index');
+    const reader = library.querySelector('.kb-guide-reader');
+    function select(guide) {
+        categories.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.group === guide.group)));
+        index.querySelectorAll('button').forEach(b => {
+            b.hidden = b.dataset.group !== guide.group;
+            b.setAttribute('aria-pressed', String(b.dataset.guideId === guide.id));
+        });
+        reader.innerHTML = knowledgeGuideArticle(guide);
+    }
+    for (const group of groups) {
+        const items = guides.filter(g => g.group === group);
+        const heading = document.createElement('button');
+        heading.type = 'button';
+        heading.dataset.group = group;
+        heading.textContent = `${group} · ${items.length}`;
+        heading.onclick = () => select(items[0]);
+        categories.append(heading);
+        for (const guide of items) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.guideId = guide.id;
+            button.dataset.group = group;
+            button.textContent = guide.title;
+            button.onclick = () => {
+                select(guide);
+                if (window.matchMedia('(max-width: 720px)').matches) reader.scrollIntoView({block: 'nearest'});
+            };
+            index.append(button);
+        }
+    }
+    select(guides.find(g => g.id === active) || guides[0]);
+}
+
 async function loadKnowledge() {
+    const version = ++knowledgeLoadVersion;
+    loadKnowledgeGuides(version);
+    loadFeedbackIncidents();
     const [stats, rulesData, faultsData, fbData] = await Promise.all([
         api('/api/knowledge/stats'),
         api('/api/knowledge/rules'),
@@ -8570,23 +8633,29 @@ async function loadKnowledge() {
         api('/api/knowledge/feedback'),
     ]);
 
+    if (version !== knowledgeLoadVersion) return;
     if (stats) {
         document.getElementById('kb-rules-count').textContent = stats.rules_count || 0;
         document.getElementById('kb-faults-count').textContent = stats.faults_count || 0;
         document.getElementById('kb-feedback-count').textContent = stats.feedback_count || 0;
         document.getElementById('kb-generated-count').textContent = stats.total_rules_generated || 0;
+    } else {
+        for (const key of ['rules','faults','feedback','generated']) {
+            document.getElementById('kb-' + key + '-count').textContent = '—';
+        }
     }
 
-    if (rulesData) {
+    if (Array.isArray(rulesData?.rules) && !rulesData.error) {
         _allRules = rulesData.rules || [];
         renderRulesTable(_allRules);
     } else {
         _allRules = [];
         document.getElementById('kb-rules-body').innerHTML = '<tr><td colspan="7">规则读取不可用，请重试；不能据此认定没有规则。</td></tr>';
     }
-    if (faultsData) renderFaultsTable(faultsData.faults || []);
-    if (fbData) renderFeedbackList(fbData.feedback || []);
-    loadFeedbackIncidents();
+    if (Array.isArray(faultsData?.faults) && !faultsData.error) renderFaultsTable(faultsData.faults);
+    else document.getElementById('kb-faults-body').innerHTML = '<tr><td colspan="6">故障记录暂时无法读取，请刷新重试。</td></tr>';
+    if (Array.isArray(fbData?.feedback) && !fbData.error) renderFeedbackList(fbData.feedback);
+    else document.getElementById('kb-feedback-list').textContent = '专家反馈暂时无法读取，请刷新重试。';
 }
 
 // ─────────────────────────────────────────
@@ -15758,7 +15827,7 @@ function renderRulesTable(rules) {
     if (selected) rules = rules.filter(r => (r.status || 'active') === selected);
     const tbody = document.getElementById('kb-rules-body');
     if (!rules.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-muted" style="text-align:center;padding:20px">当前筛选下没有规则</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="7" class="text-muted" style="text-align:center;padding:20px">${selected ? '当前筛选下没有规则' : '尚无诊断规则。可新增候选规则，或在下方对已有调查提交专家反馈。'}</td></tr>`;
         return;
     }
     tbody.innerHTML = rules.map(r => {
@@ -15915,7 +15984,7 @@ async function showRuleHistory(ruleId) {
 function renderFaultsTable(faults) {
     const tbody = document.getElementById('kb-faults-body');
     if (!faults.length) {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-muted" style="text-align:center;padding:20px">暂无故障记录</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="text-muted" style="text-align:center;padding:20px">尚无已入库故障。可在上方查看最近调查，核对根因后添加故障记录。</td></tr>';
         return;
     }
     tbody.innerHTML = faults.map(f => {
@@ -16032,7 +16101,14 @@ async function deleteFault(faultId) {
 let knowledgeSearchVersion = 0;
 function invalidateKnowledgeSearch() {
     ++knowledgeSearchVersion;
+    document.getElementById('kb-guide-library').hidden = false;
+    document.getElementById('kb-browse-all').hidden = true;
     document.getElementById('kb-search-results').replaceChildren();
+}
+
+function clearKnowledgeSearch() {
+    document.getElementById('kb-search-input').value = '';
+    invalidateKnowledgeSearch();
 }
 
 function openKnowledgeGuide(title, origin) {
@@ -16047,8 +16123,9 @@ async function searchKnowledge(guidesOnly = false, origin = null) {
     const version = ++knowledgeSearchVersion;
     const q = document.getElementById('kb-search-input')?.value?.trim();
     const container = document.getElementById('kb-search-results');
-    if (!q) { container.innerHTML = ''; return; }
-
+    if (!q) { invalidateKnowledgeSearch(); return; }
+    document.getElementById('kb-guide-library').hidden = true;
+    document.getElementById('kb-browse-all').hidden = false;
     container.innerHTML = '<div class="loading">搜索中</div>';
     const data = await api(`/api/knowledge/search?q=${encodeURIComponent(q)}${guidesOnly ? '&guides_only=true' : ''}`);
     if (version !== knowledgeSearchVersion) return;
@@ -16056,10 +16133,7 @@ async function searchKnowledge(guidesOnly = false, origin = null) {
 
     let html = '';
     if (data.guides?.length) {
-        html += '<h3>排查指南</h3>' + data.guides.map(g => `<article class="kb-guide">
-            <h4>${escapeHtml(g.title)}</h4><p>${escapeHtml(g.applies)}</p>
-            <ol>${g.steps.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol>
-            <small>需核对的证据 · ${escapeHtml(g.evidence)}</small></article>`).join('');
+        html += '<h3>排查指南</h3>' + data.guides.map(knowledgeGuideArticle).join('');
     }
     if (data.unavailable?.length) {
         const labels = {rules:'诊断规则', faults:'故障记录'};
@@ -16097,10 +16171,26 @@ async function searchKnowledge(guidesOnly = false, origin = null) {
     }
 }
 
+let knowledgeHistoryVersion = 0;
 async function loadFeedbackIncidents() {
     const sel = document.getElementById('fb-incident-select');
     if (!sel) return;
+    const version = ++knowledgeHistoryVersion;
     const data = await api('/api/rca/history?limit=20');
+    if (version !== knowledgeHistoryVersion) return;
+    const recent = document.getElementById('kb-recent-runs');
+    document.getElementById('kb-history-count').textContent = data?.total != null ? `（共 ${data.total} 条）` : '';
+    recent.replaceChildren();
+    if (!data?.runs?.length) recent.textContent = data ? '暂无调查记录' : '调查历史暂时无法读取';
+    for (const run of (data?.runs || []).slice(0, 3)) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        const stamp = run.started_at ? new Date(run.started_at * 1000).toLocaleString() : '';
+        button.innerHTML = `<span>${escapeHtml(run.query || run.id)}</span><small>${escapeHtml(stamp)} · 查看调查 ›</small>`;
+        button.onclick = () => openRCAHistoryRun(run.id, run.diagnosis_runtime);
+        recent.append(button);
+    }
+    const previous = sel.value;
     sel.innerHTML = '<option value="">— 选择最近 RCA 分析 —</option>';
     (data?.runs || []).forEach(r => {
         const sid = r.session_id || r.id;
@@ -16111,6 +16201,7 @@ async function loadFeedbackIncidents() {
         opt.textContent = `${sid} · ${ts} · ${q}`;
         sel.appendChild(opt);
     });
+    if (previous && Array.from(sel.options).some(option => option.value === previous)) sel.value = previous;
 }
 
 function onIncidentSelectChange() {

@@ -14375,6 +14375,13 @@ async def knowledge_delete_fault(fault_id: str):
     return {"status": "ok"}
 
 
+@app.get("/api/knowledge/guides")
+async def knowledge_guides():
+    """Read-only references stay available when the learned memory store is offline."""
+    from memory.diagnostic_guides import list_guides
+    return {"guides": list_guides()}
+
+
 @app.get("/api/knowledge/search")
 async def knowledge_search(q: str = "", guides_only: bool = False):
     """搜索知识库"""
