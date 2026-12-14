@@ -162,6 +162,9 @@ UI 上 "集群概览" 页能看到节点和 Pod 列表 = 一切就绪。
 - 多智能体诊断需指定命名空间，问题中写明唯一的 `Service/服务名`。指定精确 Trace ID 的传播调查沿用原有的定向查询。
 - Agent + Skill 使用事件中的集群、命名空间和服务名称，在只读检测与诊断流程中读取样本。若首选专项 Skill 跳过检测，仅在满足只读取证约束时继续分析。通过第二个 Skill 和通用取证核对到相同 Service UID 与版本后继续的结果仍需人工复核。
 - WorkSwarm 在读取后端 Pod 时补充样本。默认集群使用全局地址，手动指定集群后只使用该集群绑定的地址。新建会话后使用新配置。Prometheus 统计最多十个匹配且运行中的 Pod 近五分钟 CPU 用量，Kubernetes 抽查第一个运行中的匹配 Pod 最多一百行日志。Jaeger 通过进程的命名空间标签校验服务范围。
+- 在服务端配置中启用 `detection.sources_enabled.business_http` 后，三条诊断链路都能读取 `detection.business_http_probes` 中的业务探测。按集群 ID、命名空间和 Service 名称唯一匹配，并核对 Service UID。WorkSwarm 默认集群使用空集群 ID。采样时对象被替换或版本变化，结果将标为待核验。
+- 在「业务路径核验」中分别检查业务入口和可选的独立对照后端。HTTP 200 仍可能未通过响应内容校验。只有入口持续失败、对照通过、实际数字转发端口与配置契约不同，才能报告端口偏差。探测连接不可用或仅有 Pod 就绪信息时，业务健康状况仍待核验。
+- WorkSwarm 未调用 `read_service` 时，平台可按上述配置独立执行只读探测，并在对话和历史记录中标明来源。独立探测不会替代模型回答、补齐缺失工具或批准自愈。
 - 诊断的日志与调用链窗口为十五分钟。Loki 最多取一百行，Tempo 最多取二十条调用链。页面展示汇总，不展示这些补充样本的原始日志和 Span 内容。错误关键词命中数、CPU 用量和最长 Span 都不能单独证明故障原因。
 
 全局设置存入 `data/platform_config.json`，优先于 YAML 默认值。集群绑定存入 `data/cluster_profiles.json`。如果通过配置文件提供默认地址，可编辑 `configs/config.yaml` 的 `observability` 段。

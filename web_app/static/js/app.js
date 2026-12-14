@@ -4764,6 +4764,7 @@ function renderRCAFinalResult(result) {
         content.innerHTML = `<h4>openJiuwen / WorkSwarm · ${escapeHtml(labels[result.workswarm_status] || '待复核')}</h4>
             <p>${escapeHtml([result.cluster_id, result.namespace, result.service].filter(Boolean).join('/'))}</p>
             <div>${renderSimpleMarkdown(result.answer || result.error || '')}</div>
+            ${workSwarm.businessSummary(result.business_path_observation, result.business_path_source)?.outerHTML || ''}
             ${(result.tool_evidence || []).map(row => `${workSwarm.signalSummary(row.observation?.signals)?.outerHTML || ''}<details><summary>${escapeHtml(row.tool)} · ${row.status === 'ok' ? '已读取' : '读取失败'}</summary>
                 <pre>${escapeHtml(JSON.stringify(row.observation || {}, null, 2))}</pre></details>`).join('')}
             ${result.missing_tools?.length ? `<p>缺少证据 · ${escapeHtml(result.missing_tools.join('、'))}</p>` : ''}`;
@@ -4852,28 +4853,7 @@ function renderRCAFinalResult(result) {
         }
         html += '</section>';
     }
-    if (rca.business_path_observation) {
-        const observed = rca.business_path_observation;
-        const reasons = {
-            service_target_port_mismatch:'业务请求失败，对照后端正常，Service 转发端口偏离配置契约',
-            service_path_failed_control_healthy:'业务请求失败，对照后端正常',
-            business_probe_failed:'业务响应连续未通过',
-            business_probe_passed:'业务响应连续通过',
-            business_probe_unstable:'采样结果不一致',
-            service_changed_during_sampling:'采样期间 Service 发生变更',
-            business_probe_unavailable:'探测连接不可用',
-        };
-        const pathText = probe => (probe?.observations || []).map(row =>
-            row.status_code ? `HTTP ${row.status_code} · ${row.passed === true ? '通过' : row.passed === false ? '失败' : '待核验'}` : '未取得响应'
-        ).join(' / ');
-        const port = observed.port_observation;
-        html += `<section class="rca-remediation" aria-label="业务路径核验"><h4>业务路径核验</h4>
-            <p><strong>${escapeHtml(reasons[observed.reason] || '业务探测缺少有效观测')}</strong> · ${escapeHtml(observed.service || '')}</p>
-            ${observed.primary ? `<p>业务入口 · ${escapeHtml(pathText(observed.primary))}</p>` : ''}
-            ${observed.control ? `<p>对照后端 · ${escapeHtml(pathText(observed.control))}</p>` : ''}
-            ${port ? `<p>Service 端口 ${escapeHtml(port.service_port)} · 实测转发端口 ${escapeHtml(port.target_port)} · 契约端口 ${escapeHtml(port.expected_target_port)}</p>` : ''}
-            </section>`;
-    }
+    html += workSwarm.businessSummary(rca.business_path_observation || result.business_path_observation)?.outerHTML || '';
     if (rca.citation_validation) {
         const citation = rca.citation_validation;
         html += `<div class="rca-remediation"><strong>原始告警引用：</strong>${citation.status === 'passed' ? '逐字引用已核对' : '引用待核对'} · ${escapeHtml((citation.cited || []).join(', '))}</div>`;

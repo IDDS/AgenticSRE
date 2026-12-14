@@ -13,6 +13,40 @@ const workSwarm = (() => {
     let busy = false;
     let timer;
     let toolNames = [], clusterTools = [];
+    function businessSummary(observed, source) {
+        if (!observed) return null;
+        const reasons = {
+            service_target_port_mismatch:'业务请求失败，对照后端正常，Service 转发端口偏离配置契约',
+            service_path_failed_control_healthy:'业务请求失败，对照后端正常',
+            business_probe_failed:'业务响应连续未通过',
+            business_probe_passed:'业务响应连续通过',
+            business_probe_unstable:'采样结果不一致',
+            service_changed_during_sampling:'采样期间 Service 发生变更，结果待核验',
+            service_identity_unavailable:'Service 身份无法核实，未发起业务请求',
+            business_probe_unavailable:'探测连接不可用',
+            invalid_profile:'请检查业务探测配置',
+        };
+        const describe = row => {
+            if (!row.status_code) return '未取得响应';
+            const verdict = row.assertions_passed === false ? '响应内容校验失败' :
+                row.passed === true ? '通过' : row.passed === false ? '失败' : '待核验';
+            return 'HTTP ' + row.status_code + ' · ' + verdict;
+        };
+        const block = node('section', '');
+        block.className = 'rca-remediation ws-business';
+        block.dataset.state = observed.status || 'unknown';
+        block.setAttribute('aria-label', '业务路径核验');
+        block.append(node('h4', '业务路径核验'), node('strong', reasons[observed.reason] || '业务探测缺少有效观测'));
+        if (observed.service) block.append(node('small', ' · Service/' + observed.service));
+        if (source === 'host_probe') block.append(node('p', '平台独立探测 · WorkSwarm 未读取此证据，需人工复核。'));
+        for (const [label,probe] of [['业务入口',observed.primary],['对照后端',observed.control]]) {
+            if (probe) block.append(node('p', label + ' · ' + (probe.observations || []).map(describe).join(' / ')));
+        }
+        const port = observed.port_observation;
+        if (port) block.append(node('p', `Service 端口 ${port.service_port} · 实测转发端口 ${port.target_port} · 契约端口 ${port.expected_target_port}`));
+        return block;
+    }
+
     function signalSummary(rows) {
         if (!Array.isArray(rows) || !rows.length) return null;
         const block = node('section', '');
@@ -256,6 +290,8 @@ const workSwarm = (() => {
             }
             const evidence = node('div', '');
             evidence.className = 'ws-evidence';
+            const path = businessSummary(turn.business_path_observation, turn.business_path_source);
+            if (path) evidence.append(path);
             for (const item of turn.evidence) {
                 const row = node('details', '');
                 row.dataset.call = item.call_id;
@@ -265,6 +301,7 @@ const workSwarm = (() => {
                 row.append(node('summary', (labels[item.tool] || item.tool) + ' · ' + status[item.status]));
                 row.append(node('small', item.tool + (item.skill_id ? ' · ' + item.skill_id : '')));
                 const obs = item.observation;
+                if (!path && obs?.business_path) evidence.append(businessSummary(obs.business_path));
                 const signals = signalSummary(obs?.signals);
                 if (signals) evidence.append(signals);
                 if (item.tool === 'read_endpoints' && obs?.readiness) {
@@ -358,7 +395,7 @@ const workSwarm = (() => {
         }
     };
     return {
-        signalSummary,
+        businessSummary, signalSummary,
         setRCACluster(id) { setCluster(byId('rca-ws-cluster'), id); },
         refreshRCAServices() {
             loadClusters(byId('rca-ws-cluster'), byId('rca-ws-clusters-status'));

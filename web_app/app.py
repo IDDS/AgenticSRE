@@ -11812,6 +11812,9 @@ async def rca_run(request: Request):
                       "error": turn.get("error"), "diagnosis_status": "requires_review",
                       "duration_s": round(time.time() - record["started_at"], 2),
                       "automation_gate": {"allowed": False, "reason": "read_only_workswarm_diagnosis"}}
+            if turn.get("business_path_observation"):
+                result["business_path_observation"] = turn["business_path_observation"]
+                result["business_path_source"] = turn["business_path_source"]
             result["observations"] = turn.get("observations", [])
             result["graph_incomplete"] = bool(turn.get("graph_incomplete"))
             if status != "completed" or result["graph_incomplete"]:

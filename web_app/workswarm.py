@@ -12,12 +12,13 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from agents.business_http_probe import observe_business_path, probe_profiles
 from integrations.hermes_skill_runtime import HermesSkillRuntimeClient
 from skill_runtime.service_topology import project_resource
 
 DNS_LABEL = r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
 TOOLS = {
-    "read_service": "Read the selected Kubernetes Service and its selector.",
+    "read_service": "Read the selected Kubernetes Service, ports, selector and configured business HTTP checks.",
     "read_endpoints": "Read EndpointSlices for the selected Service, including Pod references and readiness.",
     "read_pods": "Read readiness and phase of Pods matching the selected Service selector.",
 }
@@ -141,7 +142,8 @@ class InvestigationEvidence:
             self.rows.append(row)
 
 
-async def read_evidence(name, namespace, service, read_json, *, evidence=None, call_id=""):
+async def read_evidence(name, namespace, service, read_json, *, evidence=None, call_id="",
+                        cluster_id="", business_profiles=None):
     async def read(command):
         result = await read_json(command, namespace)
         if not isinstance(result, dict):
@@ -169,7 +171,20 @@ async def read_evidence(name, namespace, service, read_json, *, evidence=None, c
     if evidence is not None:
         evidence.capture(name, call_id, "Service", [resource])
     if name == "read_service":
-        return {"name": resource["metadata"]["name"], "type": spec.get("type"), "selector": selector}
+        ports = [{key: port[key] for key in ("name", "protocol", "port", "targetPort") if key in port}
+                 for port in (spec.get("ports") or [])[:30]]
+        observation = {"name": resource["metadata"]["name"], "type": spec.get("type"),
+                       "selector": selector, "ports": ports, "ports_truncated": len(spec.get("ports") or []) > 30}
+        if business_profiles:
+            try:
+                path = await asyncio.wait_for(observe_business_path(
+                    read, resource, cluster_id, namespace, service, business_profiles), timeout=9)
+            except Exception:
+                # A failed supplemental probe must not erase a successful Service read.
+                path = {"status": "unknown", "reason": "business_observation_unavailable", "service": service}
+            if path is not None:
+                observation["business_path"] = path
+        return observation
     if name != "read_pods":
         raise ValueError("未知工具")
     if not selector:
@@ -243,7 +258,7 @@ class WorkSwarmRuntime:
                 "runtime": "openJiuwen / WorkSwarm", "tools": list(TOOLS),
                 "cluster_tools": [name for name in TOOLS if name in CLUSTER_TOOLS]}
 
-    async def run(self, session, turn, client, question, read_json, finished):
+    async def run(self, session, turn, client, question, read_json, finished, profiles=None):
         skills = HermesSkillRuntimeClient(timeout_s=30, source="workswarm")
 
         evidence = InvestigationEvidence(session["cluster_id"], session["namespace"]) if finished else None
@@ -275,7 +290,8 @@ class WorkSwarmRuntime:
                         return observation
                 else:
                     observation = await read_evidence(name, session["namespace"], session["service"], read_json,
-                                                      evidence=evidence, call_id=record["call_id"])
+                                                      evidence=evidence, call_id=record["call_id"],
+                                                      cluster_id=session["cluster_id"], business_profiles=profiles)
                     if name == "read_pods" and session.get("signals"):
                         # Additional sources never replace the required Kubernetes reads.
                         try:
@@ -291,6 +307,28 @@ class WorkSwarmRuntime:
             record.update(status="ok", observation=observation)
             return observation
 
+        async def retain_business_evidence():
+            # An unavailable model can fail before invoking any tool. A host read
+            # is never a model invocation and must not satisfy missing_tools.
+            calls = [row for row in turn["evidence"] if row["tool"] == "read_service"]
+            if calls:
+                path = calls[-1].get("observation", {}).get("business_path")
+                if path:
+                    turn.update(business_path_observation=path, business_path_source="read_service")
+                return
+            cluster, ns, service = session["cluster_id"], session["namespace"], session["service"]
+            if not any(p["service"] == service for p in probe_profiles(profiles, cluster, ns)):
+                return
+            try:
+                observation = await asyncio.wait_for(read_evidence(
+                    "read_service", ns, service, read_json, cluster_id=cluster, business_profiles=profiles), 12)
+                path = observation.get("business_path")
+            except Exception:
+                path = {"status": "unknown", "reason": "business_observation_unavailable", "service": service}
+            if path:
+                turn.update(business_path_observation=path, business_path_source="host_probe")
+
+        interrupted = False
         try:
             request = {
                 "input": f"目标 {session['namespace']}/{session['service']}。用户问题：{question}",
@@ -298,6 +336,10 @@ class WorkSwarmRuntime:
                 "agent": {"name": "agenticsre-service-diagnosis", "tools": [name for name in TOOLS if name in allowed],
                           "instructions": "以中文回答。每轮使用只读工具核对目标 Service、EndpointSlice 和 Pod。"
                                           "先给出结论，再用简短列表引用具体对象和就绪状态，说明证据不足或列表截断。"
+                                          "区分 Kubernetes 就绪与业务可用性。没有有效业务探测时，只能报告资源状态，业务可用性待核验。"
+                                          "优先引用本轮 read_service 的 business_path，说明入口和对照的响应及断言结果。"
+                                          "HTTP 200 但断言失败也是业务异常。unknown 不得归因，只有 service_target_port_mismatch"
+                                          " 才报告端口契约偏差并列出实际和预期端口。"
                                           "read_pods 返回的 signals 是补充抽样，引用时说明来源和时间窗口。"
                                           "样本缺失不证明服务健康，不能仅凭关键词、耗时或 CPU 使用量推断根因。"},
                 "skills": [], "mcp": [], "host_tools": [spec for spec in TOOL_DEFINITIONS if spec["name"] in allowed],
@@ -321,22 +363,32 @@ class WorkSwarmRuntime:
                 turn["answer"] = result["output"]
                 turn["partial"] = bool(turn["missing_tools"]) or "error" in latest.values()
         except asyncio.CancelledError:
+            interrupted = True
             turn["error"] = "WorkSwarm 诊断中断"
             raise
         except Exception as exc:
             turn["error"] = f"WorkSwarm 调用失败（{type(exc).__name__}）"
         finally:
-            session["status"] = "error" if turn.get("error") else ("partial" if turn.get("partial") else "completed")
-
-            if finished is not None:
-                finished(session["status"], {**turn, "observations": evidence.rows,
-                                             "graph_incomplete": evidence.incomplete})
+            try:
+                if not interrupted and profiles:
+                    await retain_business_evidence()
+            except asyncio.CancelledError:
+                turn["error"] = "WorkSwarm 诊断中断"
+                raise
+            finally:
+                turn.setdefault("missing_tools", sorted(CLUSTER_TOOLS - {
+                    row["tool"] for row in turn["evidence"] if row["status"] == "ok"}))
+                session["status"] = "error" if turn.get("error") else ("partial" if turn.get("partial") else "completed")
+                if finished is not None:
+                    finished(session["status"], {**turn, "observations": evidence.rows,
+                                                 "graph_incomplete": evidence.incomplete})
 
     async def start(self, body: Turn, finished=None):
         question = body.question.strip()
         if not question:
             raise HTTPException(422, "请输入诊断问题")
-        llm = self.get_config().llm
+        config = self.get_config()
+        llm = config.llm
         if not self.configured(llm):
             raise HTTPException(503, "模型未配置")
         try:
@@ -367,7 +419,10 @@ class WorkSwarmRuntime:
         turn = {"question": question, "evidence": [], "started": time.time()}
         session["turns"].append(turn)
         session["status"] = "running"
-        task = asyncio.create_task(self.run(session, turn, client, question, session["read_json"], finished))
+        detection = getattr(config, "detection", None)
+        profiles = (getattr(detection, "business_http_probes", None)
+                    if getattr(detection, "sources_enabled", {}).get("business_http") else None)
+        task = asyncio.create_task(self.run(session, turn, client, question, session["read_json"], finished, profiles))
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
         return {"session_id": sid}

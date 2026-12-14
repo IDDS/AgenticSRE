@@ -1,4 +1,5 @@
 """Scoped HTTP detection with an optional independent backend comparison."""
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import json
 from urllib.parse import urlsplit
@@ -56,6 +57,17 @@ def _settings(profile):
     return settings, control
 
 
+def _verified_service(resource, namespace, name, uid):
+    if isinstance(resource, dict):
+        metadata = resource.get('metadata') or {}
+        if (resource.get('kind') == 'Service' and metadata.get('uid') == uid
+                and metadata.get('namespace') == namespace and metadata.get('name') == name
+                and isinstance(metadata.get('resourceVersion'), str) and metadata['resourceVersion']
+                and not metadata.get('deletionTimestamp')):
+            return resource
+    return None
+
+
 def _read_service(kubectl, namespace, name, uid):
     if kubectl is None:
         return None
@@ -64,15 +76,9 @@ def _read_service(kubectl, namespace, name, uid):
         if not reply.success:
             return None
         resource = json.loads(reply.data) if isinstance(reply.data, str) else reply.data
-        metadata = resource.get('metadata') or {}
-        if (resource.get('kind') == 'Service' and metadata.get('uid') == uid
-                and metadata.get('namespace') == namespace and metadata.get('name') == name
-                and isinstance(metadata.get('resourceVersion'), str) and metadata['resourceVersion']
-                and not metadata.get('deletionTimestamp')):
-            return resource
+        return _verified_service(resource, namespace, name, uid)
     except (AttributeError, ValueError, TypeError, OSError, RuntimeError):
         return None
-    return None
 
 
 def observe_business_service(kubectl, cluster_id, namespace, service, profile):
@@ -91,14 +97,45 @@ def observe_business_service(kubectl, cluster_id, namespace, service, profile):
     if before is None:
         return {**result, 'reason': 'service_identity_unavailable'}
     version = before['metadata']['resourceVersion']
+    primary, control = _sample_pair(settings, control_settings)
+    result.update(service_uid=uid, service_resource_version=version, primary=primary, control=control)
+    after = _read_service(kubectl, namespace, service, uid)
+    return _assess(result, profile, after)
+
+
+def _sample_pair(settings, control_settings):
     with ThreadPoolExecutor(max_workers=2) as executor:
         primary_call = executor.submit(observe_business_http, settings, require_persistent_failure=True)
         control_call = (executor.submit(observe_business_http, control_settings, require_persistent_failure=True)
                         if control_settings else None)
         primary = primary_call.result()
         control = control_call.result() if control_call else None
+    return primary, control
+
+
+async def observe_business_path(read, before, cluster_id, namespace, service, profiles):
+    """Use the session's original read route for both snapshots. Only probe operator-owned URLs."""
+    targets = probe_profiles(profiles, cluster_id, namespace)
+    profile = next((p for p in targets if _scope(p) == (cluster_id, namespace, service)), None)
+    if profile is None:
+        return None
+    result = {'cluster_id': cluster_id, 'namespace': namespace, 'service': service, 'status': 'unknown'}
+    try:
+        settings, control_settings = _settings(profile)
+    except (KeyError, TypeError, ValueError):
+        return {**result, 'reason': 'invalid_profile'}
+    uid = profile['service_uid']
+    if _verified_service(before, namespace, service, uid) is None:
+        return {**result, 'reason': 'service_identity_unavailable'}
+    version = before['metadata']['resourceVersion']
+    primary, control = await asyncio.to_thread(_sample_pair, settings, control_settings)
+    after = _verified_service(await read(f'get service {service}'), namespace, service, uid)
     result.update(service_uid=uid, service_resource_version=version, primary=primary, control=control)
-    after = _read_service(kubectl, namespace, service, uid)
+    return _assess(result, profile, after)
+
+
+def _assess(result, profile, after):
+    version, primary, control = result['service_resource_version'], result['primary'], result['control']
     if after is None or after['metadata']['resourceVersion'] != version:
         return {**result, 'reason': 'service_changed_during_sampling'}
     if primary['recovered'] is None:
