@@ -42,6 +42,39 @@ EventSink = Callable[[Dict[str, Any]], None]
 KubectlRunner = Callable[[str, str, Dict[str, Any]], Optional[Dict[str, Any]]]
 
 
+def _same_service_read(run, collection, payload):
+    """Require an independently executed, revision-matched read by an explicit second Skill."""
+    cluster, ns, name = (payload.get(k) for k in ("cluster_id", "namespace", "service"))
+    if not all((cluster, ns, name)) or (collection.get("service_scope") or {}).get("status") != "collected":
+        return False
+    stages = run.get("stages") or {}
+    if (stages.get("diagnose") or {}).get("status") != "ok":
+        return False
+    if set(stages) - {"detect", "diagnose"}:
+        return False
+
+    def service_versions(commands):
+        return {(row["uid"], row["resource_version"])
+                for row in observed_entity_catalog(commands, cluster, ns)
+                if row["kind"] == "Service" and row["name"] == name}
+
+    # Use committed host traces. Skill-authored text or suggested commands
+    # cannot attest to execution or identify an object.
+    calls = []
+    for trace in run.get("trace", []):
+        if trace.get("stage") != "diagnose" or trace.get("status") != "ok":
+            continue
+        for call in trace.get("tool_calls", []):
+            if (call.get("tool") != "kubectl" or call.get("executed") is not True
+                    or call.get("success") is not True or call.get("outcome_unknown")
+                    or (call.get("args") or {}).get("namespace") != ns):
+                return False
+            calls.append({**call, "command": (call.get("args") or {}).get("command", ""),
+                          "namespace": ns, "cluster_id": cluster})
+    versions = service_versions(collection.get("commands", []))
+    return len(versions) == 1 and versions == service_versions(calls)
+
+
 def _generic_followup_with_observations(run: Dict[str, Any]) -> bool:
     """A completed collection is not itself a confirmed fault diagnosis."""
     if not isinstance(run, dict) or (run.get('skill') or {}).get('id') != 'generic.evidence_collection':
@@ -120,6 +153,7 @@ class SkillAgentResult:
             "agent_skill_bridge": self.agent_skill_bridge,
             "agent_evidence": self.agent_evidence,
             "business_path_observation": self.agent_evidence.get('business_path_observation'),
+            "service_signals": self.agent_evidence.get('service_signals', []),
             "resource_observations": (self.agent_evidence.get('agent_evidence_collection') or {}).get(
                 'resource_observations', []),
             "events": self.events,
@@ -148,8 +182,11 @@ class SkillAgent:
         llm_timeout_s: Optional[float] = None,
         detection_thresholds: Optional[Dict[str, Any]] = None,
         business_profiles: Optional[List[dict]] = None,
+        signal_config=None,
     ) -> None:
         self.registry = registry
+        self.signal_config = signal_config
+        self._service_signals = []
         self.skills_dir = Path(skills_dir)
         self.runtime_url = runtime_url
         self.event_sink = event_sink
@@ -241,6 +278,12 @@ class SkillAgent:
 
         # Model inference can outlive a short pressure window. Use the same
         # UID-bound observation rules on both sides of hypothesis generation.
+        from tools.service_signals import collect, configured_urls, describe
+        signals = collect(configured_urls(self.signal_config), request.namespace, service) if sample_service else []
+        self._service_signals = signals
+        if signals:
+            self._emit({"event":"evidence", "source":"service_signals", "agent":self.name,
+                        "summary":describe(signals), "success":any(r["state"] == "data" for r in signals)})
         observations = sample_pressure('initial')
         business = self._sample_business_path(payload.get('cluster_id') or payload.get('target_cluster_id'),
                                               request.namespace, service) if sample_service else None
@@ -259,6 +302,8 @@ class SkillAgent:
                 "summary": "模型未生成有效假设，根因诊断转为待复核。",
             })
             evidence = self._collect_after_provider_failure(request, workflow)
+            if signals:
+                evidence["service_signals"] = signals
             if business:
                 evidence['business_path_observation'] = business
             if observations:
@@ -274,6 +319,8 @@ class SkillAgent:
             "checks": [],
         }
         evidence = self.collect_evidence(request, verification_plan=verification_plan)
+        if signals:
+            evidence["service_signals"] = signals
         if business:
             evidence['business_path_observation'] = business
         if hypotheses and sample_service:
@@ -821,6 +868,14 @@ class SkillAgent:
                 if bind_business_fact(path, identities, cluster_id=cluster, namespace=namespace):
                     fallback = supplementary_runs[0]
                     selection_mode = 'business_probe_followup'
+            if (fallback is None and dry_run and set(requested_stages) == {"detect", "diagnose"}
+                    and (primary_stages.get("detect") or {}).get("status") == "skipped"
+                    and diagnose.get("status") == "skipped" and len(supplementary_runs) == 1
+                    and _generic_followup_with_observations(supplementary_runs[0])
+                    and any(_same_service_read(run, evidence["agent_evidence_collection"], run_payload)
+                            for run in explicit_runs[1:])):
+                fallback = supplementary_runs[0]
+                selection_mode = "service_read_followup"
             if fallback is None:
                 self._emit({"event": "skill_not_confirmed", "success": False,
                     "summary": "专项 Skill 未匹配或执行失败，不生成该故障的最终结论。"})
@@ -1412,6 +1467,7 @@ class SkillAgent:
             "allowed_source_command_indices": [entry['source_command_index'] for entry in entity_catalog],
             "resource_observation_catalog": resource_catalog,
             "service_scope": service_scope,
+            "supplementary_samples_not_causal_proof": evidence.get("service_signals", []),
             "readonly_checks": readonly_checks,
             "hypothesis_evidence_catalog": hypothesis_catalog,
             "pod_termination_evidence": termination_evidence,
@@ -1780,6 +1836,9 @@ class SkillAgent:
             if selector_evidence['attempted'] and selector_evidence['stop_reason'] != 'selector_observations_collected':
                 judge['needs_review'] = True
                 judge['review_blockers'] = list(dict.fromkeys([*judge['review_blockers'], 'selector_ownership_incomplete']))
+        if isinstance(skill_result, dict) and skill_result.get("skill_runtime", {}).get("selection_mode") == "service_read_followup":
+            judge["needs_review"] = True
+            judge["review_blockers"] = list(dict.fromkeys([*judge["review_blockers"], "specialist_not_confirmed"]))
         scale_evidence = assess_scale_zero_evidence(root_entity=bound_entity,
             service=workflow_payload.get('service'), scope=service_scope, judge=judge)
         review_record = {'event': 'hypothesis_independent_review', 'stage': 'agent_skill_final_review',
@@ -2326,6 +2385,9 @@ class SkillAgent:
             })
             return []
         prompt = self._build_llm_hypothesis_prompt(request, payload, context)
+        if self._service_signals:
+            prompt += "\n服务范围补充抽样，仅供提出假设。无样本不代表健康，样本本身不证明根因。\n"
+            prompt += self._json_preview(self._service_signals, 1200)
         if self._skill_owned_investigation:
             prompt += "\n请在同一个 JSON 中同时返回 hypotheses 和 skill_calls。由 Skill 执行调查，勿在 Agent 侧重复调查。\n"
             if payload.get("service"):

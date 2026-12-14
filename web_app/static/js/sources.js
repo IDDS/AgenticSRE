@@ -8,12 +8,12 @@ const sourceManager = (() => {
         ['日志', 'ci-terminal', [
             ['pods', 'Kubernetes', '抽查所选命名空间中最多 3 个运行中的 Pod'],
             ['elasticsearch_url', 'Elasticsearch', '诊断日志 · filebeat-* 索引'],
-            ['loki_url', 'Loki', '样本检测 · 带 namespace 标签的日志']
+            ['loki_url', 'Loki', '诊断按 namespace 和 service_name 匹配日志']
         ]],
         ['调用链', 'ci-bezier', [
             ['jaeger_url', 'Jaeger', '链路查询与诊断 · 抽查最多 3 个服务'],
             ['skywalking_url', 'SkyWalking', '链路查询 · GraphQL 服务'],
-            ['tempo_url', 'Tempo', '样本检测 · Trace 搜索接口']
+            ['tempo_url', 'Tempo', '诊断按服务名与命名空间匹配调用链']
         ]],
         ['可视化', 'ci-grid-1x2', [['grafana_url', 'Grafana', '仅检查面板服务的健康状态']]]
     ];

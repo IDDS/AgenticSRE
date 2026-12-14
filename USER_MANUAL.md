@@ -151,10 +151,18 @@ UI 上 "集群概览" 页能看到节点和 Pod 列表 = 一切就绪。
 | Kubernetes | 近一小时最多抽查三个运行中的 Pod | 使用已有集群连接。检测时选择的命名空间只影响本次抽查 |
 | Elasticsearch | 近一小时 `filebeat-*` 索引内带 `@timestamp` 的日志数 | 日志诊断 |
 | Jaeger、SkyWalking | 近一小时调用链。Jaeger 最多抽查三个服务 | 链路追踪查询 |
-| Loki、Tempo | 近一小时最多十条样本。Loki 要求日志带 `namespace` 标签 | 仅用于检测，尚未接入自动诊断 |
+| Loki | 近一小时最多十条带 `namespace` 标签的样本 | 服务诊断同时匹配 `namespace` 和 `service_name` |
+| Tempo | 近一小时最多十条调用链样本 | 服务诊断通过 TraceQL 同时匹配 `resource.k8s.namespace.name` 和 `resource.service.name` |
 | Grafana | 面板服务健康状态 | 仅验证连接 |
 
-“未采到数据”表示本次查询的范围内没有样本。检查时间窗口、命名空间和采集规则后重试。多智能体与 Agent + Skill 使用所选集群配置的 Prometheus、Jaeger 和 Elasticsearch 地址。未单独绑定时，诊断可继承全局配置。WorkSwarm 的 Service 诊断主要读取 Kubernetes 资源。
+“未采到数据”表示本次查询的范围内没有样本。检查时间窗口、命名空间和采集规则后重试。多智能体与 Agent + Skill 使用所选集群配置的 Prometheus、Jaeger 和 Elasticsearch 地址。这三项未单独绑定时可继承全局配置。对于 Loki 和 Tempo，指定集群时需在该集群下单独配置，避免同名服务混入其他集群的样本。共享后端应通过网关隔离租户，标签本身不能证明集群身份。
+
+#### 查看服务诊断的观测样本
+
+- 多智能体诊断需指定命名空间，问题中写明唯一的 `Service/服务名`。指定精确 Trace ID 的传播调查沿用原有的定向查询。
+- Agent + Skill 使用事件中的集群、命名空间和服务名称，在只读检测与诊断流程中读取样本。若首选专项 Skill 跳过检测，仅在满足只读取证约束时继续分析。通过第二个 Skill 和通用取证核对到相同 Service UID 与版本后继续的结果仍需人工复核。
+- WorkSwarm 在读取后端 Pod 时补充样本。默认集群使用全局地址，手动指定集群后只使用该集群绑定的地址。新建会话后使用新配置。Prometheus 统计最多十个匹配且运行中的 Pod 近五分钟 CPU 用量，Kubernetes 抽查第一个运行中的匹配 Pod 最多一百行日志。Jaeger 通过进程的命名空间标签校验服务范围。
+- 诊断的日志与调用链窗口为十五分钟。Loki 最多取一百行，Tempo 最多取二十条调用链。页面展示汇总，不展示这些补充样本的原始日志和 Span 内容。错误关键词命中数、CPU 用量和最长 Span 都不能单独证明故障原因。
 
 全局设置存入 `data/platform_config.json`，优先于 YAML 默认值。集群绑定存入 `data/cluster_profiles.json`。如果通过配置文件提供默认地址，可编辑 `configs/config.yaml` 的 `observability` 段。
 

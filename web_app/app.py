@@ -8817,6 +8817,9 @@ def _cluster_scoped_config(cluster_id: str = ""):
     for key in OBSERVABILITY_URLS:
         if cluster.get(key):
             setattr(cfg.observability, key, str(cluster[key]))
+        elif key in ("loki_url", "tempo_url"):
+            # Supplementary service label queries must not cross clusters.
+            setattr(cfg.observability, key, "")
     return cfg
 
 
@@ -11882,6 +11885,7 @@ async def rca_run(request: Request):
                 llm_client=llm_client,
                 llm_timeout_s=agent_llm_timeout_s,
                 detection_thresholds=agent_cfg.detection.thresholds,
+                signal_config=agent_cfg.observability,
                 business_profiles=(agent_cfg.detection.business_http_probes
                                    if getattr(agent_cfg.detection, 'sources_enabled', {}).get('business_http') else []),
             )
@@ -21605,7 +21609,9 @@ async def on_startup():
         logger.info(f"LLM configured: model={cfg.llm.model}, base_url={cfg.llm.base_url}")
 
 
-def _workswarm_cluster_reader(cluster_id):
+def _workswarm_kubectl(cluster_id):
+    if not cluster_id:
+        return ["kubectl"]
     cluster = _find_k8s_cluster(cluster_id)
     if not cluster or not (cluster.get("context") or _cluster_kubeconfig_path(cluster)):
         raise HTTPException(422, "所选集群需要有效的 context 或 kubeconfig")
@@ -21615,6 +21621,11 @@ def _workswarm_cluster_reader(cluster_id):
         argv.append("--kubeconfig=" + _cluster_kubeconfig_path(cluster))
     if cluster.get("context"):
         argv.append("--context=" + cluster["context"])
+    return argv
+
+
+def _workswarm_cluster_reader(cluster_id):
+    argv = _workswarm_kubectl(cluster_id)
 
     async def read(command, namespace):
         scope = ["-n", namespace] if namespace else []
@@ -21626,7 +21637,30 @@ def _workswarm_cluster_reader(cluster_id):
     return read
 
 
-_workswarm_runtime = WorkSwarmRuntime(_get_config, _llm_configured, _kubectl_json, _workswarm_cluster_reader)
+def _workswarm_signals(cluster_id):
+    """Capture the same target as the Kubernetes reader for the session lifetime."""
+    from tools.service_signals import collect
+
+    profile = _source_scope(cluster_id)
+    obs = _get_config().observability
+    urls = {key: (profile.get(key) if profile else getattr(obs, key, ""))
+            for key in ("loki_url", "tempo_url", "prometheus_url", "jaeger_url")}
+    argv = _workswarm_kubectl(cluster_id)
+
+    def logs(pod, namespace):
+        route = shlex.join([*argv, "logs", pod, "-n", namespace, "--all-containers", "--since=15m", "--tail=100"])
+        reply = _shell_sync(route, 5, None)
+        return reply["stdout"].splitlines() if reply.get("ok") else None
+
+    def sample(namespace, service, observation):
+        names = [p["name"] for p in observation.get("pods", [])
+                 if p.get("scope_verified") and p.get("phase") == "Running"]
+        return collect(urls, namespace, service, pods=names, read_logs=logs)
+    return sample
+
+
+_workswarm_runtime = WorkSwarmRuntime(_get_config, _llm_configured, _kubectl_json,
+                                      _workswarm_cluster_reader, _workswarm_signals)
 app.include_router(build_workswarm_router(_get_config, _llm_configured, _kubectl_json, runtime=_workswarm_runtime))
 
 

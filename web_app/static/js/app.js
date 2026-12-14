@@ -719,7 +719,7 @@ function switchView(viewId, options = {}) {
         loadgen: '独立启动、观测和停止通算或智算负载任务',
         reports: '历史 RCA 报告和可导出诊断摘要',
         events: 'Kubernetes 事件流和集群状态变化',
-        workswarm: '只读核对 Kubernetes Service、EndpointSlice 和后端 Pod',
+        workswarm: '核对服务端点与后端 Pod，结合指标、日志和调用链样本进行只读诊断',
         hermes: '面向排障和命令执行的交互式运维助手'
     };
     document.getElementById('view-title').textContent = titles[viewId] || viewId;
@@ -4764,7 +4764,7 @@ function renderRCAFinalResult(result) {
         content.innerHTML = `<h4>openJiuwen / WorkSwarm · ${escapeHtml(labels[result.workswarm_status] || '待复核')}</h4>
             <p>${escapeHtml([result.cluster_id, result.namespace, result.service].filter(Boolean).join('/'))}</p>
             <div>${renderSimpleMarkdown(result.answer || result.error || '')}</div>
-            ${(result.tool_evidence || []).map(row => `<details><summary>${escapeHtml(row.tool)} · ${row.status === 'ok' ? '已读取' : '读取失败'}</summary>
+            ${(result.tool_evidence || []).map(row => `${workSwarm.signalSummary(row.observation?.signals)?.outerHTML || ''}<details><summary>${escapeHtml(row.tool)} · ${row.status === 'ok' ? '已读取' : '读取失败'}</summary>
                 <pre>${escapeHtml(JSON.stringify(row.observation || {}, null, 2))}</pre></details>`).join('')}
             ${result.missing_tools?.length ? `<p>缺少证据 · ${escapeHtml(result.missing_tools.join('、'))}</p>` : ''}`;
         if (result.observations?.length) {
@@ -4810,6 +4810,7 @@ function renderRCAFinalResult(result) {
     let html = `<div class="rca-result-structured">`;
     html += `<div class="result-banner ${status === 'completed' && !needsReview ? 'success' : 'failed'}"><h4>${status === 'completed' ? (needsReview ? '分析完成 · 待人工复核' : '&#10003; 根因分析完成') : '&#10007; 分析失败'}</h4></div>`;
     html += `<div class="rca-root-cause">${escapeHtml(rootCause)}</div>`;
+    html += workSwarm.signalSummary(rca.service_signals || result.service_signals)?.outerHTML || '';
     const hypothesisRuntime = hypothesisRuntimeLabel(rca.initial_hypothesis_generation);
     if (hypothesisRuntime) html += `<p>${escapeHtml(hypothesisRuntime)}</p>`;
     for (const run of rca.planning_runs || []) html += `<p>${escapeHtml(planningRunLabel(run))}</p>`;

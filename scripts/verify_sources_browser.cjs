@@ -33,7 +33,10 @@ async function verify() {
             const dialog = page.locator('#source-dialog');
             const scope = page.locator('#source-scope');
             const screenshot = async name => {
-                if (out) await page.screenshot({path:path.join(out, name + '-' + width + '.png'),fullPage:true});
+                if (out) await page.screenshot({
+                    path:path.join(out, name + '-' + width + '.png'),
+                    fullPage:name === 'sources' && width > 600, animations:'disabled'
+                });
             };
             await page.goto(target.href);
             await page.waitForSelector('#source-check-all:enabled');
@@ -58,6 +61,13 @@ async function verify() {
             assert.equal(await page.locator('.source-result[data-state]').count(),9);
             assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
             console.log(width, await page.locator('#source-summary').innerText());
+            await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+            if (width > 600) {
+                await page.waitForFunction(()=>{
+                    const sidebar = document.querySelector('.sidebar');
+                    return sidebar.clientWidth >= 200 && sidebar.scrollWidth <= sidebar.clientWidth;
+                });
+            }
             await screenshot('sources');
             await row('elasticsearch_url').locator('[data-edit]').click();
             assert(await dialog.evaluate(el=>el.matches(':modal') && el.getBoundingClientRect().width <= innerWidth));

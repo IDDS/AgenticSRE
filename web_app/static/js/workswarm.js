@@ -13,6 +13,25 @@ const workSwarm = (() => {
     let busy = false;
     let timer;
     let toolNames = [], clusterTools = [];
+    function signalSummary(rows) {
+        if (!Array.isArray(rows) || !rows.length) return null;
+        const block = node('section', '');
+        block.className = 'ws-signals';
+        block.setAttribute('aria-label', '服务观测样本');
+        block.append(node('strong', '服务观测样本'));
+        const states = {data:'有样本', empty:'无样本', unverified:'范围未确认', error:'采集失败'};
+        for (const signal of rows) {
+            const line = node('div', '');
+            const minutes = signal.window_s ? ' · ' + signal.window_s / 60 + ' 分钟' : '';
+            line.dataset.state = signal.state;
+            line.append(node('b', signal.source), node('span', (states[signal.state] || '待确认') + minutes));
+            line.append(node('small', (signal.pod ? signal.pod + ' · ' : '') + signal.summary));
+            block.append(line);
+        }
+        block.append(node('small', '仅展示抽样统计。缺少样本时，服务健康状态仍需核实。'));
+        return block;
+    }
+
     function showTools() {
         const tools = form.elements.cluster_id.value.trim() ? clusterTools : toolNames;
         byId('ws-tools').textContent = tools.map(name => labels[name] || name).join('、');
@@ -246,6 +265,8 @@ const workSwarm = (() => {
                 row.append(node('summary', (labels[item.tool] || item.tool) + ' · ' + status[item.status]));
                 row.append(node('small', item.tool + (item.skill_id ? ' · ' + item.skill_id : '')));
                 const obs = item.observation;
+                const signals = signalSummary(obs?.signals);
+                if (signals) evidence.append(signals);
                 if (item.tool === 'read_endpoints' && obs?.readiness) {
                     const counts = obs.readiness;
                     evidence.append(node('p', `端点记录 ${obs.endpoint_count} 条 · ready=true ${counts.true} · ready=false ${counts.false} · 未声明 ${counts.unspecified}`));
@@ -337,6 +358,7 @@ const workSwarm = (() => {
         }
     };
     return {
+        signalSummary,
         setRCACluster(id) { setCluster(byId('rca-ws-cluster'), id); },
         refreshRCAServices() {
             loadClusters(byId('rca-ws-cluster'), byId('rca-ws-clusters-status'));

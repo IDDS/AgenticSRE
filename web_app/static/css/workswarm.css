@@ -88,3 +88,22 @@
 }
 .ws-catalog-info { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 #ws-all-services { background: none; border: 0; padding: 4px 0; color: #1558a1; cursor: pointer; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+
+.ws-signals {
+    margin: 12px 0; padding: 12px 16px; border: 1px solid var(--ws-border);
+    background: var(--ws-panel); color: var(--ws-ink); border-radius: 10px;
+    font-size: 14px; line-height: 1.55; overflow-wrap: anywhere;
+}
+.ws-signals > div {
+    display: grid; grid-template-columns: 110px 136px minmax(0, 1fr); gap: 5px 12px;
+    padding: 9px 0; border-top: 1px solid var(--ws-border); align-items: baseline;
+}
+.ws-signals > strong { display: block; margin-bottom: 8px; }
+.ws-signals span, .ws-signals small { color: var(--ws-muted); font-size: 13px; }
+.ws-signals [data-state="data"] span { color: var(--success); }
+.ws-signals [data-state="error"] span { color: var(--danger); }
+.ws-signals > small { display: block; border-top: 1px solid var(--ws-border); padding-top: 8px; }
+@media (max-width: 1100px) {
+    .ws-signals > div { grid-template-columns: 1fr auto; }
+    .ws-signals div small { grid-column: 1 / -1; }
+}

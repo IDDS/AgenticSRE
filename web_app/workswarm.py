@@ -184,12 +184,18 @@ async def read_evidence(name, namespace, service, read_json, *, evidence=None, c
         evidence.capture(name, call_id, "Pod", pods)
     return {"selector": selector, "count": len(pods), "truncated": len(pods) > 30, "pods": [
         {"name": pod["metadata"]["name"], "phase": pod.get("status", {}).get("phase"),
+         "scope_verified": (resource.get("metadata", {}).get("name") == service
+                            and resource["metadata"].get("namespace") == namespace
+                            and pod["metadata"].get("namespace") == namespace
+                            and all((pod["metadata"].get("labels") or {}).get(key) == value
+                                    for key, value in selector.items())),
          "ready": next((c.get("status") for c in pod.get("status", {}).get("conditions", [])
                         if c.get("type") == "Ready"), None)} for pod in pods[:30]]}
 
 
 class WorkSwarmRuntime:
-    def __init__(self, get_config, configured, read_json, cluster_reader=None):
+    def __init__(self, get_config, configured, read_json, cluster_reader=None, signal_reader=None):
+        self.signal_reader = signal_reader
         self.get_config = get_config
         self.configured = configured
         self.read_json = read_json
@@ -270,6 +276,14 @@ class WorkSwarmRuntime:
                 else:
                     observation = await read_evidence(name, session["namespace"], session["service"], read_json,
                                                       evidence=evidence, call_id=record["call_id"])
+                    if name == "read_pods" and session.get("signals"):
+                        # Additional sources never replace the required Kubernetes reads.
+                        try:
+                            observation["signals"] = await asyncio.to_thread(
+                                session["signals"], session["namespace"], session["service"], observation)
+                        except Exception:
+                            observation["signals"] = [{"state": "error", "source": "观测",
+                                                       "summary": "补充观测不可用"}]
             except Exception as exc:
                 message = str(exc) if isinstance(exc, EvidenceUnavailable) else "工具读取失败，证据不足"
                 record.update(status="error", observation={"error": message})
@@ -283,7 +297,9 @@ class WorkSwarmRuntime:
                 "mode": "agent.work.normal",
                 "agent": {"name": "agenticsre-service-diagnosis", "tools": [name for name in TOOLS if name in allowed],
                           "instructions": "以中文回答。每轮使用只读工具核对目标 Service、EndpointSlice 和 Pod。"
-                                          "先给出结论，再用简短列表引用具体对象和就绪状态，说明证据不足或列表截断。"},
+                                          "先给出结论，再用简短列表引用具体对象和就绪状态，说明证据不足或列表截断。"
+                                          "read_pods 返回的 signals 是补充抽样，引用时说明来源和时间窗口。"
+                                          "样本缺失不证明服务健康，不能仅凭关键词、耗时或 CPU 使用量推断根因。"},
                 "skills": [], "mcp": [], "host_tools": [spec for spec in TOOL_DEFINITIONS if spec["name"] in allowed],
                 "timeout_seconds": 180, "max_turns": 10,
             }
@@ -341,12 +357,13 @@ class WorkSwarmRuntime:
                 raise HTTPException(409, "此会话已满，请新建会话")
         else:
             read_json = self.target_reader(body.cluster_id)
+            signals = self.signal_reader(body.cluster_id) if self.signal_reader else None
             if len(self.sessions) >= 100:
                 oldest = next(key for key, item in self.sessions.items() if item["status"] != "running")
                 del self.sessions[oldest]
             sid = uuid.uuid4().hex
             session = self.sessions[sid] = {"cluster_id": body.cluster_id, "namespace": body.namespace, "service": body.service,
-                                           "turns": [], "runtime_session": None, "read_json": read_json}
+                                           "turns": [], "runtime_session": None, "read_json": read_json, "signals": signals}
         turn = {"question": question, "evidence": [], "started": time.time()}
         session["turns"].append(turn)
         session["status"] = "running"
@@ -358,7 +375,7 @@ class WorkSwarmRuntime:
     async def get_session(self, sid: str):
         if sid not in self.sessions:
             raise HTTPException(404, "会话已过期")
-        return {key: value for key, value in self.sessions[sid].items() if key not in {"runtime_session", "read_json"}}
+        return {key: value for key, value in self.sessions[sid].items() if key not in {"runtime_session", "read_json", "signals"}}
 
 
 def build_router(get_config, configured, read_json, *, runtime=None):
