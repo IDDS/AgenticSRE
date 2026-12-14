@@ -839,6 +839,7 @@ def test_resource_metric_enters_independent_review_without_authorizing_recovery(
     from orchestrator.skill_review import review_skill_diagnosis
 
     records, sample = cpu_pressure_snapshot()
+    sample.update(cpu_usage_cores=.18, cpu_reported_limit_cores=.2, cpu_limit_ratio=.01)
     prompts = []
 
     def review(messages):
@@ -860,6 +861,8 @@ def test_resource_metric_enters_independent_review_without_authorizing_recovery(
     assert receipt['cited_resource_observation_ids'] == receipt['resource_observation_ids']
     assert receipt['review_state_count'] == 4
     assert 'service_backend_cpu_throttle' in prompts[0]
+    assert '90.0%' in prompts[0]
+    assert outcome['review_evidence'][0]['raw_ref']['cpu_limit_ratio'] == pytest.approx(.9)
     assert 'independent request evidence' in prompts[0]
     assert outcome['review_evidence'][0]['raw_ref']['pod_uid'] == 'worker-a-uid'
     assert receipt['execution_authorized'] is False

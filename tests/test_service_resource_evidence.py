@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from agents.service_resource_evidence import observe_service_cpu_pressure
+from agents.service_resource_evidence import describe_service_cpu_pressure, observe_service_cpu_pressure
 from orchestrator.skill_agent import SkillAgent
 from skill_runtime.skills.k8s_resource_pressure.skill import detect, diagnose
 from tests.test_service_endpoint_detector import FakeKubectl, fixture
@@ -54,6 +54,53 @@ def test_pressure_requires_fresh_same_backend_pod_identity(changed, expected):
         assert 'namespace="testbed"' in calls[0] and 'pod=~' in calls[0]
     if changed.get('ready') is False or 'owner_uid' in changed:
         assert not calls
+
+
+@pytest.mark.parametrize('case', ['bound', 'other_uid', 'different_time', 'duplicate', 'no_limit',
+                                  'zero_limit', 'not_finite', 'negative', 'no_throttling'])
+def test_quota_context_is_optional_and_cannot_create_a_pressure_alert(case):
+    service, slices = fixture()
+    slices['items'][0]['endpoints'] = [{
+        'conditions': {'ready': True},
+        'targetRef': {'kind': 'Pod', 'namespace': 'testbed', 'name': 'worker', 'uid': 'pod-a'},
+    }]
+    now = time.time()
+    labels = dict(namespace='testbed', pod='worker', pod_uid='pod-a')
+    limit = {'metric': dict(labels, cpu_sample='limit'), 'value': [now, '0.4']}
+    usage = {'metric': dict(labels, cpu_sample='usage'), 'value': [now, '0.36']}
+    if case == 'other_uid':
+        limit['metric']['pod_uid'] = 'pod-b'
+    if case == 'different_time':
+        usage['value'][0] -= 1
+    if case == 'zero_limit':
+        limit['value'][1] = '0'
+    if case in ('not_finite', 'negative'):
+        usage['value'][1] = 'Inf' if case == 'not_finite' else '-1'
+    samples = [usage]
+    if case != 'no_throttling':
+        samples.append({'metric': labels, 'value': [now, '0.82']})
+    if case != 'no_limit':
+        samples.append(limit)
+    if case == 'duplicate':
+        samples.append(usage)
+
+    def evaluate(query, max_results):
+        assert 'cpu_sample' in query and 'pod_uid' in query and max_results >= 3
+        return ToolResult(True, {'results': samples})
+
+    registry = {'kubectl': FakeKubectl(service, slices), 'prometheus': SimpleNamespace(execute=evaluate)}
+    rows = observe_service_cpu_pressure(registry, 'testbed', 'station', {})
+    if case == 'no_throttling':
+        assert not rows
+        return
+    row, = rows
+    assert row['cpu_throttle_ratio'] == .82
+    text = describe_service_cpu_pressure(row)
+    if case == 'bound':
+        assert row['cpu_limit_ratio'] == pytest.approx(.9)
+        assert '90.0%' in text and '82.0%' in text
+    else:
+        assert 'cpu_limit_ratio' not in row and '缺少同窗配额参照' in text
 
 
 def test_observed_cpu_pressure_routes_to_resource_skill_and_keeps_scope():

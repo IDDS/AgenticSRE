@@ -8,7 +8,7 @@ import copy
 import time
 from datetime import datetime, timezone
 
-from agents.service_resource_evidence import CPU_THROTTLE_SIGNAL, cpu_pressure_evidence_item
+from agents.service_resource_evidence import CPU_THROTTLE_SIGNAL, cpu_pressure_evidence_item, cpu_quota_context
 from agents.evidence import make_evidence_item
 from diagnostic_strategy import evidence_catalog_item, hypothesis_review_context, finite_confidence, falsification_evidence
 from memory.rca_judge import RCAJudge
@@ -97,6 +97,7 @@ def bind_resource_review_facts(observations, identities, *, cluster_id, namespac
         # Pod resourceVersion changes on routine status updates; the UID
         # binds the metric to its incarnation without treating it as object state.
         value = {key: row[key] for key in (*names, *numbers, 'namespace', 'signal')}
+        value.update(cpu_quota_context(row.get('cpu_usage_cores'), row.get('cpu_reported_limit_cores')))
         fact = cpu_pressure_evidence_item(value, cluster_id)
         facts[observation_id(fact)] = fact
     return list(facts.values())

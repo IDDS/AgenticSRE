@@ -4818,7 +4818,7 @@ function renderRCAFinalResult(result) {
         html += `<section class="rca-remediation" aria-label="Agent+Skill 现场观测"><h4>Agent+Skill 现场观测</h4>
             <p>模型未生成有效假设。已读取 ${checks.filter(row => row.executed && row.success).length} 项 Kubernetes 观测。</p>
             <p>匹配 Pod 数 ${escapeHtml(observationOnly.selected_pod_count ?? '待确认')} · Deployment 候选 ${escapeHtml((observationOnly.candidate_workloads || []).join('、') || '待确认')}</p>
-            ${resources.map(row => `<p>Pod/${escapeHtml(row.pod)} · CPU 节流 ${escapeHtml(formatConfidence(row.cpu_throttle_ratio))}</p>`).join('')}
+            ${resources.map(row => `<p>Pod/${escapeHtml(row.pod)} · ${escapeHtml(cpuPressureSummary(row))}</p>`).join('')}
             </section>`;
     }
     if (rca.model_response_validation?.failed_calls?.length || rca.model_response_validation?.failed_stages?.length) {
@@ -4829,9 +4829,9 @@ function renderRCAFinalResult(result) {
         : [];
     if (backendPressure.length) {
         html += `<section class="rca-remediation" aria-label="后端资源观测"><h4>后端资源观测</h4>
-            <ul>${backendPressure.map(row => `<li>Service/${escapeHtml(row.service)} · Pod/${escapeHtml(row.pod)} ·
-                近一分钟 CPU 节流 ${escapeHtml(formatConfidence(row.cpu_throttle_ratio))}（阈值 ${escapeHtml(formatConfidence(row.threshold))}）
-                ${row.capture_stage ? ` · ${row.capture_stage === 'initial' ? '诊断启动采样' : '调查后补采'}` : ''}</li>`).join('')}</ul>
+            <ul>${backendPressure.map(row => `<li>Service/${escapeHtml(row.service)} · Pod/${escapeHtml(row.pod)}
+                ${row.capture_stage ? ` · ${row.capture_stage === 'initial' ? '诊断启动采样' : '调查后补采'}` : ''}
+                <p>${escapeHtml(cpuPressureSummary(row))}</p></li>`).join('')}</ul>
             <p class="text-muted">Pod 已与就绪端点的 UID 核对，业务影响待结合请求指标或探测结果核验。</p>
             </section>`;
     }
@@ -8055,6 +8055,18 @@ function openHealPlanModal(result, sourcePayload = {}, options = {}) {
         ? (selectionHint ? selectionHint + '\n' : '') + healPlanGateMessage(capability, policy)
         : '当前没有可执行命令。';
     modal.style.display = 'flex';
+}
+
+function cpuPressureSummary(row) {
+    const {cpu_usage_cores: usage, cpu_reported_limit_cores: limit, cpu_throttle_ratio: throttle, threshold} = row;
+    const percent = value => Number.isFinite(value) && value >= 0 && value <= 1
+        ? `${(value * 100).toFixed(1)}%` : '未知';
+    const pressure = `近一分钟节流周期占比 ${percent(throttle)}（阈值 ${percent(threshold)}）`;
+    if (!Number.isFinite(usage) || usage < 0 || !Number.isFinite(limit) || limit <= 0 ||
+        !Number.isFinite(usage / limit * 100)) {
+        return `${pressure} · 缺少同窗 CPU 用量或限额`;
+    }
+    return `${pressure} · 平均用量 ${Number(usage.toPrecision(4))} 核 · 已上报限额合计 ${Number(limit.toPrecision(4))} 核 · 用量占比 ${(usage / limit * 100).toFixed(1)}%`;
 }
 
 function formatConfidence(value) {

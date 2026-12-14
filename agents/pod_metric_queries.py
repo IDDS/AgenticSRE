@@ -48,15 +48,19 @@ def pod_cpu_cores(namespace='', pod_pattern=''):
     return '(' + primary + ') or on (namespace,pod) (' + fallback + ')'
 
 
-def _uid_limit_ratio(metric, resource, namespace='', pod_pattern='', *, rate_window=''):
+def _reported_limits(resource, namespace, pod_pattern):
     common = _labels(namespace, pod_pattern)
+    return ('sum by (namespace,pod,pod_uid) (label_replace(max by (namespace,pod,container,uid) '
+            '(kube_pod_container_resource_limits{' + common + ',resource=' + json.dumps(resource) + '}),'
+            '"pod_uid","$1","uid","(.+)"))')
+
+
+def _uid_limit_ratio(metric, resource, namespace='', pod_pattern='', *, rate_window=''):
     series = _uid_cgroup(metric, namespace, pod_pattern, rate_window=rate_window)
     current = _current_pods(namespace, pod_pattern)
     numerator = ('sum by (namespace,pod,pod_uid) (' + series +
                  ' * on (namespace,pod,pod_uid) group_left() ' + current + ')')
-    limit = ('sum by (namespace,pod,pod_uid) (label_replace(max by (namespace,pod,container,uid) '
-             '(kube_pod_container_resource_limits{' + common + ',resource=' + json.dumps(resource) + '}),'
-             '"pod_uid","$1","uid","(.+)"))')
+    limit = _reported_limits(resource, namespace, pod_pattern)
     return ('sum by (namespace,pod) (' + numerator + ' / on (namespace,pod,pod_uid) (' + limit + ' > 0))')
 
 
@@ -109,3 +113,14 @@ def backend_cpu_pressure_ratio(namespace, pod_pattern, *, min_age_seconds, min_u
                                   min_age_seconds=min_age_seconds, min_utilization=min_utilization)
     return (f'({pressure}) * on (namespace,pod) group_left(pod_uid) '
             f'{_current_pods(namespace, pod_pattern)}')
+
+
+def backend_cpu_samples(namespace, pod_pattern, *, min_age_seconds, min_utilization):
+    """Return pressure and optional UID-bound context at one evaluation instant."""
+    pressure = backend_cpu_pressure_ratio(namespace, pod_pattern, min_age_seconds=min_age_seconds,
+                                          min_utilization=min_utilization)
+    cgroup = _uid_cgroup('container_cpu_usage_seconds_total', namespace, pod_pattern, rate_window='1m')
+    usage = f'sum by (namespace,pod,pod_uid) ({cgroup})'
+    limit = _reported_limits('cpu', namespace, pod_pattern)
+    return (f'({pressure}) or label_replace({usage},"cpu_sample","usage","pod",".+") '
+            f'or label_replace({limit},"cpu_sample","limit","pod",".+")')
