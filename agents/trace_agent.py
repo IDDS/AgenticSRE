@@ -6,11 +6,13 @@ Fetches and analyzes distributed traces from Jaeger with Hero latency analysis.
 import logging
 import math
 import re
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from tools.base_tool import ToolRegistry, ToolResult
 from tools.llm_client import LLMClient
 from tools.hero_analysis import HeroTraceAnalyzer
+from tools.observability import jaeger_namespace_matches
 from agents.evidence import make_evidence_item
 
 logger = logging.getLogger(__name__)
@@ -50,20 +52,24 @@ Format as structured analysis."""
         if trace_ids is not None:
             return await self._analyze_exact(query, namespace, trace_ids)
         
-        # Get available services
-        services = self._list_services()
-        
-        # Fetch traces for specified or all services
+        # Jaeger may index the bare name or a namespace-qualified name.
+        # Discovery only identifies query candidates; process tags are still required.
+        services = [s for s in self._list_services() if isinstance(s, str) and s] if namespace or not service else []
+        if service:
+            qualified = f'{service}.{namespace}'
+            target_services = [s for s in (service, qualified) if s in services] or [service]
+        else:
+            target_services = list(dict.fromkeys(services))
+            if namespace:
+                target_services.sort(key=lambda name: not name.endswith('.' + namespace))
         all_traces = {}
-        target_services = [service] if service else (services or [])
-        
         for svc in target_services[:10]:  # Limit
-            traces = self._fetch_traces(svc)
+            traces = self._fetch_traces(svc, namespace)
             if traces:
                 all_traces[svc] = traces
         if not all_traces:
             return {'agent':'trace_agent','services_analyzed':0,'error':True,'evidence_items':[],
-                    'summary':'未取得匹配链路，不能确认传播。'}
+                    'summary':'未取得范围匹配的链路，不能确认传播或判断业务健康。'}
 
         # Run Hero latency analysis per service
         latency_results = {}
@@ -83,22 +89,18 @@ Format as structured analysis."""
                     'evidence_items': [], 'latency_results': {},
                     'summary': '链路中没有可用的目标服务 Span 时长，无法计算服务延迟。'}
 
-        # LLM summarization
-        context = f"Incident: {query}\n\n"
-        context += f"Services analyzed: {len(latency_results)}\n"
-        context += f"Services with no usable service span: {len(all_traces) - len(latency_results)}\n"
+        # Aggregated durations have no parent links, error tags or baseline.
+        # Render them directly and let the RCA agents evaluate the raw evidence.
+        items = []
+        collected_at = datetime.now(timezone.utc).isoformat()
         for svc, result in latency_results.items():
-            context += f"\n[{svc}]:\n"
-            context += f"  Traces: {result.get('count', 0)}\n"
-            context += f"  Mean: {result.get('mean_us', 0)}μs\n"
-            context += f"  P95: {result.get('p95_us', 0)}μs\n"
-            context += f"  P99: {result.get('p99_us', 0)}μs\n"
-            context += f"  Slow traces: {result.get('slow_trace_count', 0)}\n"
-
-        summary = await self.llm.async_chat([
-            {"role": "system", "content": self.SYSTEM_PROMPT},
-            {"role": "user", "content": context[:8000]}
-        ], max_tokens=self.summary_max_tokens, thinking=False)
+            label = (f"Jaeger 服务 {svc} 近 1 小时采样 {result['count']} 条链路，"
+                     f"每条链路中该服务最长 Span 的 P95 为 {result['p95_us']} μs，"
+                     f"P99 为 {result['p99_us']} μs，包含子调用耗时。")
+            stats = {key: result[key] for key in ('count', 'mean_us', 'p50_us', 'p95_us', 'p99_us', 'measurement_scope')}
+            items.append(make_evidence_item('trace_service_latency_observed', label, service=svc,
+                source='jaeger', timestamp=collected_at, raw_ref={**stats, 'namespace': namespace,
+                    'jaeger_service': svc, 'lookback': '1h', 'collected_at': collected_at}))
 
         return {
             "agent": "trace_agent",
@@ -106,7 +108,8 @@ Format as structured analysis."""
             "services_analyzed": len(latency_results),
             "services_fetched": len(all_traces),
             "latency_results": latency_results,
-            "summary": summary,
+            "evidence_items": items,
+            "summary": '\n'.join(item['observation'] for item in items) + '\n未比较基线，不能单独证明性能退化或传播。',
         }
 
     async def _analyze_exact(self, query, namespace, trace_ids):
@@ -125,9 +128,9 @@ Format as structured analysis."""
             for trace in traces[:1]:
                 for span in trace.get('spans',[])[:1000]:
                     process=trace.get('processes',{}).get(span.get('processID'),{})
-                    resource={t['key']:t.get('value') for t in process.get('tags',[]) if isinstance(t,dict) and 'key' in t}
-                    if not namespace or resource.get('k8s.namespace.name')!=namespace:
+                    if not jaeger_namespace_matches(process, namespace):
                         continue
+                    resource={t['key']:t.get('value') for t in process.get('tags',[]) if isinstance(t,dict) and 'key' in t}
                     key=(trace_id,span.get('spanID'))
                     if key in seen:continue
                     seen.add(key)
@@ -160,15 +163,21 @@ Format as structured analysis."""
             return []
         result = jaeger.execute()
         if result.success and isinstance(result.data, dict):
-            return result.data.get("data", [])
+            rows = result.data.get("data")
+            return rows if isinstance(rows, list) else []
         return []
 
-    def _fetch_traces(self, service: str) -> List[Dict]:
+    def _fetch_traces(self, service: str, namespace: str = "") -> List[Dict]:
         """Fetch traces for a service."""
         jaeger = self.registry.get("jaeger")
         if jaeger is None:
             return []
-        result = jaeger.execute(service=service, limit=50, lookback="1h")
+        result = jaeger.execute(service=service, limit=50, lookback="1h",
+                                **({'namespace': namespace} if namespace else {}))
         if result.success and isinstance(result.data, dict):
-            return result.data.get("traces", [])
+            rows = result.data.get("traces")
+            if not isinstance(rows, list):
+                return []
+            return [row for row in rows if isinstance(row, dict) and (not namespace or
+                    (row.get('namespace') == namespace and row.get('service') == service))]
         return []

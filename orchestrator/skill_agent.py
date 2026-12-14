@@ -786,9 +786,8 @@ class SkillAgent:
                 tool_runner=self._skill_tool_runner(request.namespace),
             ).to_dict()
             runs.append(run)
-        # The generic collector may have been explicitly selected after a
-        # specialized Skill. The automatically inserted helper is not a model
-        # selection and must not silently turn a failed specialist into success.
+        # Keep automatic helpers separate from model selections. A skipped
+        # specialist and a failed execution have different recovery paths.
         explicit_runs = list(runs)
         runs.extend(supplementary_runs)
         self._emit({
@@ -804,6 +803,24 @@ class SkillAgent:
         diagnose = primary_stages.get("diagnose") if isinstance(primary_stages.get("diagnose"), dict) else {}
         if self._skill_owned_investigation and diagnose.get("status") != "ok":
             fallback = next((run for run in explicit_runs[1:] if _generic_followup_with_observations(run)), None)
+            # A ready backend can still serve an invalid response. Continue a
+            # read-only investigation only when the host probe and the helper
+            # read refer to the very same Service revision. Never retry writes
+            # or treat a tool failure as an unmatched hypothesis.
+            path = evidence.get('business_path_observation')
+            if (fallback is None and dry_run and set(requested_stages) == {'detect', 'diagnose'}
+                    and (primary_stages.get('detect') or {}).get('status') == 'skipped'
+                    and diagnose.get('status') == 'skipped' and len(supplementary_runs) == 1
+                    and _generic_followup_with_observations(supplementary_runs[0])
+                    and isinstance(path, dict) and path.get('status') == 'unavailable'
+                    and path.get('service') == run_payload.get('service')):
+                cluster = run_payload.get('cluster_id')
+                namespace = run_payload['namespace']
+                identities = observed_entity_catalog(
+                    evidence['agent_evidence_collection']['commands'], cluster, namespace)
+                if bind_business_fact(path, identities, cluster_id=cluster, namespace=namespace):
+                    fallback = supplementary_runs[0]
+                    selection_mode = 'business_probe_followup'
             if fallback is None:
                 self._emit({"event": "skill_not_confirmed", "success": False,
                     "summary": "专项 Skill 未匹配或执行失败，不生成该故障的最终结论。"})

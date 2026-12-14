@@ -352,6 +352,16 @@ class ElasticsearchTool(SRETool):
 #  Jaeger Tool
 # ═══════════════════════════════════════════
 
+def jaeger_namespace_matches(process, namespace):
+    """A service name or DNS suffix alone cannot establish Kubernetes scope."""
+    tags = process.get('tags') if isinstance(process, dict) else None
+    if not isinstance(tags, list) or not namespace:
+        return False
+    values = [tag.get('value') for tag in tags
+              if isinstance(tag, dict) and tag.get('key') == 'k8s.namespace.name']
+    return bool(values) and all(value == namespace for value in values)
+
+
 class JaegerTool(SRETool):
     """Query Jaeger for distributed traces."""
 
@@ -458,7 +468,7 @@ class JaegerTool(SRETool):
     def _execute(self, service: str = "", operation: str = "",
                  min_duration: str = "", max_duration: str = "",
                  limit: int = 20, lookback: str = "1h",
-                 trace_id: str = "") -> ToolResult:
+                 trace_id: str = "", namespace: str = "") -> ToolResult:
         base_url = self._discover_base_url()
         if not base_url:
             return self._stub_execute(service)
@@ -495,6 +505,24 @@ class JaegerTool(SRETool):
             for trace in traces[:limit]:
                 spans = trace.get("spans", [])
                 processes = trace.get("processes", {})
+                if namespace:
+                    # One trace can contain several instances of the same
+                    # service across namespaces. Never aggregate them first.
+                    durations = []
+                    for span in spans:
+                        if not isinstance(span, dict):
+                            continue
+                        process = processes.get(span.get("processID"))
+                        duration = span.get('duration')
+                        if (jaeger_namespace_matches(process, namespace)
+                                and process.get('serviceName') == service
+                                and type(duration) in (float, int) and math.isfinite(duration) and duration >= 0):
+                            durations.append(duration)
+                    if durations:
+                        summaries.append({'traceID': trace.get('traceID', ''), 'service': service,
+                            'namespace': namespace, 'matched_span_count': len(durations),
+                            'service_max_span_duration_us': max(durations)})
+                    continue
                 services_in_trace = sorted(set(
                     processes.get(s.get("processID", ""), {}).get("serviceName", "")
                     for s in spans
@@ -539,6 +567,7 @@ class JaegerTool(SRETool):
                 "limit": {"type": "integer", "default": 20},
                 "lookback": {"type": "string", "default": "1h"},
                 "trace_id": {"type": "string"},
+                "namespace": {"type": "string", "description": "Filter service latency samples by Jaeger process namespace"},
             },
         }
 

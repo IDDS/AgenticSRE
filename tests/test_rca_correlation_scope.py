@@ -176,6 +176,7 @@ def test_service_snapshot_precedes_review_and_refreshes_on_closure(monkeypatch, 
     cfg.pipeline.max_evidence_iterations = 1
     monkeypatch.chdir(tmp_path)
     prompts, reviews, checks = [], [], []
+    trace_scopes = []
 
     class Collector:
         def __init__(self, *args):
@@ -183,6 +184,11 @@ def test_service_snapshot_precedes_review_and_refreshes_on_closure(monkeypatch, 
 
         async def analyze(self, *args, **kwargs):
             return {'evidence_items': [], 'summary': '无额外观测'}
+
+    class TraceCollector(Collector):
+        async def analyze(self, *args, **kwargs):
+            trace_scopes.append(kwargs)
+            return await super().analyze(*args, **kwargs)
 
     def verify(tool, service, namespace, snapshot):
         assert (service, namespace) == ('payment', 'shop')
@@ -218,14 +224,18 @@ def test_service_snapshot_precedes_review_and_refreshes_on_closure(monkeypatch, 
 
     monkeypatch.setattr(service_findings, 'service_findings', verify)
     monkeypatch.setattr(engine.DiagnosisClosureManager, 'build_plan',
-                        lambda *args, **kwargs: ClosurePlan(should_iterate=True, target_agents=['event_agent']))
+                        lambda *args, **kwargs: ClosurePlan(should_iterate=True, target_agents=['event_agent', 'trace_agent']))
+    monkeypatch.setattr(engine, '_planned_evidence_agents', lambda *args, **kwargs: ['trace_agent'])
+    monkeypatch.setattr(engine, '_selected_evidence_agents', lambda *args, **kwargs: ['trace_agent', 'event_agent'])
     monkeypatch.setattr(engine.RCAJudge, 'judge', review)
     monkeypatch.setattr(LLMClient, 'chat', chat)
     for name in ('MetricAgent', 'LogAgent', 'TraceAgent', 'EventAgent', 'LLMInferenceAgent'):
         monkeypatch.setattr(engine, name, Collector)
+    monkeypatch.setattr(engine, 'TraceAgent', TraceCollector)
     result = asyncio.run(engine.run_rca('调查 Service/payment 的可用性', 'shop',
                                        config=cfg, registry=ToolRegistry()))
     assert result['status'] == 'completed' and len(checks) == 2
+    assert trace_scopes == [{'namespace': 'shop', 'service': 'payment'}] * 2
     initial = outcome not in ('late', 'absent')
     current = outcome in ('stable', 'new_version', 'late')
     assert ['Pod/p-3' in prompt for prompt in prompts] == [initial, current]

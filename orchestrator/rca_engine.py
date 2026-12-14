@@ -516,6 +516,10 @@ async def run_rca(
     )
     from orchestrator.service_findings import named_service, service_findings, service_finding_item
     service_name = named_service(incident_query)
+    # The initial and follow-up queries must use the same incident scope.
+    # Never rediscover targets from a model-generated follow-up question.
+    trace_scope = ({'trace_ids': propagation_lookup['trace_ids']} if propagation_lookup
+                   else {'service': service_name} if service_name else {})
     findings = []
     snapshot_changed = False
 
@@ -906,7 +910,7 @@ async def run_rca(
                 if name == "trace_agent":
                     return trace_agent.analyze(_agent_query(
                         analysis_incident_query, agent_context, collaboration_policy, collaboration_optimizer, name
-                    ), namespace=namespace, **({'trace_ids': propagation_lookup['trace_ids']} if propagation_lookup else {}))
+                    ), namespace=namespace, **trace_scope)
                 if name == "event_agent":
                     return event_agent.analyze(_agent_query(
                         analysis_incident_query, agent_context, collaboration_policy, collaboration_optimizer, name
@@ -1349,8 +1353,8 @@ async def run_rca(
                 query = _agent_query(query, agent_context, collaboration_policy, collaboration_optimizer, agent_name)
                 agent = agent_map[agent_name]
                 if agent_name == "trace_agent":
-                    return agent_name, await _run_agent_with_timeout(agent_name, agent.analyze(query, namespace=namespace,
-                        **({'trace_ids': propagation_lookup['trace_ids']} if propagation_lookup else {})), timeout_s)
+                    return agent_name, await _run_agent_with_timeout(
+                        agent_name, agent.analyze(query, namespace=namespace, **trace_scope), timeout_s)
                 if agent_name == "log_agent":
                     return agent_name, await _run_agent_with_timeout(agent_name, agent.analyze(query, namespace,
                         **({'pod_name': propagation_lookup['pod_name']} if propagation_lookup else {})), timeout_s)
@@ -1358,18 +1362,15 @@ async def run_rca(
                     return agent_name, await _run_agent_with_timeout(agent_name, agent.analyze(query, namespace=namespace), timeout_s)
                 return agent_name, await _run_agent_with_timeout(agent_name, agent.analyze(query, namespace), timeout_s)
 
-            closure_tasks = [
-                _run_closure_agent(agent_name)
-                for agent_name in closure_plan.target_agents
-                if agent_name in agent_map
-            ]
-            if closure_tasks:
-                closure_results = await asyncio.gather(*closure_tasks, return_exceptions=True)
-                for item in closure_results:
+            closure_agents = [name for name in closure_plan.target_agents if name in agent_map]
+            if closure_agents:
+                closure_results = await asyncio.gather(
+                    *(_run_closure_agent(name) for name in closure_agents), return_exceptions=True)
+                for source, item in zip(closure_agents, closure_results):
                     if isinstance(item, Exception):
-                        key = f"closure_error_{len(closure_evidence)+1}"
+                        key = f"{source}_closure"
                         closure_evidence[key] = {
-                            "summary": f"Error: {item}",
+                            "summary": f"{source} 补充采集失败（{type(item).__name__}）",
                             "error": True,
                         }
                         record_evidence(key, closure_evidence[key])
