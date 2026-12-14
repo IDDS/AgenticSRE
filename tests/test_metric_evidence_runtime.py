@@ -49,6 +49,25 @@ def test_namespaced_query_does_not_use_unbound_node_metrics():
     assert all('node_' not in call['query'] for call in prom.calls)
 
 
+@pytest.mark.parametrize('namespace', ['', 'shop'])
+def test_cpu_evidence_uses_detector_query_without_double_counting(namespace):
+    from agents.pod_metric_queries import pod_cpu_cores
+    prom = Prom([{'metric': {'namespace': 'shop', 'pod': 'checkout'}, 'values': [[100, '.3']]}])
+    agent = MetricAgent(Model(), SimpleNamespace(get=lambda _: prom))
+    agent.summarize = False
+    result = asyncio.run(agent.analyze('load', namespace, ['application']))
+    item, = [r for r in result['evidence_items'] if r['raw_ref']['metric_name'] == 'container_cpu']
+    query = item['raw_ref']['query']
+    # Label order is irrelevant, but the scope must reach both the container
+    # series and the fallback plus its UID join. Preserve the regex verbatim.
+    if namespace:
+        assert query.count('namespace="shop"') == 3
+        query = query.replace(',namespace="shop"', '')
+    assert query == pod_cpu_cores()
+    assert item['raw_ref']['unit'] == 'cores'
+    assert item['raw_ref']['samples'] == [[100., .3]]
+
+
 def test_endpoint_followup_requests_only_service_http_series_in_observation_window():
     prom = Prom([{'metric': {'namespace': 'shop', 'service': name},
                   'values': [[399, '9'], [970, '1'], [1000, '2'], [1001, '10']]}

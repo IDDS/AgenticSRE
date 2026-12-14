@@ -92,21 +92,24 @@ class SkillAgentResult:
         workflow = (self.agent_evidence.get("agent_workflow") or {}) if isinstance(self.agent_evidence, dict) else {}
         model_failure = workflow.get("model_failure") or {}
         unavailable = bool(model_failure)
+        skill_failed = (self.agent_skill_bridge or {}).get('reason') == 'skill_execution_failed'
+        blocker = 'incomplete_model_execution' if unavailable else 'skill_execution_failed' if skill_failed else None
         return {
             "status": self.status,
             "query": self.query,
             "namespace": self.namespace,
             "duration_s": self.duration_s,
             "root_cause": diagnosis.get("root_cause") or (
-                "模型未生成有效假设，根因待复核。" if unavailable else ""),
+                "模型未生成有效假设，根因待复核。" if unavailable else
+                "专项 Skill 未完成核验，已保留调查观测，根因待复核。" if skill_failed else ""),
             "fault_type": diagnosis.get("fault_type") or "",
             "confidence": diagnosis.get("confidence"),
             "root_entity": diagnosis.get("root_entity"),
             "root_entity_validation": diagnosis.get("root_entity_validation") or {},
             "judge": diagnosis.get('judge') or {},
-            "diagnosis_status": 'requires_review' if unavailable else diagnosis.get('diagnosis_status', 'unreviewed'),
-            "automation_gate": ({'allowed': False, 'blockers': ['incomplete_model_execution']}
-                                if unavailable else diagnosis.get('automation_gate') or {}),
+            "diagnosis_status": 'requires_review' if blocker else diagnosis.get('diagnosis_status', 'unreviewed'),
+            "automation_gate": ({'allowed': False, 'blockers': [blocker]}
+                                if blocker else diagnosis.get('automation_gate') or {}),
             **({'model_response_validation': {'status': 'requires_review', 'failed_calls': [model_failure]}}
                if unavailable else {}),
             "hypotheses": workflow.get("hypotheses") or [],
@@ -194,6 +197,27 @@ class SkillAgent:
         analysis_phases.update({"investigation", "reasoning"})
         self._skill_owned_investigation = {"hypothesis", "plan"} <= analysis_phases
         dry_run = bool(workflow.get("dry_run", True))
+        payload = workflow.get('payload') if isinstance(workflow.get('payload'), dict) else {}
+        service = payload.get('service')
+        sample_service = bool(
+            'hypothesis' in analysis_phases and set(stages) <= {'detect', 'diagnose'}
+            and 'diagnose' in stages and (payload.get('domain') or workflow.get('domain')) == 'k8s'
+            and (payload.get('cluster_id') or payload.get('target_cluster_id'))
+            and request.namespace and payload.get('namespace') == request.namespace and service)
+
+        def sample_pressure(stage):
+            if not sample_service:
+                return []
+            try:
+                rows = observe_service_cpu_pressure(
+                    self.registry, request.namespace, service, self.detection_thresholds)
+            except (OSError, TimeoutError):
+                return []
+            return [{**row, 'capture_stage': stage} for row in rows]
+
+        # Model inference can outlive a short pressure window. Use the same
+        # UID-bound observation rules on both sides of hypothesis generation.
+        observations = sample_pressure('initial')
         if "hypothesis" in analysis_phases:
             hypotheses = self.generate_hypotheses(request, include_context="context" in analysis_phases)
         else:
@@ -209,6 +233,8 @@ class SkillAgent:
                 "summary": "模型未生成有效假设，根因诊断转为待复核。",
             })
             evidence = self._collect_after_provider_failure(request, workflow)
+            if observations:
+                evidence.setdefault('agent_evidence_collection', {})['resource_observations'] = observations
             return SkillAgentResult("failed", request.query, request.namespace,
                 round(time.time() - started, 3), None, evidence,
                 {"mode": "blocked", "reason": "llm_hypothesis_failed"}, list(self.events))
@@ -220,13 +246,9 @@ class SkillAgent:
             "checks": [],
         }
         evidence = self.collect_evidence(request, verification_plan=verification_plan)
-        payload = workflow.get('payload') if isinstance(workflow.get('payload'), dict) else {}
-        if (hypotheses and set(stages) <= {'detect', 'diagnose'} and 'diagnose' in stages
-                and (payload.get('domain') or workflow.get('domain')) == 'k8s'
-                and (payload.get('cluster_id') or payload.get('target_cluster_id'))
-                and request.namespace and payload.get('namespace') == request.namespace):
-            observations = observe_service_cpu_pressure(
-                self.registry, request.namespace, payload.get('service'), self.detection_thresholds)
+        if hypotheses and sample_service:
+            if not observations:
+                observations = sample_pressure('followup')
             if observations:
                 evidence['agent_evidence_collection']['resource_observations'] = observations
                 for observation in observations:
@@ -1351,7 +1373,7 @@ class SkillAgent:
             "output_schema": {
                 "root_cause": "自包含的中文结论：已证实的完整对象名、当前异常状态及因果关系；证据不足则明确说明",
                 "confidence": 0.0,
-                "root_entity": "从 observed_entity_catalog 原样选择身份；仅有直接资源观测时可选择被测 Pod 作为资源结论的对象；无可绑定对象时为 null",
+                "root_entity": "从 observed_entity_catalog 选择结论直接描述的对象，只返回含 source_command_index 的单字段对象，值为该条目的整数索引。无法选择时为 null",
                 "reasoning_chain": "中文证据链",
                 "evidence": ["关键证据"],
                 "hypothesis_assessments": [{"id":"已有 H 编号", "confidence":0.5,
@@ -1381,7 +1403,9 @@ class SkillAgent:
                         "currently_ready_pods 来自当前成功执行的 Pod 状态查询；这些 Pod 的旧 Warning 或启动时"
                         "readiness 失败事件不能证明当前仍未就绪。必须优先采用当前状态和故障窗口日志。"
                         "证据不足时必须明确说明，不得伪造根因。只返回 JSON。"
-                        "root_entity 只能原样选择已观测目录中的完整身份，不能从名称惯例或根因文字推断 UID。"
+                        "root_entity 引用 observed_entity_catalog 中的 source_command_index 原值，不是数组位置。"
+                        "仅能确认资源状态时，可选择被测 Pod 作为该结论对象，不要求先证明业务根因。"
+                        "不能从名称惯例或根因文字推断 UID。"
                         "matches_workload_template 只是标签匹配，不是运行期所有权或因果证明；"
                         "service_scope 非 collected 时不得选择根因对象。身份绑定也不代表独立复核通过。"
                         "逐项评估 hypotheses，在 hypothesis_assessments 中只引用 hypothesis_evidence_catalog 的完整 ID；"
@@ -1539,8 +1563,20 @@ class SkillAgent:
                     updated_diagnosis["evidence"] = llm_reasoning.get("evidence")
                 skill_result["diagnosis"] = updated_diagnosis
 
-        bound_entity, entity_validation = bind_root_entity((llm_reasoning or {}).get('root_entity'),
-                                                         entity_catalog, service_scope)
+        proposal = (llm_reasoning or {}).get('root_entity')
+        # Resolve an explicit command reference only against the exact catalog
+        # shown to the proposer. Never complete a partial or conflicting identity.
+        if isinstance(proposal, dict) and set(proposal) == {'source_command_index'}:
+            index = proposal['source_command_index']
+            matches = [row for row in entity_catalog if type(index) is int and row['source_command_index'] == index]
+            bound_entity, entity_validation = bind_root_entity(
+                matches[0] if len(matches) == 1 else None, entity_catalog, service_scope)
+            if len(matches) != 1:
+                entity_validation['reason'] = 'invalid_entity_reference'
+            else:
+                entity_validation['source_command_index'] = index
+        else:
+            bound_entity, entity_validation = bind_root_entity(proposal, entity_catalog, service_scope)
         if isinstance(skill_result, dict):
             skill_result.setdefault('diagnosis', {}).update(root_entity=bound_entity,
                                                          root_entity_validation=entity_validation)

@@ -65,3 +65,31 @@ def test_explicit_service_reference():
     assert named_service('调查 Service/search') == 'search'
     assert named_service('对比 Service/one 和 Service/two') is None
     assert named_service('search') is None
+
+
+def test_failed_inventory_or_missing_identity_cannot_be_promoted(monkeypatch):
+    def unexpected(*args):
+        raise AssertionError('unverified inventory should not trigger an endpoint read')
+
+    monkeypatch.setattr('orchestrator.service_findings.inspect_service_endpoints', unexpected)
+    for field in ('uid', 'resourceVersion'):
+        data = snapshot()
+        data['workload_state']['topology_resources'][0]['metadata'].pop(field)
+        assert service_findings(None, 'search', 'ops', data) == []
+    assert service_findings(None, 'search', 'ops', dict(snapshot(), error='partial read')) == []
+
+
+def test_snapshot_excerpt_is_bounded_and_scoped(monkeypatch):
+    from orchestrator.service_findings import service_finding_item
+    monkeypatch.setattr('orchestrator.service_findings.inspect_service_endpoints',
+                        lambda *args: {'status': 'unavailable', 'service_resource_version': '10'})
+    data = snapshot()
+    data['workload_state']['topology_resources'].pop()
+    finding, = service_findings(None, 'search', 'ops', data)
+    assert finding['code'] == 'selector_without_matching_pods'
+    finding['details'] *= 8
+    item = service_finding_item(finding, 'east')
+    assert item['observation'].count('未匹配') == 3 and '共 8 条' in item['observation']
+    assert item['raw_ref']['uid'] == 'search' and item['raw_ref']['cluster_id'] == 'east'
+    assert item['raw_ref']['is_causal_proof'] is False
+    assert len(finding['details']) == 8

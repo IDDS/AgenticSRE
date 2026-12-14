@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 from tools.base_tool import ToolRegistry, ToolResult
 from tools.llm_client import LLMClient, run_sync_in_daemon_thread
 from agents.evidence import make_evidence_item
-from agents.pod_metric_queries import cpu_throttle_ratio
+from agents.pod_metric_queries import cpu_throttle_ratio, pod_cpu_cores
 from tools.hero_analysis import HeroMetricAnalyzer
 
 logger = logging.getLogger(__name__)
@@ -49,7 +49,8 @@ State missing evidence explicitly; original samples remain available separately.
             ('node_network_errors', 'rate(node_network_receive_errs_total[5m])'),
         ],
         "application": [
-            ('container_cpu', 'sum(rate(container_cpu_usage_seconds_total[1m])) by (pod, namespace)'),
+            # Share the detector's deduplication and Pod cgroup fallback.
+            ('container_cpu', pod_cpu_cores()),
             ('container_cpu_throttle_ratio', cpu_throttle_ratio()),
             ('container_memory', 'container_memory_working_set_bytes / container_spec_memory_limit_bytes * 100'),
             ('container_restarts', 'increase(kube_pod_container_status_restarts_total[1h])'),

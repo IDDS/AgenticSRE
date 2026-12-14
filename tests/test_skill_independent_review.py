@@ -37,7 +37,7 @@ def review_answer(**overrides):
     return result
 
 
-def reason(review=None, *, records=None, scope=None, root=None, hypotheses=None, review_client=None, review_timeout=.2, seeded_events=None):
+def reason(review=None, *, records=None, scope=None, root=None, hypotheses=None, review_client=None, review_timeout=.2, seeded_events=None, proposal=None):
     agent = SkillAgent(registry=None, skills_dir=ROOT/'skill_runtime/skills',
                        llm_client=review_client, llm_timeout_s=review_timeout if review_client else None)
     bounded_call = agent._call_llm_json
@@ -49,7 +49,8 @@ def reason(review=None, *, records=None, scope=None, root=None, hypotheses=None,
         stages.append(stage); prompts.append(messages)
         if stage == 'reasoning':
             return {'root_cause': root or 'Deployment/engine 期望副本为 0，Service/gateway 无就绪端点，具体触发者待调查',
-                'root_entity': entity, 'confidence': .9, 'reasoning_chain': '命名对象及当前状态已读取'}
+                'root_entity': entity if proposal is None else proposal,
+                'confidence': .9, 'reasoning_chain': '命名对象及当前状态已读取'}
         assert stage == 'independent_review'
         if review_client is not None:
             return bounded_call(stage, messages, **kwargs)
@@ -75,6 +76,44 @@ def test_separate_review_call_consumes_observations_and_exports_verdict():
     assert result['confidence'] <= .9
     assert result['automation_gate']['allowed'] is False
     assert 'skill_action_contract_required' in result['automation_gate']['blockers']
+
+
+def test_explicit_command_reference_uses_observed_index_not_catalog_position():
+    rows = [dict(commands()[0], command='get events -n shop', data='No resources found in shop namespace.')] + commands()
+    result, stages, prompts = reason(records=rows, proposal={'source_command_index': 3})
+    assert json.loads(prompts[0][-1]['content'])['observed_entity_catalog'][2]['source_command_index'] == 3
+    assert stages == ['reasoning', 'independent_review']
+    assert result['root_entity']['uid'] == 'engine-Deployment-uid'
+    assert result['root_entity_validation']['source_command_index'] == 3
+    assert result['automation_gate']['allowed'] is False
+
+
+@pytest.mark.parametrize('proposal', [
+    {'source_command_index': True}, {'source_command_index': '2'}, {'source_command_index': 2.0},
+    {'source_command_index': -1}, {'source_command_index': 3},
+    {'source_command_index': 2, 'uid': 'invented'},
+])
+def test_invalid_reference_never_fills_missing_identity(proposal):
+    result, stages, _ = reason(proposal=proposal)
+    assert result['root_entity'] is None
+    assert stages == ['reasoning']
+    assert 'root_identity_unresolved' in result['judge']['review_blockers']
+    assert result['automation_gate']['allowed'] is False
+
+
+@pytest.mark.parametrize('change', ['version', 'scope', 'failed', 'namespace'])
+def test_explicit_reference_still_requires_scoped_stable_reads(change):
+    rows = commands()
+    if change == 'version':
+        rows.append({**rows[-1], 'data': rows[-1]['data'].replace('opaque-a', 'opaque-b')})
+    elif change == 'failed':
+        rows[-1]['success'] = False
+    elif change == 'namespace':
+        rows[-1]['namespace'] = 'elsewhere'
+    result, stages, _ = reason(records=rows, proposal={'source_command_index': 2},
+                               scope={'status': 'incomplete'} if change == 'scope' else None)
+    assert result['root_entity'] is None and stages == ['reasoning']
+    assert result['automation_gate']['allowed'] is False
 
 
 @pytest.mark.parametrize('override', [

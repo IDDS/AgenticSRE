@@ -156,3 +156,87 @@ def test_service_snapshots_are_collected_before_inference_and_retained(monkeypat
                 assert event['data'].get('resource_observations') == expected
     else:
         assert 'resource_observations' not in final
+
+
+@pytest.mark.parametrize('outcome', ['stable', 'recovered', 'timeout', 'new_version', 'late', 'absent'])
+def test_service_snapshot_precedes_review_and_refreshes_on_closure(monkeypatch, tmp_path, outcome):
+    from unittest.mock import MagicMock
+    import orchestrator.rca_engine as engine
+    from orchestrator import service_findings
+    from orchestrator.diagnosis_closure import ClosurePlan
+    from configs.config_loader import AppConfig
+    from tools.base_tool import ToolRegistry
+    from tools.llm_client import LLMClient
+
+    cfg = AppConfig()
+    cfg.kubernetes.cluster_id = 'east'
+    monkeypatch.setattr('tools.llm_client.OpenAI', MagicMock())
+    cfg.memory.enabled = cfg.memory.auto_learn = cfg.evolution.enabled = False
+    cfg.pipeline.enable_collaboration_optimization = cfg.pipeline.enable_recovery = False
+    cfg.pipeline.max_evidence_iterations = 1
+    monkeypatch.chdir(tmp_path)
+    prompts, reviews, checks = [], [], []
+
+    class Collector:
+        def __init__(self, *args):
+            pass
+
+        async def analyze(self, *args, **kwargs):
+            return {'evidence_items': [], 'summary': '无额外观测'}
+
+    def verify(tool, service, namespace, snapshot):
+        assert (service, namespace) == ('payment', 'shop')
+        checks.append(snapshot)
+        later = len(checks) > 1
+        if outcome == 'timeout' and later:
+            raise TimeoutError
+        if outcome == 'absent' or (outcome == 'late' and not later) or (outcome == 'recovered' and later):
+            return []
+        version = '12' if later and outcome == 'new_version' else '11'
+        return [{'scope': {'service': service, 'namespace': namespace, 'uid': 'service-uid'},
+                 'endpoint_observation': {'service_resource_version': version},
+                 'observed_at': '2026-12-10T12:00:00+00:00', 'code': 'oom_killed',
+                 'description': 'Service/payment 的可用后端数为 0',
+                 'details': ['Pod/p-3 · worker · 容器终止原因为 OOMKilled']}]
+
+    def chat(self, messages, **kwargs):
+        kwargs['_receipt']['completion_status'] = 'complete'
+        if any(term in messages[0]['content'] for term in ('最终 RCA 报告', 'RCA closure agent')):
+            prompts.append(messages[-1]['content'])
+        return json.dumps({'root_cause': '当前状态待确认', 'confidence': .6, 'fault_type': 'unknown',
+                           'reasoning_chain': '需进一步核验', 'root_entity': None,
+                           'service_findings': [{'code': 'model-invented'}],
+                           'hypotheses': [{'id': 'H1', 'description': '可用性待核验', 'confidence': .5}]})
+
+    original = engine.RCAJudge.judge
+
+    def review(self, *args, **kwargs):
+        verdict = original(self, *args, **kwargs)
+        reviews.append(any(row['signal_type'] == 'service_backend_snapshot'
+                           for row in verdict['review_evidence']))
+        return verdict
+
+    monkeypatch.setattr(service_findings, 'service_findings', verify)
+    monkeypatch.setattr(engine.DiagnosisClosureManager, 'build_plan',
+                        lambda *args, **kwargs: ClosurePlan(should_iterate=True, target_agents=['event_agent']))
+    monkeypatch.setattr(engine.RCAJudge, 'judge', review)
+    monkeypatch.setattr(LLMClient, 'chat', chat)
+    for name in ('MetricAgent', 'LogAgent', 'TraceAgent', 'EventAgent', 'LLMInferenceAgent'):
+        monkeypatch.setattr(engine, name, Collector)
+    result = asyncio.run(engine.run_rca('调查 Service/payment 的可用性', 'shop',
+                                       config=cfg, registry=ToolRegistry()))
+    assert result['status'] == 'completed' and len(checks) == 2
+    initial = outcome not in ('late', 'absent')
+    current = outcome in ('stable', 'new_version', 'late')
+    assert ['Pod/p-3' in prompt for prompt in prompts] == [initial, current]
+    assert reviews == [initial, current]
+    snapshots = [row for row in result['observations'] if row['signal_type'] == 'service_backend_snapshot']
+    assert len(snapshots) == int(initial) + int(current)
+    final = result['result']
+    if current:
+        assert final['service_findings'][0]['code'] == 'oom_killed'
+    else:
+        assert 'service_findings' not in final
+    if outcome in ('recovered', 'timeout', 'new_version'):
+        assert 'service_snapshot_changed_or_unverified' in final['automation_gate']['blockers']
+        assert not final['automation_gate']['allowed']

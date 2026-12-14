@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 import re
 
+from agents.evidence import make_evidence_item
 from agents.pod_state_evidence import current_oom_container, problem_containers
 from agents.service_endpoint_detector import inspect_service_endpoints
 from skill_runtime.service_topology import matches_selector
@@ -89,8 +90,30 @@ def named_service(query):
     return targets.pop() if len(targets) == 1 else None
 
 
+def service_finding_item(finding, cluster_id):
+    """Keep the bounded review excerpt linked to the Service and full report snapshot."""
+    scope = finding['scope']
+    endpoints = finding['endpoint_observation']
+    details = finding['details']
+    description = '。'.join([finding['description'], *details[:3]])
+    if len(details) > 3:
+        description += f'（共 {len(details)} 条明细，仅展示前 3 条）'
+    return make_evidence_item(
+        'service_backend_snapshot', description, service=scope['service'],
+        source='Kubernetes Service, EndpointSlice and workload inventory',
+        timestamp=finding['observed_at'],
+        raw_ref={'cluster_id': cluster_id, 'namespace': scope['namespace'], 'kind': 'Service',
+                 'name': scope['service'], 'uid': scope['uid'],
+                 'resource_version': endpoints['service_resource_version'],
+                 'observed_at': finding['observed_at'], 'code': finding['code'],
+                 'slice_count': len(endpoints.get('slice_versions', [])),
+                 'is_causal_proof': False})
+
+
 def service_findings(kubectl, service, namespace, event_result):
     """Only an explicit Service and a complete, UID-linked snapshot can produce findings."""
+    if event_result.get('error'):
+        return []
     state = event_result.get('workload_state') or {}
     statuses = state.get('topology_collection') or {}
     if any(statuses.get(key, {}).get('status') != 'complete'
@@ -103,6 +126,8 @@ def service_findings(kubectl, service, namespace, event_result):
         return []
     target = services[0]
     uid, version = (target['metadata'].get(key) for key in ('uid', 'resourceVersion'))
+    if not all(isinstance(value, str) and value.strip() for value in (uid, version)):
+        return []
     selector = target['spec'].get('selector')
     if not selector or target['spec'].get('publishNotReadyAddresses') is True:
         return []

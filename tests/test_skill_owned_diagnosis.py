@@ -236,3 +236,43 @@ def test_provider_rejection_keeps_scoped_observations_without_invoking_skill(mon
     assert data['model_response_validation']['failed_calls'][0]['status_code'] == 402
     assert data['agent_evidence']['agent_evidence_collection']['service_scope']['selected_pod_count'] == 0
     assert any(e.get('name')=='PROVIDER_OUTAGE_OBSERVATION' and e.get('status')=='completed' for e in data['events'])
+
+
+@pytest.mark.parametrize('case', ['initial', 'followup', 'timeout', 'mismatch', 'heal', 'model_failed'])
+def test_service_sample_survives_inference_without_authorizing_action(monkeypatch, case):
+    agent = SkillAgent(registry=Registry(), skills_dir=SKILLS, llm_client=Model())
+    req = request()
+    req.skill_workflow['payload'].update(service='checkout', namespace='other' if case == 'mismatch' else 'audit')
+    if case == 'heal':
+        req.skill_workflow['stages'].append('heal')
+    calls = []
+
+    def measure(registry, namespace, service, thresholds):
+        assert (namespace, service) == ('audit', 'checkout')
+        stage = 'followup' if 'inference' in calls else 'initial'
+        calls.append(stage)
+        if case == 'timeout' and stage == 'initial':
+            raise TimeoutError
+        if case == 'followup' and stage == 'initial':
+            return []
+        return [{'service': service, 'namespace': namespace, 'pod': 'worker', 'cpu_throttle_ratio': .87,
+                 'threshold': .25, 'signal': 'service_backend_cpu_throttle'}]
+
+    def hypotheses(*args, **kwargs):
+        calls.append('inference')
+        return [] if case == 'model_failed' else [{'id': 'H1', 'llm_used': True}]
+
+    monkeypatch.setattr('orchestrator.skill_agent.observe_service_cpu_pressure', measure)
+    monkeypatch.setattr(agent, 'generate_hypotheses', hypotheses)
+    monkeypatch.setattr(agent, 'select_and_invoke_skills', lambda *args, **kwargs: None)
+    result = agent.run(req).to_dict()
+    assert result['status'] == 'failed'
+    if case != 'model_failed':
+        assert result['diagnosis_status'] == 'requires_review'
+        assert result['automation_gate'] == {'allowed': False, 'blockers': ['skill_execution_failed']}
+    if case in ('mismatch', 'heal'):
+        assert calls == ['inference'] and not result['resource_observations']
+    else:
+        late = case in ('followup', 'timeout')
+        assert calls == ['initial', 'inference'] + (['followup'] if late else [])
+        assert result['resource_observations'][0]['capture_stage'] == ('followup' if late else 'initial')
