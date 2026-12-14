@@ -373,6 +373,7 @@ Cross-signal correlation:
 - 如果证据只确认某资源达到容量上限并导致排队，应将根因停留在该资源压力机制
 - 区分本次诊断开始时的资源采样与随后读取的状态；没有同一对象同窗请求证据时，不能从节流推断业务受损
 - 如有 service_backend_snapshot，在 root_cause 中说明端点状态和已核验的具体对象、异常状态；未匹配不等于配置错误，终止原因不证明内存增长原因或业务影响
+- 业务探测只能证明探测位置的状态码、断言结果和实际配置差异。未读取响应原文、监听状态或后端日志时，不猜测具体字段的值、进程监听端口或响应来源。
 - 未采集到的日志、Trace 或配置必须明确写为限制，不能反向编造成根因依据
 - 未验证日志字段语义时，null/空值只表示原始字段值；绝不能据此推断内部依赖缺失、配置为空或未就绪
 - 传播起点与应用内部故障机制必须区分：仅观测到服务返回 503 时，内部机制明确写为未证实
@@ -523,7 +524,7 @@ async def run_rca(
     findings = []
     snapshot_changed = False
 
-    async def verify_service(event_snapshot):
+    async def verify_service(event_snapshot, *, recheck=False):
         nonlocal findings, snapshot_changed
         if not namespace or not service_name:
             return
@@ -537,8 +538,18 @@ async def run_rca(
             current = []
         # A later inventory supersedes the earlier one only for current reasoning.
         # Keep the original observation in the session audit even after recovery.
+        if recheck and findings and current and all(
+                findings[0].get(key) == current[0].get(key)
+                for key in ('scope', 'code', 'details', 'selector_match', 'endpoint_observation')):
+            # Keep the original obs- identity cited by the investigation.
+            # A repeated read of unchanged state is not independent support.
+            session.complete_phase(12, status='completed')
+            emit({'event': 'phase_complete', 'phase': 12, 'name': phase,
+                  'status': 'completed', 'snapshot_unchanged': True})
+            return
         if findings and (not current or any(
                 findings[0][key] != current[0][key] for key in ('scope', 'code', 'details'))
+                or findings[0].get('selector_match') != current[0].get('selector_match')
                 or findings[0]['endpoint_observation']['service_resource_version']
                 != current[0]['endpoint_observation']['service_resource_version']):
             snapshot_changed = True
@@ -602,17 +613,20 @@ async def run_rca(
                 control = (observation.get('control') or {}).get('observations', [])
                 primary_codes = [row.get('status_code') for row in primary]
                 control_codes = [row.get('status_code') for row in control]
-                label = (f"Service/{service_name} 业务路径核验 · {observation['reason']}，"
-                         f"入口 HTTP {primary_codes}，对照后端 HTTP {control_codes}。")
+                label = (f"Service/{service_name} 业务路径核验 · {observation['status']} · {observation['reason']}，"
+                         f"入口 HTTP {primary_codes}，断言通过 {[row.get('assertions_passed') for row in primary]}，"
+                         f"对照后端 HTTP {control_codes}，断言通过 {[row.get('assertions_passed') for row in control]}。")
                 if port := observation.get('port_observation'):
-                    label += f"实际转发端口 {port['target_port']}，配置契约端口 {port['expected_target_port']}。"
+                    label += (f"实际转发端口 {port['target_port']}，配置契约端口 {port['expected_target_port']}。"
+                              "契约端口不代表已观测到进程监听。")
                 raw = {**observation, 'kind': 'Service', 'name': service_name,
                        'uid': observation.get('service_uid', ''), 'resource_version': observation.get('service_resource_version', ''),
                        'observed_at': observation['completed_at']}
                 item = make_evidence_item('service_business_http_observed', label, service=service_name,
                                           source='configured HTTP business checks and Kubernetes Service read',
                                           timestamp=str(observation['completed_at']), raw_ref=raw)
-                evidence_record = {'summary': label, 'evidence_items': [item]}
+                evidence_record = {'summary': label, 'evidence_items': [item],
+                                   'error': observation['status'] == 'unknown'}
                 record_evidence('business_path_agent', evidence_record)
                 emit({'event': 'evidence', 'agent': 'business_path_agent', 'summary': label,
                       'success': observation['status'] != 'unknown'})
@@ -955,6 +969,10 @@ async def run_rca(
                     record_evidence(name, result)
                     emit({"event": "evidence", "agent": name, "summary": result.get("summary", "")[:200], "success": True})
 
+            # Make the UID-checked backend observation available to the same
+            # hypothesis round that collected its inventory, including retries.
+            if 'event_agent' in new_evidence:
+                await verify_service(new_evidence['event_agent'])
             elapsed = time.time() - start_time
             log(f"  Evidence collection: {elapsed:.1f}s")
             if getattr(cfg.pipeline, "enable_structured_evidence", True):
@@ -1079,7 +1097,10 @@ async def run_rca(
         if resource_observations:
             reasoning_evidence = {'service_resource_agent': session.evidence['service_resource_agent'],
                                   **reasoning_evidence}
-        await verify_service(session.evidence.get('event_agent') or {})
+        await verify_service(session.evidence.get('event_agent') or {}, recheck=True)
+        # Resource pressure can make reasoning_evidence a detached shallow
+        # copy. Never leave the earlier finding there after a failed recheck.
+        reasoning_evidence = {k: v for k, v in reasoning_evidence.items() if k != 'service_backend_agent'}
         if findings:
             reasoning_evidence = {'service_backend_agent': session.evidence['service_backend_agent'],
                                   **reasoning_evidence}

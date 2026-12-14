@@ -77,7 +77,7 @@ def test_lifecycle_correlation_keeps_query_scope_and_full_review_audit(monkeypat
     assert summary_modes and all(mode is multiple_objects for mode in summary_modes)
 
 
-@pytest.mark.parametrize('available', ['initial', 'followup', 'neither', 'initial_timeout'])
+@pytest.mark.parametrize('available', ['initial', 'followup', 'neither', 'initial_timeout', 'unknown_probe', 'bad_body'])
 def test_service_snapshots_are_collected_before_inference_and_retained(monkeypatch, tmp_path, available):
     import orchestrator.rca_engine as engine
     from agents import business_http_probe, service_resource_evidence
@@ -111,6 +111,11 @@ def test_service_snapshots_are_collected_before_inference_and_retained(monkeypat
         assert not model_prompts
         assert (cluster, namespace, service) == ('qa', 'shop', 'checkout')
         calls.append('business')
+        if available == 'unknown_probe':
+            return {'status': 'unknown', 'reason': 'service_changed_during_sampling'}
+        if available == 'bad_body':
+            return {'status': 'unavailable', 'reason': 'business_probe_failed',
+                    'primary': {'observations': [{'status_code': 200, 'assertions_passed': False}]}}
         return {'status': 'healthy', 'reason': 'business_probe_passed',
                 'namespace': namespace, 'service': service, 'service_uid': 'service-uid'}
 
@@ -145,7 +150,16 @@ def test_service_snapshots_are_collected_before_inference_and_retained(monkeypat
     assert [call for call in calls if call != 'business'] == (
         ['initial'] if available == 'initial' else ['initial', 'followup'])
     final = result['result']
-    assert final['business_path_observation']['status'] == 'healthy'
+    expected_status = {'unknown_probe': 'unknown', 'bad_body': 'unavailable'}.get(available, 'healthy')
+    assert final['business_path_observation']['status'] == expected_status
+    facts = [item for item in result['diagnostic_strategy']['rounds'][0]['catalog']
+             if item['signal_type'] == 'service_business_http_observed']
+    if available == 'unknown_probe':
+        assert not facts
+        assert all(item['signal_type'] != 'service_business_http_observed'
+                   for item in result['judge']['review_evidence'])
+    if available == 'bad_body':
+        assert 'HTTP [200]' in facts[0]['observation'] and '断言通过 [False]' in facts[0]['observation']
     assert final['business_path_observation']['completed_at'] >= final['business_path_observation']['started_at']
     if available in ('initial', 'followup'):
         expected = [{**sample, 'capture_stage': available}]
@@ -158,7 +172,8 @@ def test_service_snapshots_are_collected_before_inference_and_retained(monkeypat
         assert 'resource_observations' not in final
 
 
-@pytest.mark.parametrize('outcome', ['stable', 'recovered', 'timeout', 'new_version', 'late', 'absent'])
+@pytest.mark.parametrize('outcome', ['stable', 'recovered', 'timeout', 'new_version', 'late', 'absent',
+                                    'changed_before_report', 'replacement_pod'])
 def test_service_snapshot_precedes_review_and_refreshes_on_closure(monkeypatch, tmp_path, outcome):
     from unittest.mock import MagicMock
     import orchestrator.rca_engine as engine
@@ -193,13 +208,17 @@ def test_service_snapshot_precedes_review_and_refreshes_on_closure(monkeypatch, 
     def verify(tool, service, namespace, snapshot):
         assert (service, namespace) == ('payment', 'shop')
         checks.append(snapshot)
-        later = len(checks) > 1
+        later = len(checks) > 2
+        if outcome == 'changed_before_report' and len(checks) > 1:
+            return []
         if outcome == 'timeout' and later:
             raise TimeoutError
         if outcome == 'absent' or (outcome == 'late' and not later) or (outcome == 'recovered' and later):
             return []
         version = '12' if later and outcome == 'new_version' else '11'
+        pod_uid = 'new' if later and outcome == 'replacement_pod' else 'original'
         return [{'scope': {'service': service, 'namespace': namespace, 'uid': 'service-uid'},
+                 'selector_match': {'kind': 'Pod', 'count': 1, 'objects': [{'name': 'p-3', 'uid': pod_uid}]},
                  'endpoint_observation': {'service_resource_version': version},
                  'observed_at': '2026-12-10T12:00:00+00:00', 'code': 'oom_killed',
                  'description': 'Service/payment 的可用后端数为 0',
@@ -234,12 +253,19 @@ def test_service_snapshot_precedes_review_and_refreshes_on_closure(monkeypatch, 
     monkeypatch.setattr(engine, 'TraceAgent', TraceCollector)
     result = asyncio.run(engine.run_rca('调查 Service/payment 的可用性', 'shop',
                                        config=cfg, registry=ToolRegistry()))
-    assert result['status'] == 'completed' and len(checks) == 2
+    assert result['status'] == 'completed' and len(checks) == 3
     assert trace_scopes == [{'namespace': 'shop', 'service': 'payment'}] * 2
     initial = outcome not in ('late', 'absent')
-    current = outcome in ('stable', 'new_version', 'late')
-    assert ['Pod/p-3' in prompt for prompt in prompts] == [initial, current]
-    assert reviews == [initial, current]
+    current = outcome in ('stable', 'new_version', 'late', 'replacement_pod')
+    first_report = initial and outcome != 'changed_before_report'
+    assert ['Pod/p-3' in prompt for prompt in prompts] == [first_report, current]
+    assert reviews == [first_report, current]
+    first_catalog = result['diagnostic_strategy']['rounds'][0]['catalog']
+    backend = [row for row in first_catalog if row['signal_type'] == 'service_backend_snapshot']
+    assert bool(backend) == initial
+    if initial:
+        assert 'Pod/p-3' in backend[0]['observation']
+        assert backend[0]['entity']['uid'] == 'service-uid'
     snapshots = [row for row in result['observations'] if row['signal_type'] == 'service_backend_snapshot']
     assert len(snapshots) == int(initial) + int(current)
     final = result['result']
@@ -247,6 +273,6 @@ def test_service_snapshot_precedes_review_and_refreshes_on_closure(monkeypatch, 
         assert final['service_findings'][0]['code'] == 'oom_killed'
     else:
         assert 'service_findings' not in final
-    if outcome in ('recovered', 'timeout', 'new_version'):
+    if outcome in ('recovered', 'timeout', 'new_version', 'changed_before_report', 'replacement_pod'):
         assert 'service_snapshot_changed_or_unverified' in final['automation_gate']['blockers']
         assert not final['automation_gate']['allowed']

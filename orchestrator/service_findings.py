@@ -98,6 +98,10 @@ def service_finding_item(finding, cluster_id):
     description = '。'.join([finding['description'], *details[:3]])
     if len(details) > 3:
         description += f'（共 {len(details)} 条明细，仅展示前 3 条）'
+    association = finding.get('selector_match')
+    if association:
+        target = 'Pod 标签' if association['kind'] == 'Pod' else 'Deployment 模板标签'
+        description += f"。Service 选择器与 {association['count']} 个{target}匹配，仅表示标签匹配，不证明所有权"
     return make_evidence_item(
         'service_backend_snapshot', description, service=scope['service'],
         source='Kubernetes Service, EndpointSlice and workload inventory',
@@ -106,8 +110,16 @@ def service_finding_item(finding, cluster_id):
                  'name': scope['service'], 'uid': scope['uid'],
                  'resource_version': endpoints['service_resource_version'],
                  'observed_at': finding['observed_at'], 'code': finding['code'],
+                 **({'selector_match': association} if association else {}),
                  'slice_count': len(endpoints.get('slice_versions', [])),
                  'is_causal_proof': False})
+
+
+def _selector_match(resources):
+    """Expose the bounded identities behind a match, without copying arbitrary labels."""
+    return {'kind': resources[0]['kind'], 'count': len(resources),
+            'objects': [{key: row['metadata'].get(key) for key in ('name', 'uid', 'resourceVersion')}
+                        for row in sorted(resources, key=lambda r: r['metadata']['name'])[:3]]}
 
 
 def service_findings(kubectl, service, namespace, event_result):
@@ -142,6 +154,7 @@ def service_findings(kubectl, service, namespace, event_result):
     pods = [r for r in resources if r['kind'] == 'Pod'
             and matches_selector(selector, r['metadata']['labels'])]
     if pods:
+        finding['selector_match'] = _selector_match(pods)
         items = event_result.get('evidence_items') or []
         now = datetime.now(timezone.utc)
         causes = [_pod_mechanism(pod, items, namespace, now) for pod in pods]
@@ -155,7 +168,8 @@ def service_findings(kubectl, service, namespace, event_result):
     if (len(deployments) == 1 and type(deployments[0]['spec'].get('replicas')) is int
             and deployments[0]['spec']['replicas'] == 0):
         dep = deployments[0]
-        finding.update(code='scale_zero', details=[f"Deployment/{dep['metadata']['name']} · spec.replicas=0"])
+        finding.update(code='scale_zero', selector_match=_selector_match(deployments),
+                       details=[f"Deployment/{dep['metadata']['name']} · spec.replicas=0"])
     elif not deployments:
         finding.update(code='selector_without_matching_pods',
                        details=['当前 Service 选择器未匹配任何现存 Pod，未找到匹配的 Deployment 模板'])

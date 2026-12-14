@@ -23,7 +23,15 @@ def test_service_snapshot_requires_uid_and_same_service_version(monkeypatch):
         assert (namespace, service, uid) == ('ops', 'search', 'search')
         return scan
     monkeypatch.setattr('orchestrator.service_findings.inspect_service_endpoints', observe)
-    assert service_findings(None, 'search', 'ops', data)[0]['code'] == 'scale_zero'
+    from orchestrator.service_findings import service_finding_item
+    finding, = service_findings(None, 'search', 'ops', data)
+    assert finding['code'] == 'scale_zero'
+    fact = service_finding_item(finding, 'east')
+    assert fact['raw_ref']['selector_match'] == {
+        'kind': 'Deployment', 'count': 1,
+        'objects': [{'name': 'worker', 'uid': 'worker', 'resourceVersion': '10'}]}
+    assert 'Deployment 模板标签匹配' in fact['observation']
+    assert '不证明所有权' in fact['observation']
     scan['service_resource_version'] = '11'
     assert service_findings(None, 'search', 'ops', data) == []
     scan.update(service_resource_version='10', status='healthy', ready_endpoints=1)

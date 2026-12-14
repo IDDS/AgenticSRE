@@ -420,6 +420,8 @@ New Evidence:
                     "supporting_evidence_ids/contradicting_evidence_ids 必须复制 observations 中的完整 obs- ID；无对应观测时返回空数组并说明缺口。",
                     "每个已有假设均须评估。没有引用不得提高分数或确认/排除；采集失败不是反证；confirmed 只是待独立审核的判断。",
                     "观测没有提及某机制不等于该机制已被反驳；区分机制的直接反证才能用于 rejected。",
+                    "逐项对照对象、时间和实际观测。unresolved_questions 保留尚未解决且影响本假设判断的判别问题，已由直接观测回答的问题需在 reasoning 解释并引用对应 ID。不要把上游现象和导致该现象的直接机制当成两个互斥根因。",
+                    "Service 后端快照中的选择器匹配、就绪端点数和工作负载状态可用于判断当前状态。另行区分业务影响、对象归属和历史触发原因。采样时观察到的响应不能说明具体由哪个进程生成。",
                     "同一观测不可同时作为同一假设的支持和反驳。不得臆造观测没有出现的参数、对象或内部机制。",
                     "候选 verification_test 非空时，rejected 必须引用该测试在 verification_checks 中为 true 的观测；false/null 不能反驳，也不能确认故障。缺少测试时保留 active。",
                     "仅在现有机制不能覆盖实际观测时新增最多两条分支，service 必须为支持观测中出现的准确对象名。",
